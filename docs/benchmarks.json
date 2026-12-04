@@ -1,0 +1,128 @@
+{
+  "host": "Apple M2 Pro, arm64, macOS 27.2.1",
+  "sdk": "27.2 (26B118)",
+  "measurements": "release, warm caches; query and sort timing is independent of UI latency",
+  "typing_v4": {
+    "entries": 108561,
+    "p50_ms": 0.598792,
+    "p95_ms": 0.7280840000000001,
+    "samples": 180,
+    "sum_matches": 620820
+  },
+  "typing_v5": {
+    "entries": 108561,
+    "p50_ms": 0.16816699999999998,
+    "p95_ms": 0.200834,
+    "samples": 180,
+    "sum_matches": 620820
+  },
+  "independent_queries_v4": {
+    "entries": 108561,
+    "load_ms": 28.158958000000002,
+    "queries": [
+      {
+        "matches": 3449,
+        "p50_ms": 0.632792,
+        "p95_ms": 0.7486250000000001,
+        "query": "report"
+      },
+      {
+        "matches": 12500,
+        "p50_ms": 0.46825,
+        "p95_ms": 0.551625,
+        "query": "ext:swift"
+      },
+      {
+        "matches": 345,
+        "p50_ms": 0.6646249999999999,
+        "p95_ms": 0.761167,
+        "query": "report-000"
+      },
+      {
+        "matches": 96551,
+        "p50_ms": 0.9510000000000001,
+        "p95_ms": 1.068167,
+        "query": "entry"
+      }
+    ],
+    "rounds": 30
+  },
+  "sdk_directory_queries": {
+    "entries": 52778,
+    "load_ms": 14.271459,
+    "queries": [
+      {
+        "matches": 6,
+        "p50_ms": 0.468709,
+        "p95_ms": 0.538917,
+        "query": "NSWindow"
+      },
+      {
+        "matches": 1100,
+        "p50_ms": 0.17516600000000002,
+        "p95_ms": 0.285542,
+        "query": "ext:swiftinterface"
+      },
+      {
+        "matches": 6,
+        "p50_ms": 0.210791,
+        "p95_ms": 0.279125,
+        "query": "regex:^CGImage"
+      }
+    ],
+    "rounds": 25
+  },
+  "native_window_v6": {
+    "fixture_entries": 108561,
+    "load_ms": 36.41325,
+    "input_to_first_draw": {
+      "0": {
+        "samples": 10,
+        "p50_ms": 106.835,
+        "p95_ms": 109.501
+      },
+      "35": {
+        "samples": 10,
+        "p50_ms": 118.101,
+        "p95_ms": 121.057
+      },
+      "100": {
+        "samples": 10,
+        "p50_ms": 198.581,
+        "p95_ms": 202.456
+      },
+      "300": {
+        "samples": 10,
+        "p50_ms": 420.542,
+        "p95_ms": 432.527
+      }
+    },
+    "submit_to_first_draw": {
+      "entry": {
+        "samples": 20,
+        "p50_ms": 39.923,
+        "p95_ms": 43.833
+      },
+      "ext:swift": {
+        "samples": 20,
+        "p50_ms": 39.657,
+        "p95_ms": 44.704
+      },
+      "regex:^entry-00": {
+        "samples": 20,
+        "p50_ms": 40.223,
+        "p95_ms": 43.636
+      },
+      "report": {
+        "samples": 20,
+        "p50_ms": 41.891,
+        "p95_ms": 46.376
+      }
+    },
+    "scroll_draw_interval": {
+      "samples": 178,
+      "p50_ms": 16.636,
+      "p95_ms": 17.683
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "hardware": "Apple M2 Pro",
+  "system": "macOS 27.2.1",
+  "sdk": "27.2",
+  "max_refresh_hz": 120,
+  "items": 2598182,
+  "route": [
+    "documents",
+    "images",
+    "folders",
+    "all",
+    "recent",
+    "all"
+  ],
+  "warmup_clicks": 6,
+  "v7": {
+    "displayCallbackIntervalsMS": {
+      "samples": 299,
+      "p50_ms": 8.34,
+      "p95_ms": 70.8,
+      "max_ms": 108.37
+    },
+    "clickToSelectionMS": {
+      "samples": 30,
+      "p50_ms": 11.82,
+      "p95_ms": 26.31,
+      "max_ms": 27.18
+    }
+  },
+  "v16": {
+    "displayCallbackIntervalsMS": {
+      "samples": 401,
+      "p50_ms": 8.34,
+      "p95_ms": 40.88,
+      "max_ms": 61.34
+    },
+    "clickToSelectionMS": {
+      "samples": 30,
+      "p50_ms": 11.87,
+      "p95_ms": 12.9,
+      "max_ms": 13.37
+    },
+    "splitDisplayCallbackIntervalsMS": {
+      "samples": 300,
+      "p50_ms": 8.5,
+      "p95_ms": 15.11,
+      "max_ms": 20.13
+    }
+  },
+  "field": [
+    {
+      "centerDeltaPt": 0.25,
+      "clearVisible": false,
+      "editorWidthPt": 747,
+      "leadingGapPt": 9.5,
+      "state": "light-empty",
+      "textContrast": 7.126191556655598,
+      "trailingGapPt": 6
+    },
+    {
+      "centerDeltaPt": 0.25,
+      "clearVisible": true,
+      "editorWidthPt": 747,
+      "leadingGapPt": 9.5,
+      "state": "focused-Chinese",
+      "textContrast": null,
+      "trailingGapPt": 6
+    },
+    {
+      "centerDeltaPt": 0.25,
+      "clearVisible": false,
+      "editorWidthPt": 522,
+      "leadingGapPt": 9.5,
+      "state": "dark-inspector",
+      "textContrast": 8.501757760260857,
+      "trailingGapPt": 6
+    },
+    {
+      "centerDeltaPt": 0.25,
+      "clearVisible": true,
+      "editorWidthPt": 397,
+      "leadingGapPt": 9.5,
+      "state": "compact-long-query",
+      "textContrast": null,
+      "trailingGapPt": 6
+    }
+  ],
+  "split_transitions": 8
+}

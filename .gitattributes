@@ -1,0 +1,3 @@
+# Private font inputs and exploratory artwork stay out of source distributions.
+Resources/Fonts export-ignore
+design export-ignore

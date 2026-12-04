@@ -1,0 +1,596 @@
+import AppKit
+import SwiftUI
+
+fileprivate enum ResultCellContent: Equatable {
+  case loading
+  case name(path: String, directory: Bool, highlights: [String], sensitive: Bool)
+  case path(String, highlights: [String], sensitive: Bool)
+  case size(Int64?)
+  case date(UInt32?)
+
+  init(_ item: Row?, column: String, highlights: [String], sensitive: Bool, offline: Bool) {
+    guard let item else { self = .loading; return }
+    switch column {
+    case "Name":
+      self = .name(path: item.path, directory: item.is_directory, highlights: highlights, sensitive: sensitive)
+    case "Path":
+      let parent = DisplayPath.parts(item.path, offline: offline).parent
+      self = .path(parent, highlights: highlights, sensitive: sensitive)
+    case "Size": self = .size(item.is_directory ? nil : item.size)
+    case "Created": self = .date(item.created)
+    default: self = .date(item.modified)
+    }
+  }
+}
+
+final class ResultCell: NSTableCellView {
+  fileprivate var content: ResultCellContent?
+  var lineHeight: CGFloat = 18
+  override func layout() {
+    super.layout()
+    let iconWidth: CGFloat = imageView == nil ? 0 : 19
+    imageView?.frame = CGRect(x: 3, y: floor((bounds.height - iconWidth) / 2), width: iconWidth, height: iconWidth)
+    let leading = iconWidth == 0 ? 5 : 27
+    textField?.frame = CGRect(x: CGFloat(leading), y: floor((bounds.height - lineHeight) / 2),
+      width: max(0, bounds.width - CGFloat(leading) - 5), height: lineHeight)
+  }
+  var representedPath: String? {
+    if case let .name(path, _, _, _) = content { return path }
+    return nil
+  }
+}
+
+final class ResultsView: NSTableView {
+  var firstDraw: ((UInt64) -> Void)?
+  var resultGeneration: UInt64 = 0
+  var fileAction: ((String) -> Void)?
+  var focusSearch: (() -> Void)?
+  var canDrag: ((IndexSet, NSPoint) -> Bool)?
+  /// Reports keyboard focus so file commands in the menu bar apply only to results.
+  var focusChanged: ((Bool) -> Void)?
+  override func becomeFirstResponder() -> Bool {
+    let accepted = super.becomeFirstResponder()
+    if accepted { focusChanged?(true) }
+    return accepted
+  }
+  override func resignFirstResponder() -> Bool {
+    let accepted = super.resignFirstResponder()
+    if accepted { focusChanged?(false) }
+    return accepted
+  }
+  override func canDragRows(with rowIndexes: IndexSet, at mouseDownPoint: NSPoint) -> Bool {
+    canDrag?(rowIndexes, mouseDownPoint) ?? false
+  }
+  var frameTimes: [Double] = []
+  var recordDrawIntervals = false
+  var previousDraw = 0.0
+  /// Set while a result generation's first draw has not been reported.
+  var awaitingFirstDraw = false
+  override func draw(_ dirtyRect: NSRect) {
+    super.draw(dirtyRect)
+    if recordDrawIntervals {
+      let now = ProcessInfo.processInfo.systemUptime
+      if previousDraw > 0 { frameTimes.append((now - previousDraw) * 1000) }
+      previousDraw = now
+    }
+    guard awaitingFirstDraw else { return }
+    let drawnGeneration = resultGeneration
+    DispatchQueue.main.async { [weak self] in self?.firstDraw?(drawnGeneration) }
+  }
+  /// The file action for a key press in the results. Command-Shift-C and the menu's
+  /// Option-Command-C both copy paths, even when that menu item is disabled.
+  static func fileCommand(for event: NSEvent) -> String? {
+    let flags = event.modifierFlags
+    if flags.contains(.command), let key = event.charactersIgnoringModifiers?.lowercased() {
+      let paths = flags.contains(.shift) || flags.contains(.option)
+      return ["o": "open", "r": "reveal", "c": paths ? "paths" : "copy"][key]
+    }
+    guard flags.intersection([.command, .option, .control]).isEmpty else { return nil }
+    return [UInt16(49): "preview", 120: "rename", 100: "trash", 101: "terminal"][event.keyCode]
+  }
+  override func keyDown(with event: NSEvent) {
+    if let command = Self.fileCommand(for: event) {
+      fileAction?(command)
+      return
+    }
+    if event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+      if event.keyCode == 126 && selectedRow == 0 && !event.modifierFlags.contains(.shift) {
+        deselectAll(nil)
+        focusSearch?()
+        return
+      }
+    }
+    super.keyDown(with: event)
+  }
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let row = row(at: convert(event.locationInWindow, from: nil))
+    if row >= 0 && !selectedRowIndexes.contains(row) {
+      selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+    }
+    return super.menu(for: event)
+  }
+  @objc func copy(_ sender: Any?) { fileAction?("copy") }
+
+}
+
+struct ResultsTable: NSViewRepresentable {
+  /// Column identifiers and default widths, in their initial display order.
+  static let columns: [(name: String, width: CGFloat)] = [
+    ("Name", 242), ("Path", 278), ("Size", 88), ("Modified", 145), ("Created", 145),
+  ]
+  let model: Model
+  let inlineInspector: Bool
+  func makeCoordinator() -> Coordinator { Coordinator(model) }
+  func makeNSView(context: Context) -> NSScrollView {
+    let scroll = NSScrollView()
+    let table = ResultsView()
+    table.rowHeight = model.prefs.compactRows ? 23 : 32
+    table.usesAutomaticRowHeights = false
+    table.style = .inset
+    table.usesAlternatingRowBackgroundColors = false
+    table.allowsMultipleSelection = true
+    // Preserve user column widths. The last visible column absorbs the remaining space.
+    table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+    for (name, width) in Self.columns {
+      let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(name))
+      column.title = ["Name":"名称","Path":"位置","Size":"大小","Modified":"修改日期","Created":"创建日期"][name] ?? name
+      column.headerCell.font = BrandType.native(12, .medium)
+      column.width = model.prefs.tableColumns[name] ?? width
+      column.minWidth = name == "Name" || name == "Path" ? 120 : 72
+      let hidden = model.prefs.hiddenColumns
+      column.isHidden = name != "Name" && hidden.contains(name)
+      table.addTableColumn(column)
+    }
+    table.dataSource = context.coordinator
+    table.delegate = context.coordinator
+    table.target = context.coordinator
+    table.doubleAction = #selector(Coordinator.openSelected)
+    table.fileAction = { [weak coordinator = context.coordinator] in
+      coordinator?.actions.perform($0)
+    }
+    table.canDrag = { [weak coordinator = context.coordinator, weak table] indices, point in
+      guard let table = table else { return false }
+      return coordinator?.canDrag(table, indices: indices, point: point) ?? false
+    }
+    table.focusSearch = { [weak model] in model?.focusSearch?() }
+    let menu = NSMenu()
+    let groups: [[(String, String, String)]] = [
+      [("打开", "open", "arrow.up.forward.app"), ("在访达中显示", "reveal", "folder"),
+       ("打开方式…", "openWith", "square.and.arrow.up"), ("快速查看", "preview", "eye")],
+      [("拷贝文件", "copy", "doc.on.doc"), ("拷贝路径", "paths", "link"),
+       ("拷贝文件名", "names", "textformat"), ("拷贝到…", "copyTo", "doc.on.doc"), ("移到…", "moveTo", "arrow.right.to.line")],
+      [("重命名…", "rename", "pencil"), ("在终端打开", "terminal", "terminal"),
+       ("在 Double Commander 中显示", "commander", "rectangle.split.2x1")],
+      [("隐藏搜索结果", "omit", "eye.slash"), ("移到废纸篓", "trash", "trash")],
+    ]
+    for group in groups {
+      if !menu.items.isEmpty { menu.addItem(.separator()) }
+      for (title, action, symbol) in group {
+        let item = menu.addItem(
+          withTitle: title, action: #selector(Coordinator.menuAction(_:)), keyEquivalent: "")
+        item.representedObject = action
+        item.target = context.coordinator
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+      }
+    }
+    table.menu = menu
+    // Column layout belongs to the header, as in Finder.
+    let headerMenu = NSMenu()
+    for column in table.tableColumns where column.identifier.rawValue != "Name" {
+      let item = headerMenu.addItem(withTitle: column.title, action: #selector(Coordinator.menuAction(_:)), keyEquivalent: "")
+      item.target = context.coordinator; item.representedObject = "column." + column.identifier.rawValue
+      item.state = column.isHidden ? .off : .on
+    }
+    headerMenu.addItem(.separator())
+    let density = headerMenu.addItem(withTitle: "紧凑行距", action: #selector(Coordinator.menuAction(_:)), keyEquivalent: "")
+    density.target = context.coordinator; density.representedObject = "density"
+    density.state = table.rowHeight < 30 ? .on : .off
+    let reset = headerMenu.addItem(
+      withTitle: "重置列宽", action: #selector(Coordinator.menuAction(_:)),
+      keyEquivalent: "")
+    reset.representedObject = "columns"
+    reset.target = context.coordinator
+    table.headerView?.menu = headerMenu
+    table.setDraggingSourceOperationMask(.copy, forLocal: false)
+    table.focusChanged = { [weak model] focused in
+      if model?.resultsFocused != focused { model?.resultsFocused = focused }
+    }
+    table.firstDraw = { [weak model, weak table] in
+      model?.drew($0)
+      table?.awaitingFirstDraw = model?.pendingDraw != nil
+    }
+    scroll.documentView = table
+    scroll.hasVerticalScroller = true
+    scroll.hasHorizontalScroller = true
+    context.coordinator.table = table
+    context.coordinator.updateSortIndicator()
+    scroll.contentView.postsBoundsChangedNotifications = true
+    context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
+      forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+    ) { [weak coordinator = context.coordinator] _ in
+      coordinator?.visibleRowsChanged()
+    }
+    model.tableAction = { [weak coordinator = context.coordinator] in coordinator?.navigate($0) }
+    model.tableUpdate = { [weak coordinator = context.coordinator] in coordinator?.update() }
+    return scroll
+  }
+  func updateNSView(_ scroll: NSScrollView, context: Context) {
+    context.coordinator.fitInspector(inlineInspector)
+    context.coordinator.update()
+  }
+
+  final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSDraggingSource {
+    let model: Model
+    weak var table: ResultsView?
+    var generation: UInt64 = 0
+    var revision: UInt64 = .max
+    let icons = FileIcons()
+    let actions: FileActions
+    var suppressSelection = false
+    private var lastViewport = NSRange(location: NSNotFound, length: 0)
+    private var viewportGeneration: UInt64?
+    func visibleRowsChanged() {
+      guard let table else { return }
+      let range = table.rows(in: table.visibleRect)
+      guard range.location != NSNotFound,
+        range != lastViewport || viewportGeneration != model.displayedGeneration else { return }
+      lastViewport = range
+      viewportGeneration = model.displayedGeneration
+      model.visibleStart = range.location
+      model.loadVisibleMetadata(range)
+      model.ensure(NSMaxRange(range) + 24)
+    }
+    var scrollObserver: NSObjectProtocol?
+    private var wideLayout: [String: CGFloat]?
+    private var adjustingWidths = false
+    func fitInspector(_ open: Bool) {
+      guard let table, open != (wideLayout != nil) else { return }
+      adjustingWidths = true
+      defer { adjustingWidths = false }
+      if open {
+        wideLayout = Dictionary(uniqueKeysWithValues: table.tableColumns.map { ($0.identifier.rawValue, $0.width) })
+        for (name, width) in [("Name", CGFloat(196)), ("Path", CGFloat(180)), ("Size", CGFloat(76)), ("Modified", CGFloat(135))] {
+          if let column = table.tableColumn(withIdentifier: .init(name)) { column.width = min(column.width, width) }
+        }
+      } else if let saved = wideLayout {
+        for column in table.tableColumns { if let width = saved[column.identifier.rawValue] { column.width = width } }
+        wideLayout = nil
+      }
+    }
+    var displayedSort: String?
+    var columnSave: DispatchWorkItem?
+    init(_ model: Model) {
+      self.model = model
+      actions = model.actions
+    }
+    deinit {
+      if let observer = scrollObserver { NotificationCenter.default.removeObserver(observer) }
+    }
+    func update() {
+      guard let table = table else { return }
+      updateSortIndicator()
+      guard revision != model.revision else { return }
+      let replaced = generation != model.displayedGeneration
+      generation = model.displayedGeneration
+      table.resultGeneration = generation
+      revision = model.revision
+      suppressSelection = true
+      defer { suppressSelection = false }
+      if replaced && !model.backgroundResult { table.deselectAll(nil) }
+      let oldCount = table.numberOfRows
+      var redrawTable = !model.backgroundResult || oldCount != model.total
+      if oldCount != model.total {
+        // AppKit's row-count notification enumerates each removed index. A fresh binding
+        // of one viewport costs less than millions of individual insertions or deletions.
+        let viewportRows = max(1, table.rows(in: table.visibleRect).length)
+        if abs(oldCount - model.total) > max(128, viewportRows * 4) {
+          table.reloadData()
+        } else {
+          NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            if oldCount < model.total {
+              table.insertRows(at: IndexSet(integersIn: oldCount..<model.total), withAnimation: [])
+            } else {
+              table.removeRows(at: IndexSet(integersIn: model.total..<oldCount), withAnimation: [])
+            }
+          }
+        }
+      }
+      if replaced && !model.backgroundResult && model.total > 0 { table.scrollRowToVisible(0) }
+      if let restored = model.restoredSelection {
+        let selection = restored.intersection(IndexSet(integersIn: 0..<model.total))
+        if selection != table.selectedRowIndexes {
+          table.selectRowIndexes(selection, byExtendingSelection: false)
+          redrawTable = true
+        }
+        model.restoredSelection = nil
+      }
+      let damage = updateCells(table, replaced: replaced, trackDamage: replaced && !redrawTable)
+      guard replaced else { return }
+      if redrawTable {
+        table.needsDisplay = true
+      } else if !damage.isNull {
+        table.setNeedsDisplay(damage)
+      } else {
+        // This background result is already on screen. There is no first draw to time.
+        model.pendingDraw = nil
+      }
+      table.awaitingFirstDraw = model.pendingDraw != nil
+    }
+    private func updateCells(_ table: ResultsView, replaced: Bool, trackDamage: Bool) -> NSRect {
+      let dirty = model.dirtyRows
+      model.dirtyRows = IndexSet()
+      let viewport = table.visibleRect
+      let range = table.rows(in: viewport)
+      guard range.location != NSNotFound && range.location < model.total else { return .null }
+      let visible = range.location..<min(NSMaxRange(range), model.total)
+      model.loadVisibleMetadata(range)
+      model.ensure(visible.upperBound + 24)
+      // Check prefetched cells too: AppKit can scroll them into view without
+      // asking its delegate for a new view.
+      var damage = NSRect.null
+      table.enumerateAvailableRowViews { rowView, row in
+        guard row < model.total, replaced || dirty.contains(row) else { return }
+        for (column, descriptor) in table.tableColumns.enumerated() {
+          guard let cell = rowView.view(atColumn: column) as? ResultCell else { continue }
+          let changed = configure(cell, column: descriptor.identifier, row: row)
+          if trackDamage && changed && visible.contains(row) {
+            let frame = table.frameOfCell(atColumn: column, row: row).intersection(viewport)
+            if !frame.isEmpty { damage = damage.union(frame) }
+          }
+        }
+      }
+      return damage
+    }
+    func numberOfRows(in tableView: NSTableView) -> Int { model.total }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int)
+      -> NSView?
+    {
+      let column = tableColumn!.identifier
+      let cell =
+        (tableView.makeView(withIdentifier: column, owner: self) as? ResultCell)
+        ?? makeCell(column)
+      configure(cell, column: column, row: row)
+      return cell
+    }
+    @discardableResult
+    private func configure(_ cell: ResultCell, column: NSUserInterfaceItemIdentifier, row: Int) -> Bool {
+      let item = model.rows[row]
+      if item == nil {
+        // A reused placeholder can belong to a different, still unloaded page.
+        DispatchQueue.main.async { [weak model] in model?.ensure(row) }
+      }
+      let content = ResultCellContent(item, column: column.rawValue, highlights: model.highlights,
+        sensitive: !model.highlights.isEmpty && model.displayedSensitive, offline: model.offlineCatalog)
+      let changed = cell.content != content
+      if case .name = content, let item, changed || cell.imageView?.image == nil {
+        icon(item, cell: cell)
+      }
+      guard changed, let label = cell.textField else { return false }
+      cell.content = content
+      switch content {
+      case .loading:
+        label.toolTip = nil
+        cell.imageView?.image = nil
+        label.stringValue = column.rawValue == "Name" ? "正在载入…" : ""
+      case let .name(path, _, highlights, sensitive):
+        label.toolTip = path
+        setText(label, DisplayPath.parts(path, offline: model.offlineCatalog).name, highlights: highlights, sensitive: sensitive)
+      case let .path(parent, highlights, sensitive):
+        let display = DisplayPath.readable(parent, root: model.root, offline: model.offlineCatalog)
+        label.toolTip = parent
+        setText(label, display, highlights: highlights, sensitive: sensitive)
+      case let .size(bytes):
+        let text = bytes.map(Self.sizes.string(fromByteCount:)) ?? "—"
+        if label.stringValue != text { label.stringValue = text }
+      case let .date(time):
+        let text = time.map { Self.dates.string(from: Date(timeIntervalSince1970: Double($0))) } ?? "—"
+        if label.stringValue != text { label.stringValue = text }
+      }
+      return true
+    }
+    static let sizes: ByteCountFormatter = {
+      let formatter = ByteCountFormatter()
+      formatter.countStyle = .file
+      return formatter
+    }()
+    static let dates: DateFormatter = {
+      let formatter = DateFormatter()
+      formatter.dateStyle = .short
+      formatter.timeStyle = .short
+      return formatter
+    }()
+    static let truncating: NSParagraphStyle = {
+      let paragraph = NSMutableParagraphStyle()
+      paragraph.lineBreakMode = .byTruncatingMiddle
+      return paragraph
+    }()
+    /// Builds attributed text only when a highlighted term occurs in the value.
+    private func setText(_ label: NSTextField, _ string: String, highlights: [String], sensitive: Bool) {
+      let text = string as NSString
+      var ranges: [NSRange] = []
+      let options: NSString.CompareOptions = sensitive ? [] : [.caseInsensitive]
+      for term in highlights where !term.isEmpty {
+        var start = 0
+        while start < text.length {
+          let found = text.range(
+            of: term, options: options,
+            range: NSRange(location: start, length: text.length - start))
+          if found.location == NSNotFound || found.length == 0 { break }
+          ranges.append(found)
+          start = NSMaxRange(found)
+        }
+      }
+      guard !ranges.isEmpty else {
+        if label.stringValue != string || label.objectValue is NSAttributedString {
+          label.stringValue = string
+        }
+        return
+      }
+      let value = NSMutableAttributedString(
+        string: string,
+        attributes: [
+          .paragraphStyle: Self.truncating, .font: label.font ?? BrandType.native(14), .kern: 0,
+          // Semantic colors follow dark mode and emphasized (selected) rows.
+          .foregroundColor: label.textColor ?? .labelColor,
+        ])
+      for range in ranges {
+        value.addAttribute(
+          .backgroundColor, value: NSColor(BrandType.accent).withAlphaComponent(0.21), range: range)
+      }
+      if !label.attributedStringValue.isEqual(to: value) { label.attributedStringValue = value }
+    }
+    private func makeCell(_ identifier: NSUserInterfaceItemIdentifier) -> ResultCell {
+      let cell = ResultCell()
+      cell.identifier = identifier
+      let label = NSTextField(labelWithString: "")
+      label.lineBreakMode = .byTruncatingMiddle
+      label.maximumNumberOfLines = 1
+      label.cell?.usesSingleLineMode = true
+      label.cell?.wraps = false
+      label.font = BrandType.native(identifier.rawValue == "Name" ? 14 : 13)
+      if identifier.rawValue != "Name" { label.textColor = .secondaryLabelColor }
+      if identifier.rawValue != "Name" && identifier.rawValue != "Path" {
+        // Numbers and dates align on their right edge, as in Finder.
+        label.alignment = .right
+        label.font = BrandType.native(13)
+      }
+      cell.lineHeight = ceil(label.intrinsicContentSize.height)
+      cell.addSubview(label)
+      cell.textField = label
+      if identifier.rawValue == "Name" {
+        let image = NSImageView()
+        image.setAccessibilityElement(false)
+        cell.addSubview(image)
+        cell.imageView = image
+      }
+      return cell
+    }
+    private func icon(_ row: Row, cell: ResultCell) {
+      let image = icons.image(row) { [weak self] key, image in
+        self?.iconLoaded(key, image)
+      }
+      if cell.imageView?.image !== image { cell.imageView?.image = image }
+    }
+    private var iconRefreshScheduled = false
+    /// Icon services often finish a whole viewport at once. Revisit visible names once per turn.
+    private func iconLoaded(_ key: String, _ image: NSImage) {
+      guard !iconRefreshScheduled else { return }
+      iconRefreshScheduled = true
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        self.iconRefreshScheduled = false
+        guard let table = self.table else { return }
+        let column = table.column(withIdentifier: .init("Name"))
+        let range = table.rows(in: table.visibleRect)
+        guard column >= 0, range.location != NSNotFound else { return }
+        for index in range.location..<NSMaxRange(range) {
+          guard let cell = table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell,
+            cell.imageView?.image == nil, let row = self.model.rows[index], cell.representedPath == row.path
+          else { continue }
+          self.icon(row, cell: cell)
+        }
+      }
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+      guard !suppressSelection, let table = table else { return }
+      model.selectionChanged(table.selectedRowIndexes)
+    }
+    func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
+      let key = Preferences.sortColumns[tableColumn.identifier.rawValue]!
+      model.sort(by: key)
+      updateSortIndicator()
+    }
+    func updateSortIndicator() {
+      guard let table = table else { return }
+      let state = "\(model.sortKey):\(model.sortAscending)"
+      guard displayedSort != state else { return }
+      displayedSort = state
+      for column in table.tableColumns {
+        let selected = Preferences.sortColumns[column.identifier.rawValue] == model.sortKey
+        let image = selected ? NSImage(named: model.sortAscending
+          ? "NSAscendingSortIndicator" : "NSDescendingSortIndicator") : nil
+        table.setIndicatorImage(image, in: column)
+        if selected { table.highlightedTableColumn = column }
+      }
+      if model.sortKey.isEmpty { table.highlightedTableColumn = nil }
+    }
+    func tableViewColumnDidResize(_ notification: Notification) {
+      guard !adjustingWidths, wideLayout == nil, let table else { return }
+      for column in table.tableColumns {
+        model.prefs.tableColumns[column.identifier.rawValue] = column.width
+      }
+      saveTablePreferences()
+    }
+    private func saveTablePreferences() {
+      // Resizing posts many notifications per drag; write once it settles.
+      columnSave?.cancel()
+      let work = DispatchWorkItem { [weak model] in
+        guard let model = model else { return }
+        do { try model.prefs.save() } catch { model.error = error.localizedDescription }
+      }
+      columnSave = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+    func canDrag(
+      _ tableView: NSTableView, indices rowIndexes: IndexSet, point mouseDownPoint: NSPoint
+    ) -> Bool {
+      if rowIndexes.allSatisfy({ model.rows[$0] != nil }) { return true }
+      guard let event = NSApp.currentEvent else { return false }
+      model.resolveSelection { [weak self, weak tableView] paths in
+        guard let self = self, let table = tableView, NSEvent.pressedMouseButtons & 1 != 0,
+          !paths.isEmpty
+        else { return }
+        let items = paths.map { path -> NSDraggingItem in
+          let item = NSDraggingItem(pasteboardWriter: fileURL(path) as NSURL)
+          item.setDraggingFrame(
+            NSRect(origin: mouseDownPoint, size: NSSize(width: 24, height: 24)),
+            contents: NSImage(systemSymbolName: "doc", accessibilityDescription: nil))
+          return item
+        }
+        table.beginDraggingSession(with: items, event: event, source: self)
+      }
+      return false
+    }
+    func draggingSession(
+      _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation { .copy }
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int)
+      -> NSPasteboardWriting?
+    {
+      guard let row = model.rows[row] else { return nil }
+      return fileURL(row.path) as NSURL
+    }
+    @objc func menuAction(_ sender: NSMenuItem) {
+      guard let action = sender.representedObject as? String else { return }
+      if action.hasPrefix("column."), let table, let col = table.tableColumn(withIdentifier: .init(String(action.dropFirst(7)))) {
+        col.isHidden.toggle(); sender.state = col.isHidden ? .off : .on
+        model.prefs.hiddenColumns = table.tableColumns.filter(\.isHidden).map { $0.identifier.rawValue }
+        saveTablePreferences()
+      } else if action == "density", let table {
+        let compact = table.rowHeight >= 30
+        table.rowHeight = compact ? 23 : 32; sender.state = compact ? .on : .off
+        model.prefs.compactRows = compact
+        saveTablePreferences()
+      } else if action == "columns" {
+        // Match by identifier: the display order changes when columns are dragged.
+        for (name, width) in ResultsTable.columns {
+          table?.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(name))?.width = width
+        }
+      } else {
+        actions.perform(action)
+      }
+    }
+    @objc func openSelected() { actions.perform("open") }
+    func navigate(_ action: String) {
+      guard let table = table, model.total > 0 else { return }
+      let next =
+        action == "up" ? max(0, table.selectedRow - 1) : min(model.total - 1, table.selectedRow + 1)
+      table.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
+      table.scrollRowToVisible(next)
+      model.ensure(next)
+      table.window?.makeFirstResponder(table)
+    }
+  }
+}

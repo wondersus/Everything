@@ -1,0 +1,44 @@
+# 工程与设计
+
+## 依据与取舍
+
+官方资料说明 Everything 对 NTFS 使用卷索引和变更日志，对其他来源可建立文件夹索引。文件名、路径和元数据构成普通搜索，内容操作需要访问文件。公开资料并未披露实际的全部数据结构和闭源实现细节。Everything 对照公开的操作语义，采用独立的 Mac 文件枚举、事件流和名称索引。[Everything 索引](https://www.voidtools.com/support/everything/indexes/) · [搜索函数](https://www.voidtools.com/support/everything/searching/) · [Apple FSEvents](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html)
+
+调研了 Cardinal 的常驻 Rust 索引、EverythingMac 的 C/Swift 桥接和大结果表，以及 Oil Find 的文件名存储与连续搜索思路。选定固定版本的 EverythingMac 作为获 MIT 授权的引擎起点，保留 Cardinal 的版权说明。Everything 新增的查询、清单、协议、界面和分发脚本都在此仓库内，可以独立构建。连续键入优化通过同一套已编译名称匹配器和候选上界约束实现。[Cardinal](https://github.com/cardisoft/cardinal) · [EverythingMac 固定提交](https://github.com/seedds/EverythingMac/tree/a362383750a3158478572eeae596c01a2e30690a) · [Oil Find](https://github.com/oil-oil/oil-find)
+
+## 从磁盘到结果行
+
+1. **枚举**。fswalk 在工作线程遍历目录并应用路径、挂载和 glob 规则。扫描请求带进度计数和取消版本。新索引成功完成后，GUI 才替换活动引擎。
+2. **存储**。search-cache 将节点放入 slab，以父节点索引连接树。名称索引使用 BTreeMap 将名称映射到同名节点列表。搜索和排序携带轻量节点 ID，按需求展开路径及元数据。快照以 zstd 压缩，包含源根、规则、节点和变化游标。
+3. **查询**。everything-mac-syntax 负责词法及表达式；search-cache 将名称、日期、大小、布尔逻辑和其他谓词合成候选集合。简单名称搜索可并行检查索引键。内容比较按块读普通文件，跨块保留足够重叠。SHA-256 只计算具有同大小候选的文件，并在块之间检查取消状态。
+4. **连续输入**。v5 只对同大小写、相同空范围、无分类、无排序、前缀严格延长的简单 ASCII 字面量复用已有结果，且旧结果不得超过总索引的八分之一。退格、布尔表达式、Unicode、移动事件、过滤模式或索引切换会回到完整搜索。共用名称匹配器避免快路径和普通路径产生不同语义。
+5. **呈现**。Swift Model 将结果标记为单调递增的 generation。C ABI 每页最多返回 256 行，GUI 通常一次预取 128 行，保留有界行缓存。完整命中数和全局排序在 Rust 中处理。选区以引擎中的文件身份表示，避免旧行号指向被移动或重用的槽。
+6. **实时和持久化**。FSEvents 从索引游标续读。事件的结构变化、元数据变化、需要重扫和流终止各自有状态。监控中的目录扫描避免长时间占用引擎锁。正常退出会等候引擎写回并关闭。GUI 和无界面进程通过配置锁互斥。
+
+```text
+AppKit 搜索栏 / SwiftUI 类别 / 书签
+               │  代次、范围、匹配位
+               ▼
+Swift 串行引擎队列 → C ABI → 名称索引 / 条件求值 / 排序
+               ▲                         │
+       视口分页、选区身份            FSEvents / 元数据线程
+               │                         │
+           NSTableView             原子替换压缩快照
+```
+
+EFU 使用相同查询引擎，构造必要的虚拟祖先以保留树关系。对外输出只包括原始记录，保留 Windows 路径拼写和 FILETIME。真实正文、摘要和本机扩展属性不会透过 EFU 读取另一台机器上的同名路径。服务的可见索引与下载根分别配置。HTTP/FTP 下载通过 cap-std 的目录句柄读取，以共享根为边界。
+
+## 原生界面调研
+
+- **IINA** 的 TranslucentView 将 NSGlassEffectView 与内容间距、系统材质放在同一可重用控件内。Everything 采用系统玻璃承载输入、命令和筛选，避免对每个结果单元重复绘制背景。[IINA 源码](https://github.com/iina/iina/blob/develop/iina/TranslucentView.swift)
+- **CotEditor** 的 Command Bar 处理焦点、上下键和 VoiceOver，文件浏览器使用系统玻璃按钮及容器。Everything 在 AppKit 搜索栏保留中文输入法的 marked text 和候选操作，列表与搜索框之间有明确的键盘焦点转移。[CotEditor](https://github.com/coteditor/CotEditor)
+- **LeaderKey** 的原生窗口唤起和隐藏保持同一个工作上下文。Everything 复用单个搜索窗口，按全局快捷键恢复输入，独立设置窗口可以关闭和重新打开。[LeaderKey](https://github.com/mikker/LeaderKey)
+- **Apple** 建议将相关玻璃控件组合，并照顾辅助功能设置。Everything 使用 GlassEffectContainer、原生 glassEffect、玻璃按钮、系统开关和 NavigationSplitView。选中行、表格与长文本保持系统对比度。范围标签和信息面板使用短转场，「减少动态效果」关闭这些过渡，「降低透明度」收敛装饰背景。[Apple Liquid Glass](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
+
+视觉基准是实际窗口合成后的浅色、深色和紧凑截图。系统图标、Quick Look 缩略图以及日期格式会随用户安装的应用和地区变化。桌面工作区采用 SwiftUI + AppKit，浏览器版仅用于可选的 HTTP 服务。
+
+![深色文稿搜索与文件信息面板](images/dark.png)
+
+## 开发工具
+
+构建使用 xcrun 选定的 27.x SDK 和 SwiftPM 原生构建后端。工程提供 SwiftUI.State 的显式别名，以便系统 Command Line Tools 可以构建同一套源代码。Rust 使用 rust-toolchain.toml 固定版本。构建平台为 arm64 macOS 27.2.1，链接器写入 SDK 27.2 和最低部署版本 27.0。发行选择正式 SDK，Apple 的 27.3 测试版列在另一条发布线上。[macOS 27.2 SDK](https://developer.apple.com/documentation/macos-release-notes/macos-27_2-release-notes) · [Apple 发布列表](https://developer.apple.com/news/releases/)

@@ -1,0 +1,4 @@
+module CNative {
+    header "include/everything_mac_native.h"
+    export *
+}

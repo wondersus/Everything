@@ -1,0 +1,523 @@
+import AppKit
+import CNative
+import SwiftUI
+
+enum FileCollection: String, CaseIterable, Identifiable {
+  case all, recent, folders, documents, images, media, audio, archives, code, apps
+  var id: Self { self }
+  var title: String {
+    switch self {
+    case .all: "全部文件"
+    case .recent: "近期修改"
+    case .folders: "文件夹"
+    case .documents: "文稿"
+    case .images: "图像"
+    case .media: "视频"
+    case .audio: "音频"
+    case .archives: "压缩包"
+    case .code: "源代码"
+    case .apps: "应用程序"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .all: "square.stack.3d.up"
+    case .recent: "clock"
+    case .folders: "folder"
+    case .documents: "doc.text"
+    case .images: "photo"
+    case .media: "film"
+    case .audio: "waveform"
+    case .archives: "archivebox"
+    case .code: "chevron.left.forwardslash.chevron.right"
+    case .apps: "app.dashed"
+    }
+  }
+  var query: String {
+    switch self {
+    case .all: ""
+    case .recent: "dm:pastweek"
+    case .folders: "folder:"
+    case .documents: "doc:"
+    case .images: "pic:"
+    case .media: "video:"
+    case .audio: "audio:"
+    case .archives: "zip:"
+    case .code: "type:code"
+    case .apps: "ext:app"
+    }
+  }
+}
+
+struct BrandMark: View {
+  let size: CGFloat
+  static let artwork = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap(
+    NSImage.init(contentsOf:))
+  var body: some View {
+    Group {
+      if let art = Self.artwork {
+        Image(nsImage: art).resizable().interpolation(.high).scaledToFit()
+      } else {
+        Image(systemName: "magnifyingglass")
+      }
+    }.frame(width: size, height: size)
+      .accessibilityHidden(true)
+  }
+}
+
+struct WorkspaceSidebar: View {
+  @Bindable var model: Model
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.colorSchemeContrast) private var contrast
+  private var accent: Color { BrandType.accent }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 11) {
+        BrandMark(size: 39)
+        Text("Everything").font(BrandType.font(21, .bold, relativeTo: .title2))
+          .lineLimit(1).minimumScaleFactor(0.85)
+      }.padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 19)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 3) {
+          section("资料库")
+          ForEach([FileCollection.all, .recent]) { item in collection(item) }
+          nav("索引动态", "waveform.path.ecg", active: model.activeTab == "events") {
+            model.activeTab = "events"
+          }
+          section("文件类型").padding(.top, 19)
+          ForEach([
+            FileCollection.folders, .documents, .images, .audio, .media, .archives, .code, .apps,
+          ]) { item in collection(item) }
+          HStack {
+            section("已存搜索")
+            Spacer()
+            Button {
+              model.libraryOpen = true
+            } label: {
+              Image(systemName: "plus")
+            }
+            .buttonStyle(.plain).help("管理已存搜索").accessibilityLabel("管理已存搜索")
+          }.padding(.top, 19).padding(.trailing, 12)
+          if model.library.saved.isEmpty {
+            nav("保存当前搜索", "bookmark", active: false) { model.libraryOpen = true }
+          } else {
+            ForEach(model.library.saved) { item in
+              nav(item.name, "bookmark", active: false) { model.restoreSearch(item.state) }
+            }
+          }
+        }
+        .backgroundPreferenceValue(SelectedRowBounds.self) { anchor in
+          GeometryReader { geometry in
+            SidebarSelection(
+              rect: anchor.map { geometry[$0] },
+              color: NSColor(
+                accent.opacity(contrast == .increased ? 0.34 : (scheme == .dark ? 0.23 : 0.13))),
+              reduceMotion: reduceMotion)
+          }.allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .padding(.horizontal, 11).padding(.bottom, 12)
+      }.scrollIndicators(.hidden)
+      Divider().padding(.horizontal, 17)
+      SidebarIndexButton(model: model)
+    }
+  }
+  private func section(_ text: String) -> some View {
+    Text(text).font(BrandType.captionStrong).foregroundStyle(.secondary).padding(.horizontal, 11)
+      .padding(.bottom, 4)
+  }
+  private func collection(_ item: FileCollection) -> some View {
+    nav(item.title, item.symbol, active: model.activeTab == "files" && model.collection == item) {
+      model.activeTab = "files"
+      model.collection = item
+    }
+  }
+  private func nav(_ title: String, _ icon: String, active: Bool, action: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: action) {
+      HStack(spacing: 11) {
+        Image(systemName: icon).font(.system(size: 14, weight: .medium))
+          .frame(width: 19).foregroundStyle(active ? accent : .secondary)
+        Text(title).font(BrandType.body).lineLimit(1).truncationMode(.tail)
+        Spacer()
+      }.padding(.horizontal, 11).frame(minHeight: 31).contentShape(Rectangle())
+        .anchorPreference(key: SelectedRowBounds.self, value: .bounds) { active ? $0 : nil }
+    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+      .background { if SidebarMotionCheck.enabled { SidebarProbeAnchor(title: title) } }
+  }
+}
+
+private struct SidebarIndexButton: View {
+  let model: Model
+  @Environment(\.openSettings) private var openSettings
+  var body: some View {
+    Button {
+      model.settingsTab = "index"
+      openSettings()
+    } label: {
+      HStack(spacing: 10) {
+        Image(systemName: model.offlineCatalog ? "externaldrive" : "internaldrive")
+          .font(.system(size: 17)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(model.offlineCatalog ? "离线文件清单" : "索引设置").font(.callout.weight(.medium))
+          Text("\(model.indexedCount.formatted()) 个项目").font(BrandType.caption).monospacedDigit()
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+      }.contentShape(Rectangle())
+    }.buttonStyle(.plain).padding(.horizontal, 20).padding(.vertical, 16)
+  }
+}
+
+struct ContentView: View {
+  @Bindable var model: Model
+  @ViewState private var focusQuery: (() -> Void)?
+  @ViewState private var eventSelection = Set<FileEvent.ID>()
+  @ViewState private var queryFocused = false
+  @Environment(\.controlActiveState) private var activeState
+  @ViewState private var narrowDetail = false
+  @Environment(\.openSettings) private var openSettings
+  private var isFiles: Bool { model.activeTab == "files" }
+  private var title: String { isFiles ? model.collection.title : "索引动态" }
+
+  var body: some View {
+    NavigationSplitView(columnVisibility: $model.sidebarVisibility) {
+      WorkspaceSidebar(model: model).navigationSplitViewColumnWidth(min: 184, ideal: 209, max: 255)
+    } detail: {
+      HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+          if model.tabs.count > 1 {
+            QueryTabBar(model: model)
+            Divider()
+          }
+          VStack(alignment: .leading, spacing: 0) {
+            header
+            searchBar.padding(.horizontal, 24)
+            if isFiles && (model.sensitive || model.matchFlags != 0 || !model.directory.isEmpty) {
+              ActiveCriteria(model: model).padding(.horizontal, 24).padding(.top, 8)
+            }
+          }.padding(.bottom, 16).background { SearchHeaderSurface() }
+          if let error = model.error {
+            notice(error, symbol: "exclamationmark.triangle", dismiss: { model.error = nil })
+          }
+          if let message = model.shortcutMessage {
+            notice(message, symbol: "keyboard", dismiss: { model.shortcutMessage = nil })
+          }
+          Divider()
+          if isFiles {
+            WorkspaceResults(model: model, inlineInspector: model.inspectOpen && !narrowDetail)
+          } else {
+            eventsTable
+          }
+          Divider()
+          WorkspaceStatus(model: model, isFiles: isFiles)
+        }
+        .frame(minWidth: 285, maxWidth: .infinity)
+        if model.inspectOpen && !narrowDetail {
+          Divider()
+          FileInspector(model: model)
+            .frame(width: 224)
+            .background { InspectorBounds() }
+            .transition(.move(edge: .trailing).combined(with: .opacity))
+        }
+      }
+      .clipped()
+      .onGeometryChange(for: Bool.self) {
+        $0.size.width < 735
+      } action: {
+        narrowDetail = $0
+      }
+
+      .toolbar {
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button {
+            model.libraryOpen.toggle()
+          } label: {
+            Label("搜索记录和书签", systemImage: "clock.arrow.circlepath")
+          }
+          .popover(isPresented: $model.libraryOpen) {
+            SearchLibraryView(model: model, library: model.library)
+          }
+          .help("搜索记录和书签")
+          Button {
+            model.inspectOpen.toggle()
+          } label: {
+            Label("文件信息", systemImage: "sidebar.right")
+          }.help("文件信息").accessibilityValue(model.inspectOpen ? "已展开" : "已收起")
+            .popover(
+              isPresented: Binding(
+                get: { narrowDetail && model.inspectOpen },
+                set: { if narrowDetail { model.inspectOpen = $0 } })
+            ) {
+              FileInspector(model: model).frame(width: 244, height: 370)
+                .background { InspectorBounds() }.everythingTypography()
+            }
+          Menu {
+            Button("高级搜索…") { model.advancedOpen = true }
+            Button("打开索引或 EFU 清单…") { model.choose() }.disabled(model.scanning || model.loading)
+            Button("从 ETP 获取清单…") { model.remoteOpen = true }.disabled(
+              model.scanning || model.loading)
+            Button("导出搜索结果…") { model.exportResults() }.disabled(!model.ready || model.searching)
+            Divider()
+            Button("设置…") { openSettings() }
+          } label: {
+            Label("更多操作", systemImage: "ellipsis.circle")
+          }.help("更多操作")
+        }
+      }
+    }
+    .navigationSplitViewStyle(.balanced)
+    .frame(minWidth: 740, minHeight: 475)
+    .sheet(isPresented: $model.remoteOpen) { RemoteCatalogView(model: model) }
+    .sheet(isPresented: $model.batchOpen, onDismiss: { model.batchPaths = [] }) {
+      BatchRenameView(model: model)
+    }
+    .sheet(isPresented: $model.advancedOpen) { AdvancedSearch(model: model) }
+    .onAppear {
+      model.focusSearch = { focusQuery?() }
+      focusQuery?()
+    }
+    .background { SearchChangeObserver(model: model) }
+    .onChange(of: model.activeTab) {
+      model.restoredSelection = nil
+      model.selectionChanged(IndexSet())
+      model.actions.preview.hide()
+      eventSelection = []
+      if !isFiles {
+        model.tableAction = nil
+        model.resultsFocused = false
+        model.inspectOpen = false
+      }
+      focusQuery?()
+    }
+  }
+
+  private var header: some View {
+    HStack(alignment: .center) {
+      VStack(alignment: .leading, spacing: 7) {
+        HStack(spacing: 6) {
+          Image(systemName: model.offlineCatalog ? "externaldrive" : "internaldrive")
+          Text(
+            model.offlineCatalog
+              ? URL(fileURLWithPath: model.snapshot).lastPathComponent
+              : (model.snapshotOnly ? "索引快照" : "这台 Mac"))
+          Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
+          Text(isFiles ? "文件搜索" : "文件系统")
+        }.font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        Text(title).font(BrandType.title).accessibilityAddTraits(.isHeader)
+      }
+      Spacer()
+      if isFiles {
+        Button {
+          model.advancedOpen = true
+        } label: {
+          if narrowDetail {
+            Image(systemName: "slider.horizontal.3")
+          } else {
+            Label("高级搜索", systemImage: "slider.horizontal.3")
+          }
+        }
+        .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large)
+        .accessibilityLabel("高级搜索").help("高级搜索（⇧⌘F）")
+      }
+    }.padding(.horizontal, 24).padding(.top, 17).padding(.bottom, 16)
+  }
+  private var searchBar: some View {
+    GlassEffectContainer(spacing: 6) {
+      HStack(spacing: 10) {
+        SearchField(
+          text: isFiles ? $model.query : $model.eventFilter,
+          placeholder: isFiles ? "搜索文件名、路径或表达式…" : "按路径筛选索引动态…",
+          accessibilityLabel: isFiles ? "搜索" : "筛选动态",
+          onEdit: { if isFiles { model.changed() } },
+          onSubmit: {
+            if isFiles {
+              model.rememberQuery()
+              model.submit()
+            }
+          },
+          onFocus: { queryFocused = $0 },
+          focus: { f in DispatchQueue.main.async { focusQuery = f } }
+        )
+        .frame(minWidth: 80, maxWidth: .infinity)
+        .frame(height: 40).padding(.horizontal, 13)
+        .modifier(SearchChrome(focused: queryFocused && activeState == .key))
+        if isFiles {
+          Button {
+            model.matchOptionsOpen.toggle()
+          } label: {
+            Image(
+              systemName: model.matchFlags != 0 || model.sensitive || !model.directory.isEmpty
+                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease"
+            )
+            .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
+          }.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).accessibilityLabel(
+            "匹配选项"
+          ).accessibilityValue(model.matchOptionsOpen ? "已展开" : "已收起").help("匹配选项与文件夹范围")
+            .popover(isPresented: $model.matchOptionsOpen, arrowEdge: .bottom) {
+              MatchOptions(model: model)
+            }
+        }
+      }
+    }
+  }
+  private func notice(_ text: String, symbol: String, dismiss: @escaping () -> Void) -> some View {
+    HStack {
+      Image(systemName: symbol).foregroundStyle(.orange)
+      Text(text).font(BrandType.body).textSelection(.enabled)
+      Spacer()
+      Button(action: dismiss) { Image(systemName: "xmark") }.buttonStyle(.glass).controlSize(.mini)
+        .accessibilityLabel("关闭提示")
+    }.padding(.horizontal, 24).padding(.bottom, 8)
+  }
+  private var eventsTable: some View {
+    Table(model.filteredEvents, selection: $eventSelection) {
+      TableColumn("时间") { event in
+        Text(Date(timeIntervalSince1970: event.time), style: .time).monospacedDigit()
+      }.width(76)
+      TableColumn("动态", value: \.flags).width(min: 70, ideal: 145)
+      TableColumn("名称", value: \.name).width(min: 85, ideal: 200)
+      TableColumn("位置", value: \.folder)
+    }
+    .overlay {
+      if model.filteredEvents.isEmpty {
+        ContentUnavailableView {
+          Label(
+            model.eventFilter.isEmpty ? "暂无文件系统动态" : "没有匹配的动态", systemImage: "waveform.path.ecg")
+        } description: {
+          Text(model.eventFilter.isEmpty ? "实时索引收到的文件变更会显示在这里。" : "可更改路径关键词，或清除当前筛选。")
+        } actions: {
+          if !model.eventFilter.isEmpty {
+            Button("清除筛选") { model.eventFilter = "" }.buttonStyle(.glass)
+          }
+        }
+      }
+    }
+    .contextMenu(forSelectionType: FileEvent.ID.self) { ids in
+      let paths = model.filteredEvents.filter { ids.contains($0.id) }.map(\.path)
+      Button("在访达中显示") { model.actions.perform("reveal", paths: paths) }
+      Button("复制路径") { model.actions.perform("paths", paths: paths) }
+    } primaryAction: { ids in
+      model.actions.perform(
+        "open", paths: model.filteredEvents.filter { ids.contains($0.id) }.map(\.path))
+    }
+  }
+}
+
+private struct SearchChangeObserver: View {
+  let model: Model
+  var body: some View {
+    Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+      .onChange(of: model.currentSearchState) { model.changed() }
+  }
+}
+
+private struct WorkspaceResults: View {
+  let model: Model
+  let inlineInspector: Bool
+  @ViewState private var slowQuery = false
+  var body: some View {
+    ResultsTable(model: model, inlineInspector: inlineInspector)
+      .overlay {
+        if model.ready && !model.searching && model.total == 0 && model.error == nil {
+          ContentUnavailableView {
+            Label("没有匹配的文件", systemImage: "magnifyingglass")
+          } description: {
+            Text("可缩短关键词，或调整类型与搜索范围。")
+          } actions: {
+            if model.currentSearchState != SearchState(query: "", directory: "", sensitive: false) {
+              Button("查看全部文件") {
+                model.restoreSearch(SearchState(query: "", directory: "", sensitive: false))
+              }
+              .buttonStyle(.glass)
+            }
+          }
+        } else if !model.ready && !model.needsIndex && model.error == nil {
+          VStack(spacing: 12) {
+            ProgressView().controlSize(.small)
+            Text(model.scanning ? "正在建立索引 · \(model.indexedCount.formatted()) 项" : "正在打开索引")
+              .font(BrandType.body).foregroundStyle(.secondary)
+          }
+        }
+      }
+      .overlay(alignment: .topTrailing) {
+        if slowQuery && model.searching && !model.searchIsBackground {
+          HStack(spacing: 6) {
+            ProgressView().controlSize(.mini)
+            Text("正在搜索").font(BrandType.caption)
+          }.padding(.vertical, 5).padding(.horizontal, 10).background(
+            .regularMaterial, in: Capsule()
+          )
+          .padding(10).allowsHitTesting(false)
+        }
+      }
+      .task(id: model.searching) {
+        slowQuery = false
+        guard model.searching, !model.searchIsBackground else { return }
+        do {
+          try await Task.sleep(for: .milliseconds(240))
+          slowQuery = true
+        } catch {}
+      }
+  }
+}
+
+private struct WorkspaceStatus: View {
+  let model: Model
+  let isFiles: Bool
+  private var count: Int { isFiles ? model.total : model.filteredEvents.count }
+  var body: some View {
+    HStack(spacing: 7) {
+      if model.scanning || model.walking || model.loading {
+        ProgressView().controlSize(.mini)
+      } else {
+        Circle().fill(
+          model.rescanNeeded || model.needsIndex ? Color.orange : model.live ? .green : .secondary
+        ).frame(width: 7, height: 7)
+      }
+      Text(
+        model.scanning
+          ? "正在索引"
+          : model.loading
+            ? "正在载入"
+            : model.rescanNeeded || model.needsIndex
+              ? "需要重建索引"
+              : model.walking ? "正在同步" : model.snapshotOnly ? "只读索引" : model.live ? "实时更新" : "已暂停")
+      if !model.snapshotOnly {
+        Button {
+          if model.scanning { cn_cancel_scan() } else { model.rescan() }
+        } label: {
+          Image(systemName: model.scanning ? "xmark.circle" : "arrow.clockwise")
+        }
+        .buttonStyle(.borderless).accessibilityLabel(model.scanning ? "取消扫描" : "重新扫描").help(
+          model.scanning ? "取消扫描" : "重新扫描"
+        ).disabled(model.loading)
+      }
+      if !model.snapshotOnly {
+        Button("权限设置") { FileActions.openPrivacySettings() }.buttonStyle(.link).help(
+          "访问受保护目录需要完全磁盘访问权限")
+      }
+      Spacer()
+      if model.selectionCount > 0 && isFiles {
+        Text("已选 \(model.selectionCount.formatted()) 项").help("当前选中的文件和文件夹")
+      }
+      if model.ready {
+        Text("\(count.formatted()) 个结果").layoutPriority(1)
+        if isFiles {
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+              Divider().frame(height: 10)
+              Image(systemName: "timer")
+              Text(model.backendMS < 1 ? "< 1 ms" : "\(Int(model.backendMS.rounded())) ms")
+            }.fixedSize().help("最近一次查询和排序耗时")
+            Color.clear.frame(width: 0, height: 0)
+          }
+        }
+      }
+    }.font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 18)
+      .frame(height: 31)
+  }
+}

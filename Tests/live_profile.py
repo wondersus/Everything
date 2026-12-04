@@ -1,0 +1,48 @@
+"""Normal application launch, live SDK, FSEvents, graceful exit, and offline replay."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+app = Path(sys.argv[1]).resolve()
+exe = app / "Contents/MacOS/Everything"
+wx = app / "Contents/MacOS/wx"
+
+with tempfile.TemporaryDirectory(prefix="wx-live-") as directory:
+    base = Path(directory)
+    source, profile = base/"source", base/"profile"
+    source.mkdir()
+    profile.mkdir()
+    (profile/"preferences.json").write_text(json.dumps({"root": str(source), "shortcutEnabled": False}))
+    env = {**os.environ, "EVERYTHING_PROFILE": str(profile)}
+    def launch():
+        return subprocess.Popen([exe, "--profile", str(profile)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def stop(p):
+        subprocess.run(["swift","-e","import AppKit; NSRunningApplication(processIdentifier: "+str(p.pid)+")?.terminate()"], stdout=subprocess.DEVNULL, check=True)
+        p.wait(timeout=20)
+    def wait(query, count):
+        end=time.monotonic()+35
+        while time.monotonic()<end:
+            result=subprocess.run([wx,"live",query],capture_output=True,text=True,env=env,timeout=6)
+            if result.returncode==0 and json.loads(result.stdout)["total"]==count: return
+            time.sleep(.15)
+        raise AssertionError(f"{query!r} did not reach {count}: {result.stderr[:150]} {result.stdout[:150]}")
+    (source/"initial.txt").write_text("fixture")
+    p=launch()
+    try:
+        wait("initial",1)
+        assert ((profile/"search.sock").stat().st_mode & 0o777) == 0o600
+        f=source/"fresh.txt";f.write_text("alpha");wait("fresh",1)
+        f.rename(source/"renamed.txt");wait("fresh",0);wait("renamed",1)
+        (source/"renamed.txt").unlink();wait("renamed",0)
+        stop(p)
+        assert (profile/"everything-mac.db").exists()
+        (source/"while-closed.md").write_text("journal")
+        p=launch(); wait("while-closed",1);wait("renamed",0)
+        stop(p)
+    finally:
+        if p.poll() is None: p.terminate();p.wait(timeout=10)
+    print("PASS • isolated profile, normal initial scan, local SDK, create/rename/delete, checkpoint, restart and replay")

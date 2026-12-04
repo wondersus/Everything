@@ -1,0 +1,13 @@
+name: Portable checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  parser-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test parser and cancellation
+        run: cargo test --locked -p everything-mac-syntax -p search-cancel
+      - name: Check public source inputs
+        run: python3 Tests/release_contract.py

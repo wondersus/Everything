@@ -1,0 +1,259 @@
+import AppKit
+import ScreenCaptureKit
+import SwiftUI
+
+/// Exercises the live window on an isolated fixture. Only this application's window is captured.
+@MainActor
+enum WorkspaceCheck {
+  static func run(_ model: Model, _ window: NSWindow, _ output: URL) {
+    Task {
+      var checked: [String] = []
+      do {
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try await wait { model.ready && !model.searching && model.total > 0 }
+        let total = model.total
+        @MainActor func descendant<T: NSView>(_ type: T.Type, _ view: NSView?) -> T? {
+          if let found = view as? T { return found }
+          for child in view?.subviews ?? [] {
+            if let found = descendant(type, child) { return found }
+          }
+          return nil
+        }
+        guard let table = descendant(ResultsView.self, window.contentView),
+          let field = descendant(QueryTextField.self, window.contentView)
+        else { throw messageError("Missing native results table or search field") }
+        guard
+          field.font?.fontName == BrandType.native(17).fontName,
+          let item = table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTableCellView,
+          item.textField?.font?.fontName == BrandType.native(14).fontName,
+          BrandMark.artwork != nil
+        else { throw messageError("字体或应用标志未实际加载") }
+        let bundledFaces =
+          Bundle.main.url(
+            forResource: "Smartisan_Compact-Regular", withExtension: "ttf", subdirectory: "Fonts")
+          != nil
+        if bundledFaces && BrandType.availableFaces.count != BrandFace.allCases.count {
+          throw messageError("随包字体未全部注册")
+        }
+        checked.append(
+          bundledFaces
+            ? "All three bundled Smartisan faces and native controls verified"
+            : "Public build uses installed faces or native fallback; field, row and icon verified")
+        guard let inputView = field.superview as? QueryInputView else {
+          throw messageError("搜索编辑器缺失")
+        }
+        var geometries: [[String: Any]] = []
+        @MainActor func checkInput(_ state: String, image: String? = nil) throws {
+          window.contentView?.layoutSubtreeIfNeeded()
+          let icon = inputView.icon.frame
+          let text = field.frame
+          let clear = inputView.clear.frame
+          let gap = text.minX - icon.maxX
+          let dy = abs(text.midY - icon.midY)
+          guard gap >= 8, clear.minX - text.maxX >= 5, dy <= 1, text.width > 40,
+            abs(clear.midY - text.midY) <= 1
+          else {
+            throw messageError(
+              "搜索框几何异常 \(state) icon=\(icon) editor=\(text) clear=\(clear) outer=\(inputView.bounds)"
+            )
+          }
+          var ink: Double?
+          if let image {
+            let file = output.appendingPathComponent(image + ".png")
+            ink = try SearchInkCheck.contrast(field, window: window, png: file)
+            guard let ink, ink >= 4.5 else { throw messageError("搜索文字对比度不足 \(state) \(ink ?? 0)") }
+          }
+          geometries.append([
+            "textContrast": ink as Any, "state": state, "leadingGapPt": gap,
+            "trailingGapPt": clear.minX - text.maxX,
+            "centerDeltaPt": dy, "editorWidthPt": text.width,
+            "clearVisible": !inputView.clear.isHidden,
+          ])
+        }
+        let input = { (text: String) in
+          window.makeFirstResponder(field)
+          field.stringValue = text
+          field.delegate?.controlTextDidChange?(
+            Notification(name: NSControl.textDidChangeNotification, object: field))
+        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        try await capture(window, output, "light")
+        try checkInput("light-empty", image: "light")
+        input("ext:swift")
+        try await wait { model.query == "ext:swift" && !model.searching && model.total == 2 }
+        checked.append("AppKit query field → two indexed Swift files")
+        input("海岸")
+        try await wait { model.total == 1 && model.rows[0]?.path.contains("海岸") == true }
+        try checkInput("focused-Chinese")
+        checked.append("Unicode name query")
+        inputView.clear.performClick(nil)
+        try await wait { model.query.isEmpty && model.total == total && !model.searching }
+        guard field.currentEditor() != nil, inputView.clear.isHidden else {
+          throw messageError("清除后输入焦点异常")
+        }
+        checked.append("Real clear button empties the query, retains focus and restores results")
+        model.collection = .documents
+        try await wait { model.total > 0 && model.total < total && !model.searching }
+        checked.append("Sidebar category narrows the complete result set")
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        try await wait { model.selectionCount == 1 && !model.selectedPaths.isEmpty }
+        model.inspectOpen = true
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        try await wait {
+          (descendant(InspectorAnchor.self, window.contentView)?.visibleRect.width ?? 0) > 205
+        }
+        try await capture(window, output, "dark")
+        try checkInput("dark-inspector", image: "dark")
+        checked.append("Single selection, inspector, dark appearance")
+        model.inspectOpen = false
+        model.collection = .all
+        input("unlikely-to-exist-fixture-48613")
+        try await wait { model.total == 0 && !model.searching }
+        window.setContentSize(.init(width: 790, height: 515))
+        try await capture(window, output, "compact")
+        try checkInput("compact-long-query")
+        let metrics = try JSONSerialization.data(
+          withJSONObject: geometries, options: [.prettyPrinted, .sortedKeys])
+        try metrics.write(to: output.appendingPathComponent("field-geometry.json"))
+        checked.append(
+          "Separated input lanes and centered controls in light, dark, active and compact windows")
+        checked.append("Compact window, empty results, no horizontal window growth")
+        model.inspectOpen = true
+        try await wait {
+          NSApp.windows.contains { other in
+            other !== window && other.isVisible
+              && (descendant(InspectorAnchor.self, other.contentView)?.visibleRect.width ?? 0) > 205
+          }
+        }
+        model.inspectOpen = false
+        checked.append(
+          "Narrow inspector opens in its own native popover without shrinking the result table")
+        let windowsFile = DisplayPath.parts(#"D:\资料\合同.pdf"#, offline: true)
+        guard windowsFile.name == "合同.pdf", windowsFile.parent == #"D:\资料"#,
+          DisplayPath.parts(#"/tmp/a\b.txt"#, offline: false).name == #"a\b.txt"#
+        else {
+          throw messageError("离线文件名与本机反斜杠区分失败")
+        }
+        checked.append("Native and offline Windows names retain their path spelling")
+        model.activeTab = "events"
+        model.eventFilter = "未匹配的路径"
+        try await wait { field.accessibilityLabel() == "筛选动态" }
+        inputView.clear.performClick(nil)
+        try await wait { model.eventFilter.isEmpty }
+        checked.append("Events editor, clear button and empty event state")
+        model.activeTab = "files"
+        try await wait { field.accessibilityLabel() == "搜索" }
+        input("")
+        try await wait { model.total == total }
+        window.setContentSize(.init(width: 1140, height: 720))
+        NSApp.appearance = NSAppearance(named: .aqua)
+        model.advancedOpen = true
+        try await wait { window.attachedSheet != nil }
+        try await capture(window, output, "advanced")
+        model.advancedOpen = false
+        checked.append("Advanced search sheet")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+          "everything-operations-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let one = folder.appendingPathComponent("old01.md")
+        let two = folder.appendingPathComponent("old02.md")
+        let conflict = folder.appendingPathComponent("new02.md")
+        try Data("first".utf8).write(to: one)
+        try Data("second".utf8).write(to: two)
+        try Data("preserve".utf8).write(to: conflict)
+        let plan = try FileBatch.plan(
+          [one.path, two.path], find: "^old(.*)$", replacement: "new$1", regex: true)
+        guard (try? FileBatch.apply(plan)) == nil, FileManager.default.fileExists(atPath: one.path),
+          try Data(contentsOf: conflict) == Data("preserve".utf8)
+        else { throw messageError("重名时回退失败") }
+        try FileManager.default.removeItem(at: conflict)
+        try FileBatch.apply(plan)
+        let copy = folder.appendingPathComponent("copies")
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        try FileBatch.transfer([conflict.path], to: copy, move: false)
+        try FileBatch.transfer([plan[0].destination.path], to: copy, move: true)
+        guard try Data(contentsOf: copy.appendingPathComponent("new01.md")) == Data("first".utf8),
+          try Data(contentsOf: copy.appendingPathComponent("new02.md")) == Data("second".utf8)
+        else {
+          throw messageError("移动或拷贝后内容不一致")
+        }
+        checked.append("Batch rename capture groups, collision rollback, copy and move")
+        try model.library.save(
+          name: "Swift 源码", state: SearchState(query: "ext:swift", directory: "", sensitive: false),
+          alias: "codefiles")
+        input("codefiles:")
+        try await wait { model.total == 2 && !model.searching }
+        guard try model.library.expandedQuery(#""codefiles:""#) == #""codefiles:""# else {
+          throw messageError("引号内宏被替换")
+        }
+        let swiftPath = model.rows[0]?.path ?? ""
+        guard !swiftPath.isEmpty else { throw messageError("缺少隐藏测试样本") }
+        model.library.omit([swiftPath])
+        model.submit()
+        try await wait { model.total == 1 && !model.searching }
+        model.library.unomit(nil)
+        model.submit()
+        try await wait { model.total == 2 && !model.searching }
+        checked.append("Bookmark macro, quoting, omitted results and restore")
+        model.newQueryTab()
+        input("海岸")
+        try await wait { model.total == 1 && !model.searching }
+        model.rememberQuery()
+        model.selectQueryTab(0)
+        try await wait { model.query == "codefiles:" && model.total == 2 }
+        model.closeQueryTab(0)
+        try await wait { model.query == "海岸" && model.total == 1 }
+        model.travel(backward: true)
+        try await wait { model.query.isEmpty && model.total == total }
+        model.travel(backward: false)
+        try await wait { model.query == "海岸" && model.total == 1 }
+        checked.append("Independent query tabs, close, back and forward")
+        let data = try JSONEncoder().encode(checked)
+        try data.write(to: output.appendingPathComponent("ui-check.json"))
+        requestTermination()
+      } catch {
+        try? String(describing: error).write(
+          to: output.appendingPathComponent("error.txt"), atomically: true, encoding: .utf8)
+        requestTermination()
+      }
+    }
+  }
+  private static func requestTermination() {
+    // AppKit may run a nested loop while the Swift engine closes. End the actor task first.
+    Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in NSApp.terminate(nil) }
+  }
+  private static func wait(_ test: () -> Bool) async throws {
+    for _ in 0..<250 {
+      if test() { return }
+      try await Task.sleep(for: .milliseconds(40))
+    }
+    throw messageError("UI condition timed out")
+  }
+  private static func capture(_ window: NSWindow, _ folder: URL, _ name: String) async throws {
+    window.contentView?.layoutSubtreeIfNeeded()
+    window.displayIfNeeded()
+    try await Task.sleep(for: .milliseconds(460))
+    let output = folder.appendingPathComponent(name + ".png")
+    let content = try await SCShareableContent.currentProcess
+    guard
+      let owned = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) })
+    else {
+      throw messageError("找不到当前应用的可截图窗口")
+    }
+    let filter = SCContentFilter(desktopIndependentWindow: owned)
+    let config = SCStreamConfiguration()
+    config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
+    config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
+    config.includeChildWindows = name == "advanced"
+    config.showsCursor = false
+    config.ignoreShadowsSingleWindow = true
+    let image = try await SCScreenshotManager.captureImage(
+      contentFilter: filter, configuration: config)
+    guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else {
+      throw messageError("PNG 编码失败")
+    }
+    try data.write(to: output)
+  }
+}

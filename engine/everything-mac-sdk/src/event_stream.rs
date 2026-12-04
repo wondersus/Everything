@@ -1,0 +1,475 @@
+use crate::{EventFlag, FsEvent};
+use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
+use dispatch2::{DispatchQueue, DispatchQueueAttr, DispatchRetained};
+use objc2_core_foundation::{CFArray, CFString, CFTimeInterval};
+use objc2_core_services::{
+    ConstFSEventStreamRef, FSEventStreamContext, FSEventStreamCreate, FSEventStreamEventFlags,
+    FSEventStreamEventId, FSEventStreamInvalidate, FSEventStreamRef, FSEventStreamRelease,
+    FSEventStreamSetDispatchQueue, FSEventStreamStart, FSEventStreamStop,
+    kFSEventStreamCreateFlagFileEvents, kFSEventStreamCreateFlagNoDefer,
+    kFSEventStreamCreateFlagWatchRoot,
+};
+use std::{
+    ffi::c_void,
+    ops::{Deref, DerefMut},
+    path::PathBuf,
+    ptr::NonNull,
+    slice,
+};
+
+type EventsCallback = Box<dyn FnMut(Vec<FsEvent>) + Send>;
+
+pub struct EventStream {
+    stream: FSEventStreamRef,
+}
+
+unsafe impl Send for EventStream {}
+
+impl Drop for EventStream {
+    fn drop(&mut self) {
+        if !self.stream.is_null() {
+            unsafe {
+                FSEventStreamRelease(self.stream);
+            }
+        }
+    }
+}
+
+impl EventStream {
+    pub fn new(
+        paths: &[&str],
+        since_event_id: FSEventStreamEventId,
+        latency: CFTimeInterval,
+        callback: EventsCallback,
+    ) -> Self {
+        unsafe extern "C-unwind" fn drop_callback(info: *const c_void) {
+            let _cb: Box<EventsCallback> = unsafe { Box::from_raw(info as _) };
+        }
+
+        unsafe extern "C-unwind" fn raw_callback(
+            _stream: ConstFSEventStreamRef, // ConstFSEventStreamRef streamRef
+            callback_info: *mut c_void,     // void *clientCallBackInfo
+            num_events: usize,              // size_t numEvents
+            event_paths: NonNull<c_void>,   // void *eventPaths
+            event_flags: NonNull<FSEventStreamEventFlags>, // const FSEventStreamEventFlags eventFlags[]
+            event_ids: NonNull<FSEventStreamEventId>,      // const FSEventStreamEventId eventIds[]
+        ) {
+            let event_paths = unsafe {
+                slice::from_raw_parts(event_paths.as_ptr() as *const *const i8, num_events)
+            };
+            let event_flags = unsafe { slice::from_raw_parts(event_flags.as_ptr(), num_events) };
+            let event_ids = unsafe { slice::from_raw_parts(event_ids.as_ptr(), num_events) };
+            let events: Vec<_> = event_paths
+                .iter()
+                .zip(event_flags)
+                .zip(event_ids)
+                .map(|((&path, &flag), &id)| unsafe { FsEvent::from_raw(path, flag, id) })
+                .collect();
+
+            let callback = unsafe { (callback_info as *mut EventsCallback).as_mut() }.unwrap();
+            callback(events);
+        }
+
+        let paths: Vec<_> = paths.iter().map(|&x| CFString::from_str(x)).collect();
+        let paths = CFArray::from_retained_objects(&paths);
+        let info: *mut EventsCallback = Box::leak(Box::new(callback));
+        let mut context = FSEventStreamContext {
+            version: 0,
+            info: info as *mut _,
+            retain: None,
+            release: Some(drop_callback),
+            copyDescription: None,
+        };
+
+        let stream: FSEventStreamRef = unsafe {
+            FSEventStreamCreate(
+                None,
+                Some(raw_callback),
+                &mut context,
+                paths.as_opaque(),
+                since_event_id,
+                latency,
+                kFSEventStreamCreateFlagNoDefer
+                    | kFSEventStreamCreateFlagFileEvents
+                    | kFSEventStreamCreateFlagWatchRoot,
+            )
+        };
+        if stream.is_null() {
+            // No stream owns the context, so its release callback will never run.
+            // Dropping the callback closes the event channel for the receiver.
+            unsafe { drop_callback(info as *const c_void) };
+        }
+        Self { stream }
+    }
+
+    // Start the FSEventStream with a dispatch queue.
+    pub fn spawn(self) -> Option<EventStreamWithQueue> {
+        if self.stream.is_null() {
+            return None;
+        }
+        let queue = DispatchQueue::new("everything-mac-sdk-queue", DispatchQueueAttr::SERIAL);
+        unsafe { FSEventStreamSetDispatchQueue(self.stream, Some(&queue)) };
+        let result = unsafe { FSEventStreamStart(self.stream) };
+        if !result {
+            // Dropping `self` releases the stream after it is invalidated.
+            unsafe { FSEventStreamInvalidate(self.stream) };
+            return None;
+        }
+        // Ownership of the stream reference moves to the running stream, which
+        // releases it only after stopping and invalidating it.
+        let this = std::mem::ManuallyDrop::new(self);
+        Some(EventStreamWithQueue {
+            stream: this.stream,
+            queue,
+        })
+    }
+}
+
+/// FSEventStream with dispatch queue.
+///
+/// Dropping this struct will stop, invalidate, and release the FSEventStream, then
+/// release the dispatch queue.
+pub struct EventStreamWithQueue {
+    stream: FSEventStreamRef,
+    #[allow(dead_code)]
+    queue: DispatchRetained<DispatchQueue>,
+}
+
+impl Drop for EventStreamWithQueue {
+    fn drop(&mut self) {
+        unsafe {
+            FSEventStreamStop(self.stream);
+            FSEventStreamInvalidate(self.stream);
+            FSEventStreamRelease(self.stream);
+        }
+    }
+}
+
+pub struct EventWatcher {
+    receiver: Receiver<Vec<FsEvent>>,
+    _cancellation_token: Sender<()>,
+}
+
+impl Deref for EventWatcher {
+    type Target = Receiver<Vec<FsEvent>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.receiver
+    }
+}
+
+impl DerefMut for EventWatcher {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.receiver
+    }
+}
+
+impl EventWatcher {
+    /// A watcher that receives what is sent through the returned sender instead of
+    /// FSEvents, for tests.
+    pub fn manual() -> (Sender<Vec<FsEvent>>, EventWatcher) {
+        let (sender, receiver) = unbounded();
+        let (_cancellation_token, _) = bounded(1);
+        (
+            sender,
+            EventWatcher {
+                receiver,
+                _cancellation_token,
+            },
+        )
+    }
+
+    pub fn spawn(
+        path: String,
+        since_event_id: FSEventStreamEventId,
+        latency: f64,
+        ignore_paths: Box<[PathBuf]>,
+        include_paths: Box<[PathBuf]>,
+    ) -> EventWatcher {
+        let (_cancellation_token, cancellation_token_rx) = bounded::<()>(1);
+        let (sender, receiver) = unbounded();
+        let stream = EventStream::new(
+            &[&path],
+            since_event_id,
+            latency,
+            Box::new(move |events| {
+                let events = filter_events_by_paths(events, &ignore_paths, &include_paths);
+                if !events.is_empty() {
+                    let _ = sender.send(events);
+                }
+            }),
+        );
+        std::thread::Builder::new()
+            .name("everything-mac-sdk-event-watcher".to_string())
+            .spawn(move || {
+                let _stream_and_queue = stream.spawn().expect("failed to spawn event stream");
+                let _ = cancellation_token_rx.recv();
+            })
+            .unwrap();
+        EventWatcher {
+            receiver,
+            _cancellation_token,
+        }
+    }
+}
+
+fn filter_events_by_paths(
+    events: Vec<FsEvent>,
+    ignore_paths: &[PathBuf],
+    include_paths: &[PathBuf],
+) -> Vec<FsEvent> {
+    events
+        .into_iter()
+        .filter(|event| {
+            event.flag.contains(EventFlag::HistoryDone)
+                || matches!(event.flag.scan_type(), crate::ScanType::ReScan)
+                || !fswalk::should_ignore_path(&event.path, ignore_paths, include_paths)
+        })
+        .collect()
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    use crate::{EventFlag, utils::current_event_id};
+    use crossbeam_channel::RecvTimeoutError;
+    use std::{
+        path::PathBuf,
+        time::{Duration, Instant},
+    };
+    use tempfile::tempdir;
+
+    #[test]
+    fn event_watcher_on_non_existent_path() {
+        let watcher = EventWatcher::spawn(
+            "/e mm".to_string(),
+            current_event_id(),
+            0.05,
+            Vec::new().into_boxed_slice(),
+            Vec::new().into_boxed_slice(),
+        );
+        let initial_events = watcher.recv().unwrap();
+        assert!(initial_events.len() == 1);
+        assert!(initial_events[0].flag.contains(EventFlag::HistoryDone));
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut received_any = false;
+        while Instant::now() < deadline {
+            match watcher.recv_timeout(Duration::from_millis(200)) {
+                Ok(_batch) => {
+                    received_any = true;
+                    break;
+                }
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+
+        drop(watcher);
+        assert!(
+            !received_any,
+            "event watcher on non-existent path should not deliver events"
+        );
+    }
+
+    #[test]
+    fn drop_then_respawn_event_watcher_delivers_events() {
+        let temp_dir = tempdir().expect("failed to create tempdir");
+        let watched_root = temp_dir.path().to_path_buf();
+        // canonicalize /var -> /private/var
+        let watched_root = watched_root.canonicalize().expect("failed to canonicalize");
+        let watch_path = watched_root
+            .to_str()
+            .expect("tempdir path should be utf8")
+            .to_string();
+
+        let initial_watcher = EventWatcher::spawn(
+            watch_path.clone(),
+            current_event_id(),
+            0.05,
+            Vec::new().into_boxed_slice(),
+            Vec::new().into_boxed_slice(),
+        );
+        drop(initial_watcher);
+
+        // Give the background thread a moment to observe the drop.
+        std::thread::sleep(Duration::from_millis(500));
+
+        let respawned_watcher = EventWatcher::spawn(
+            watch_path,
+            current_event_id(),
+            0.05,
+            Vec::new().into_boxed_slice(),
+            Vec::new().into_boxed_slice(),
+        );
+
+        // Allow the stream to start before triggering filesystem activity.
+        std::thread::sleep(Duration::from_millis(500));
+
+        let created_file = watched_root.join("respawn_event.txt");
+        std::fs::write(&created_file, "everything-mac").expect("failed to write test file");
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut observed_change = false;
+        while Instant::now() < deadline {
+            match respawned_watcher.recv_timeout(Duration::from_millis(200)) {
+                Ok(batch) => {
+                    if batch
+                        .iter()
+                        .any(|event| event.path.starts_with(&created_file))
+                    {
+                        observed_change = true;
+                        break;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+
+        drop(respawned_watcher);
+        assert!(
+            observed_change,
+            "respawned watcher failed to deliver file change event"
+        );
+    }
+
+    #[test]
+    fn filter_events_by_paths_uses_fswalk_include_ignore_semantics() {
+        fn paths(raw: &[&str]) -> Vec<PathBuf> {
+            raw.iter().map(PathBuf::from).collect()
+        }
+
+        fn item(id: u64, path: &str) -> FsEvent {
+            FsEvent {
+                path: PathBuf::from(path),
+                flag: EventFlag::ItemCreated,
+                id,
+            }
+        }
+
+        fn history_done(id: u64, path: &str) -> FsEvent {
+            FsEvent {
+                path: PathBuf::from(path),
+                flag: EventFlag::HistoryDone,
+                id,
+            }
+        }
+
+        let cases = [
+            (
+                "keeps visible paths without ignores",
+                paths(&[]),
+                paths(&[]),
+                vec![item(1, "/root/visible/file.txt")],
+                vec![1],
+            ),
+            (
+                "drops paths under an ignored directory",
+                paths(&["/root/ignored"]),
+                paths(&[]),
+                vec![
+                    item(1, "/root/ignored/file.txt"),
+                    item(2, "/root/visible/file.txt"),
+                ],
+                vec![2],
+            ),
+            (
+                "keeps included subtree under ignored parent",
+                paths(&["/root/ignored"]),
+                paths(&["/root/ignored/included"]),
+                vec![
+                    item(1, "/root/ignored/file.txt"),
+                    item(2, "/root/ignored/included/file.txt"),
+                    item(3, "/root/ignored/included"),
+                ],
+                vec![2, 3],
+            ),
+            (
+                "keeps strict ancestors of include paths",
+                paths(&["/root/ignored"]),
+                paths(&["/root/ignored/included/file.txt"]),
+                vec![
+                    item(1, "/root/ignored"),
+                    item(2, "/root/ignored/included"),
+                    item(3, "/root/ignored/other"),
+                ],
+                vec![1, 2],
+            ),
+            (
+                "drops deeper re-ignored subtree below included path",
+                paths(&["/root/ignored", "/root/ignored/included/reignored"]),
+                paths(&["/root/ignored/included"]),
+                vec![
+                    item(1, "/root/ignored/included/file.txt"),
+                    item(2, "/root/ignored/included/reignored/file.txt"),
+                ],
+                vec![1],
+            ),
+            (
+                "keeps ties between ignore and include paths",
+                paths(&["/root/tie"]),
+                paths(&["/root/tie"]),
+                vec![item(1, "/root/tie"), item(2, "/root/tie/file.txt")],
+                vec![1, 2],
+            ),
+            (
+                "keeps history done events even under ignored paths",
+                paths(&["/root/ignored"]),
+                paths(&[]),
+                vec![
+                    item(1, "/root/ignored/file.txt"),
+                    history_done(2, "/root/ignored"),
+                ],
+                vec![2],
+            ),
+            (
+                "does not let similar path prefixes match",
+                paths(&["/root/ignored"]),
+                paths(&[]),
+                vec![
+                    item(1, "/root/ignored/file.txt"),
+                    item(2, "/root/ignored-sibling/file.txt"),
+                ],
+                vec![2],
+            ),
+        ];
+
+        for (name, ignore_paths, include_paths, events, expected_ids) in cases {
+            let filtered = filter_events_by_paths(events, &ignore_paths, &include_paths);
+            let actual_ids = filtered
+                .into_iter()
+                .map(|event| event.id)
+                .collect::<Vec<_>>();
+            assert_eq!(actual_ids, expected_ids, "{name}");
+        }
+    }
+
+    #[test]
+    fn dropping_a_running_stream_releases_its_callback() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().to_str().unwrap().to_owned();
+        for _ in 0..10 {
+            let (sender, receiver) = unbounded::<()>();
+            let stream = EventStream::new(
+                &[&path],
+                current_event_id(),
+                0.05,
+                Box::new(move |_| {
+                    let _ = sender.send(());
+                }),
+            );
+            let running = stream.spawn().expect("stream starts");
+            drop(running);
+            // Releasing the stream drops the callback, and with it the sender.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match receiver.recv_deadline(deadline) {
+                    Ok(()) => continue,
+                    Err(RecvTimeoutError::Disconnected) => break,
+                    Err(RecvTimeoutError::Timeout) => panic!("stream callback was never released"),
+                }
+            }
+        }
+    }
+}

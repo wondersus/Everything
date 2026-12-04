@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Everything · 文件搜索</title>
+  <link rel="icon" href="/assets/icon.png">
+  <style>
+    @font-face { font-family: Everything; src: local("SmartisanCompactCNS-Regular"), url("/assets/regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: Everything; src: local("SmartisanCompactCNS-Medium"), url("/assets/medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
+    @font-face { font-family: Everything; src: local("SmartisanCompactCNS-Bold"), url("/assets/bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+    :root { color-scheme: light dark; font: 400 14px/20px Everything, system-ui, sans-serif; letter-spacing: 0; --paper: #f8f5f0; --ink: #23211f; --muted: #665e58; --line: #c7bdb355; --action: #8c3e11; --glass: #ffffffb8; }
+    @media (prefers-color-scheme: dark) { :root { --paper: #22201e; --ink: #f1ece7; --muted: #c3b9b0; --line: #d2c9bf30; --glass: #393532b8; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--paper); }
+    main { max-width: 900px; margin: min(7vh, 72px) auto; padding: 0 clamp(16px, 5vw, 52px); }
+    h1 { display: flex; gap: 12px; align-items: center; font-size: 28px; line-height: 36px; font-weight: 700; margin: 0 0 28px; }
+    h1 img { width: 42px; height: 42px; }
+    form { display: flex; gap: 8px; }
+    input, button { font-family: inherit; letter-spacing: 0; color: inherit; }
+    input { flex: 1; min-width: 0; font-size: 17px; line-height: 24px; padding: 9px 15px; background: var(--glass); border: 1px solid var(--line); border-radius: 24px; }
+    button { padding: 7px 17px; font-size: 14px; line-height: 20px; font-weight: 500; background: var(--glass); border: 1px solid var(--line); border-radius: 22px; cursor: pointer; }
+    input, button { backdrop-filter: blur(12px); }
+    button[type="submit"] { color: white; background: var(--action); }
+    :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    #status, small { font-size: 12px; line-height: 16px; color: var(--muted); }
+    #status { margin: 22px 0 9px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 4px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    li b { font-weight: 500; } li small { grid-column: 1; } li a { grid-column: 2; grid-row: 1 / 3; align-self: center; color: var(--ink); }
+    #more { margin: 14px 0; }
+    :focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+    @media (prefers-reduced-transparency: reduce) { form { background: var(--paper); backdrop-filter: none; } }
+    @media (forced-colors: active) { button, input { border: 1px solid ButtonText; } }
+    @media (max-width: 420px) { main { padding-inline: 12px; } input { min-width: 0; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1><img src="/assets/icon.png" alt="">Everything</h1>
+  <form><input name="search" type="search" aria-label="搜索文件和文件夹" placeholder="搜索文件名、路径或表达式" autofocus><button type="submit">搜索</button></form>
+  <p id="status" role="status"></p>
+  <ul id="list"></ul><button id="more" hidden>更多结果</button>
+</main>
+<script>
+const form = document.forms[0];
+const box = form.elements.search;
+const list = document.querySelector("#list");
+const statusLine = document.querySelector("#status");
+const more = document.querySelector("#more");
+let offset = 0;
+let version = 0;
+async function show(reset) {
+  if (reset) { offset = 0; list.replaceChildren(); more.hidden = true; }
+  const ticket = ++version;
+  const params = new URLSearchParams({search: box.value, json: 1, path_column: 1, offset, count: 100});
+  try {
+    const response = await fetch("/?" + params);
+    if (!response.ok) throw Error(await response.text());
+    const page = await response.json();
+    if (ticket !== version) return;
+    statusLine.textContent = page.totalResults + " 个结果";
+    for (const entry of page.results) {
+      const row = document.createElement("li"), name = document.createElement("b"), path = document.createElement("small");
+      name.textContent = entry.name; path.textContent = entry.path; row.append(name, path);
+      if (entry.download) {
+        const link = document.createElement("a");
+        link.href = "/?" + new URLSearchParams({download: entry.download}); link.textContent = "下载"; row.append(link);
+      }
+      list.append(row);
+    }
+    offset += page.results.length; more.hidden = offset >= page.totalResults;
+  } catch (error) { if (ticket === version) statusLine.textContent = error.message; }
+}
+form.addEventListener("submit", event => { event.preventDefault(); show(true); });
+more.addEventListener("click", () => show(false));
+box.value = new URLSearchParams(location.search).get("search") || "";
+show(true);
+</script>
+</body>
+</html>
