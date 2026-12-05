@@ -19,6 +19,7 @@ final class QueryTextField: NSTextField {
 final class QueryInputView: NSView {
   let icon = NSImageView()
   let editor = QueryTextField()
+  let prompt = NSTextField(labelWithString: "")
   let clear = NSButton()
   let hint = NSTextField(labelWithString: "⌘F")
 
@@ -28,6 +29,14 @@ final class QueryInputView: NSView {
     icon.symbolConfiguration = .init(pointSize: 15, weight: .medium)
     icon.contentTintColor = .secondaryLabelColor
     icon.setAccessibilityElement(false)
+    prompt.font = BrandType.native(17)
+    prompt.textColor = .labelColor
+    prompt.maximumNumberOfLines = 1
+    prompt.lineBreakMode = .byTruncatingTail
+    prompt.setAccessibilityElement(false)
+    prompt.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    prompt.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(prompt)
     editor.isBezeled = false
     editor.drawsBackground = false
     editor.focusRingType = .none
@@ -57,6 +66,11 @@ final class QueryInputView: NSView {
       child.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
     }
     NSLayoutConstraint.activate([
+      // Both lanes start at the same insertion edge. The transparent native editor stays
+      // above the prompt, keeping its insertion caret and input-method geometry fixed.
+      prompt.leadingAnchor.constraint(equalTo: editor.leadingAnchor),
+      prompt.trailingAnchor.constraint(equalTo: editor.trailingAnchor),
+      prompt.centerYAnchor.constraint(equalTo: centerYAnchor),
       icon.leadingAnchor.constraint(equalTo: leadingAnchor),
       icon.widthAnchor.constraint(equalToConstant: 18),
       icon.heightAnchor.constraint(equalToConstant: 18),
@@ -72,6 +86,7 @@ final class QueryInputView: NSView {
   required init?(coder: NSCoder) { nil }
 
   func showClear(_ visible: Bool) {
+    prompt.isHidden = visible
     clear.isHidden = !visible
     hint.isHidden = visible
   }
@@ -80,7 +95,7 @@ final class QueryInputView: NSView {
   }
   override func hitTest(_ point: NSPoint) -> NSView? {
     let target = super.hitTest(point)
-    return target === icon || target === hint ? self : target
+    return target === icon || target === hint || target === prompt ? self : target
   }
 }
 
@@ -119,12 +134,9 @@ struct SearchField: NSViewRepresentable {
       if field.stringValue != text { field.stringValue = text }
       view.showClear(!text.isEmpty)
     }
-    if field.placeholderAttributedString?.string != placeholder {
-      field.placeholderAttributedString = NSAttributedString(
-        string: placeholder,
-        attributes: [
-          .font: BrandType.native(17), .foregroundColor: NSColor.labelColor, .kern: 0,
-        ])
+    if view.prompt.stringValue != placeholder {
+      view.prompt.stringValue = placeholder
+      field.setAccessibilityPlaceholderValue(placeholder)
     }
     field.setAccessibilityLabel(accessibilityLabel)
     field.isEnabled = context.environment.isEnabled
@@ -139,7 +151,7 @@ struct SearchField: NSViewRepresentable {
     func controlTextDidEndEditing(_ notification: Notification) { parent.onFocus(false) }
     func controlTextDidChange(_ notification: Notification) {
       guard let field = notification.object as? QueryTextField else { return }
-      input?.showClear(!field.stringValue.isEmpty)
+      input?.showClear(!(field.currentEditor()?.string ?? field.stringValue).isEmpty)
       guard !field.isComposing else { return }
       parent.text = field.stringValue
       parent.onEdit()

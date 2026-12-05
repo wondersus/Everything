@@ -99,6 +99,6 @@ struct SidebarProbeAnchor: NSViewRepresentable {
     if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]) {
       try? data.write(to: URL(fileURLWithPath: output), options: .atomic)
     }
-    DispatchQueue.main.async { NSApp.terminate(nil) }
+    model.close { _ in NSApp.terminate(nil) }
   }
 }

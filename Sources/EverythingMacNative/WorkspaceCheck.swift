@@ -43,30 +43,35 @@ enum WorkspaceCheck {
           throw messageError("搜索编辑器缺失")
         }
         var geometries: [[String: Any]] = []
+        var inkFailures: [String] = []
         @MainActor func checkInput(_ state: String, image: String? = nil) throws {
           window.contentView?.layoutSubtreeIfNeeded()
           let icon = inputView.icon.frame
           let text = field.frame
           let clear = inputView.clear.frame
           let gap = text.minX - icon.maxX
-          let dy = abs(text.midY - icon.midY)
+          let dy = abs(clear.midY - icon.midY)
           guard gap >= 8, clear.minX - text.maxX >= 5, dy <= 1, text.width > 40,
-            abs(clear.midY - text.midY) <= 1
+            text.minY >= inputView.bounds.minY, text.maxY <= inputView.bounds.maxY
           else {
             throw messageError(
               "搜索框几何异常 \(state) icon=\(icon) editor=\(text) clear=\(clear) outer=\(inputView.bounds)"
             )
           }
-          var ink: Double?
+          var ink: SearchInkCheck.Sample?
           if let image {
             let file = output.appendingPathComponent(image + ".png")
-            ink = try SearchInkCheck.contrast(field, window: window, png: file)
-            guard let ink, ink >= 4.5 else { throw messageError("搜索文字对比度不足 \(state) \(ink ?? 0)") }
+            ink = try SearchInkCheck.measure(inputView, window: window, png: file)
+            if let ink, ink.contrast < 4.5 || abs(ink.offset) > 1 {
+              inkFailures.append("\(state) top=\(ink.top) bottom=\(ink.bottom) contrast=\(ink.contrast)")
+            }
           }
           geometries.append([
-            "textContrast": ink as Any, "state": state, "leadingGapPt": gap,
+            "textContrast": ink?.contrast as Any, "inkOffsetPt": ink?.offset as Any,
+            "inkTopPt": ink?.top as Any, "inkBottomPt": ink?.bottom as Any,
+            "state": state, "leadingGapPt": gap,
             "trailingGapPt": clear.minX - text.maxX,
-            "centerDeltaPt": dy, "editorWidthPt": text.width,
+            "accessoryCenterDeltaPt": dy, "editorWidthPt": text.width,
             "clearVisible": !inputView.clear.isHidden,
           ])
         }
@@ -84,7 +89,11 @@ enum WorkspaceCheck {
         checked.append("AppKit query field → two indexed Swift files")
         input("海岸")
         try await wait { model.total == 1 && model.rows[0]?.path.contains("海岸") == true }
-        try checkInput("focused-Chinese")
+        if let editor = field.currentEditor() as? NSTextView {
+          editor.setSelectedRange(NSRange(location: 0, length: 0))
+        }
+        try await capture(window, output, "focused")
+        try checkInput("focused-Chinese", image: "focused")
         checked.append("Unicode name query")
         inputView.clear.performClick(nil)
         try await wait { model.query.isEmpty && model.total == total && !model.searching }
@@ -115,6 +124,7 @@ enum WorkspaceCheck {
         let metrics = try JSONSerialization.data(
           withJSONObject: geometries, options: [.prettyPrinted, .sortedKeys])
         try metrics.write(to: output.appendingPathComponent("field-geometry.json"))
+        guard inkFailures.isEmpty else { throw messageError(inkFailures.joined(separator: "\n")) }
         checked.append(
           "Separated input lanes and centered controls in light, dark, active and compact windows")
         checked.append("Compact window, empty results, no horizontal window growth")
