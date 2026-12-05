@@ -29,19 +29,21 @@ struct SearchChrome: ViewModifier {
   let focused: Bool
   @Environment(\.accessibilityReduceTransparency) private var solid
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   func body(content: Content) -> some View {
     content
       .background { Capsule().fill(solid ? Color(nsColor: .textBackgroundColor) : .clear) }
       .glassEffect(solid ? .identity : .regular, in: .capsule)
       .overlay {
-        let border =
-          focused
-          ? Color(nsColor: .keyboardFocusIndicatorColor)
-          : Color(nsColor: .separatorColor)
-        Capsule().strokeBorder(
-          border, lineWidth: focused ? 2 : (solid || contrast == .increased ? 1 : 0)
-        )
-        .allowsHitTesting(false).accessibilityHidden(true)
+        ZStack {
+          if solid || contrast == .increased {
+            Capsule().strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+          }
+          Capsule().strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor),
+            lineWidth: contrast == .increased ? 3 : 2)
+            .opacity(focused ? 1 : 0)
+            .animation(reduceMotion || contrast == .increased ? nil : .easeOut(duration: 0.10), value: focused)
+        }.allowsHitTesting(false).accessibilityHidden(true)
       }
   }
 }

@@ -76,7 +76,8 @@ enum WorkspaceCheck {
           geometries.append([
             "textContrast": ink?.contrast as Any, "inkOffsetPt": ink?.offset as Any,
             "inkTopPt": ink?.top as Any, "inkBottomPt": ink?.bottom as Any,
-            "state": state, "leadingGapPt": gap,
+            "state": state, "font": field.font?.fontName ?? "", "displayScale": window.backingScaleFactor,
+            "leadingGapPt": gap,
             "trailingGapPt": clear.minX - text.maxX,
             "accessoryCenterDeltaPt": dy, "editorWidthPt": text.width,
             "clearVisible": !inputView.clear.isHidden,
@@ -94,6 +95,9 @@ enum WorkspaceCheck {
         guard field.accessibilityPlaceholderValue() == inputView.prompt.stringValue,
           !inputView.prompt.isAccessibilityElement(), !inputView.prompt.isHidden
         else { throw messageError("搜索提示的辅助功能异常") }
+        guard inputView.acceptsFirstMouse(for: nil), field.acceptsFirstMouse(for: nil) else {
+          throw messageError("搜索框未接受非活动窗口的首次点击")
+        }
         // Exercise the capsule's leading inset from the normal window event dispatcher.
         window.makeFirstResponder(table)
         let point = inputView.convert(NSPoint(x: 7, y: inputView.bounds.midY), to: nil)
@@ -105,7 +109,11 @@ enum WorkspaceCheck {
           }
           window.sendEvent(click)
         }
-        guard model.activeQueryEditor != nil else { throw messageError("胶囊左缘没有激活搜索") }
+        do { try await wait { model.activeQueryEditor != nil } }
+        catch {
+          throw messageError("点击搜索框后编辑器未就绪 active=\(NSApp.isActive) key=\(window.isKeyWindow) responder=\(String(describing: window.firstResponder.map { type(of: $0) }))")
+        }
+        checked.append("Both the input surface and its native editor accept the activating mouse click")
         checked.append("Capsule edge focuses the native editor, with one accessible search prompt")
         input("ext:swift")
         try await wait { model.query == "ext:swift" && !model.searching && model.total == 2 }
@@ -138,9 +146,22 @@ enum WorkspaceCheck {
         try await wait {
           (descendant(InspectorAnchor.self, window.contentView)?.visibleRect.width ?? 0) > 205
         }
+        model.focusSearch()
+        try await wait { model.activeQueryEditor != nil }
         try await capture(window, output, "dark")
-        try checkInput("dark-inspector", image: "dark")
+        try checkInput("dark-inspector-focused", image: "dark")
+        window.makeFirstResponder(table)
+        try await wait { model.activeQueryEditor == nil }
+        try await capture(window, output, "dark-idle")
+        try checkInput("dark-inspector-idle", image: "dark-idle")
         checked.append("Single selection, inspector, dark appearance")
+        NSApp.appearance = NSAppearance(named: .accessibilityHighContrastDarkAqua)
+        input("文件 Agpy 2026")
+        try await wait { model.query == "文件 Agpy 2026" && !model.searching }
+        model.activeQueryEditor?.setSelectedRange(NSRange(location: 0, length: 0))
+        try await capture(window, output, "high-contrast")
+        try checkInput("high-contrast-mixed", image: "high-contrast")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         model.inspectOpen = false
         model.collection = .all
         input("unlikely-to-exist-fixture-48613")
@@ -148,10 +169,6 @@ enum WorkspaceCheck {
         window.setContentSize(.init(width: 790, height: 515))
         try await capture(window, output, "compact")
         try checkInput("compact-long-query", image: "compact")
-        let metrics = try JSONSerialization.data(
-          withJSONObject: geometries, options: [.prettyPrinted, .sortedKeys])
-        try metrics.write(to: output.appendingPathComponent("field-geometry.json"))
-        guard inkFailures.isEmpty else { throw messageError(inkFailures.joined(separator: "\n")) }
         checked.append(
           "Separated input lanes and centered controls in light, dark, active and compact windows")
         checked.append("Compact window, empty results, no horizontal window growth")
@@ -177,6 +194,10 @@ enum WorkspaceCheck {
         try await wait { field.accessibilityLabel() == "筛选动态" }
         inputView.clear.performClick(nil)
         try await wait { model.eventFilter.isEmpty }
+        try await wait { !inputView.prompt.isHidden && inputView.prompt.stringValue.contains("索引动态") }
+        try await capture(window, output, "events")
+        try checkInput("events-placeholder", image: "events")
+        checked.append("Events prompt and mixed Chinese/Latin glyphs in high contrast remain centred")
         checked.append("Events editor, clear button and empty event state")
         model.activeTab = "files"
         try await wait { field.accessibilityLabel() == "搜索" }
@@ -246,6 +267,25 @@ enum WorkspaceCheck {
         model.travel(backward: false)
         try await wait { model.query == "海岸" && model.total == 1 }
         checked.append("Independent query tabs, close, back and forward")
+        let probe = SelectionLayerView(frame: NSRect(x: 0, y: 0, width: 100, height: 80))
+        window.contentView?.addSubview(probe)
+        let start = CGRect(x: 0.25, y: 0.25, width: 90.5, height: 30)
+        let end = start.offsetBy(dx: 0, dy: 35)
+        probe.show(start, color: .systemOrange, reduceMotion: false)
+        probe.show(end, color: .systemOrange, reduceMotion: false)
+        guard let marker = probe.layer?.sublayers?.first, marker.animation(forKey: "selection") != nil
+        else { throw messageError("侧栏选区没有启动转场") }
+        probe.show(end, color: .systemOrange, reduceMotion: true)
+        let aligned = probe.convertToLayer(probe.backingAlignedRect(end, options: .alignAllEdgesNearest))
+        guard marker.frame == aligned, marker.animation(forKey: "selection") == nil else {
+          throw messageError("减少动态效果时选区没有停在目标像素")
+        }
+        probe.removeFromSuperview()
+        checked.append("Sidebar animation snaps to the backing pixel grid when Reduce Motion is enabled mid-flight")
+        let metrics = try JSONSerialization.data(
+          withJSONObject: geometries, options: [.prettyPrinted, .sortedKeys])
+        try metrics.write(to: output.appendingPathComponent("field-geometry.json"))
+        guard inkFailures.isEmpty else { throw messageError(inkFailures.joined(separator: "\n")) }
         let data = try JSONEncoder().encode(checked)
         try data.write(to: output.appendingPathComponent("ui-check.json"))
         requestTermination()

@@ -16,6 +16,7 @@ final class QueryTextField: NSTextField {
     get { QueryTextCell.self }
     set { super.cellClass = newValue }
   }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { isEnabled }
   var focusChanged: ((Bool) -> Void)?
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()
@@ -105,8 +106,14 @@ final class QueryInputView: NSView {
     clear.isHidden = !visible
     hint.isHidden = visible
   }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { editor.isEnabled }
   override func mouseDown(with event: NSEvent) {
-    if editor.isEnabled { window?.makeFirstResponder(editor) }
+    guard editor.isEnabled, let window else { return }
+    if !NSApp.isActive || !window.isKeyWindow {
+      NSApp.activate()
+      window.makeKeyAndOrderFront(nil)
+    }
+    window.makeFirstResponder(editor)
   }
   override func hitTest(_ point: NSPoint) -> NSView? {
     let target = super.hitTest(point)

@@ -1,8 +1,8 @@
 # Windows Everything 兼容性清单
 
-核对日期为 2026-12-05。对照基线为官网下载页的 Everything **1.4.1.1032**。同页的 **1.5.0.1424b Beta** 单独列出新增范围。Everything 0.16.0 已实现下表中的 macOS 工作流。整版逐项对等、原版数据库互读、Windows 官方客户端互操作认证仍待完成。[官方版本](https://www.voidtools.com/downloads/) · [1.5 说明](https://www.voidtools.com/everything-1.5/)
+核对日期为 2026-12-05。对照基线为官网下载页的 Everything **1.4.1.1032**。同页的 **1.5.0.1424b Beta** 单独列出新增范围。Everything 0.21.0 已实现下表中的 macOS 工作流。整版逐项对等、原版数据库互读、Windows 官方客户端互操作认证仍待完成。[官方版本](https://www.voidtools.com/downloads/) · [1.5 说明](https://www.voidtools.com/everything-1.5/)
 
-| Windows 的功能范围 | Everything 0.16.0 的具体行为 | 边界或验证方法 |
+| Windows 的功能范围 | Everything 0.21.0 的具体行为 | 边界或验证方法 |
 | --- | --- | --- |
 | 首次建立索引、常驻、快速启动 | 原生目录枚举，内存名称索引，压缩快照，后台元数据刷新。可配置扫描范围 | 已对 108,561 项合成目录和 52,778 项 SDK 目录建库 |
 | NTFS MFT、USN、ReFS 文件号和卷维护 | 使用 macOS 文件系统 API、FSEvents 和持久化事件游标。支持目录创建、移动、改名、删除及重启补录 | macOS 不能提供 NTFS 驱动层的 MFT/USN、ReFS 行为或其管理命令。[官方索引](https://www.voidtools.com/support/everything/indexes/) |

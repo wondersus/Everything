@@ -114,6 +114,13 @@ final class FeatureCheck {
     try check(
       editor.hasMarkedText() && model.query == committed && !model.searching,
       "Text being composed by an input method is not searched")
+    if let host = model.queryField?.superview {
+      let capsule = window.convertToScreen(host.convert(host.bounds, to: nil))
+      let candidate = editor.firstRect(forCharacterRange: editor.markedRange(), actualRange: nil)
+      try check(candidate.height > 0 && candidate.width > 0 &&
+        capsule.insetBy(dx: -1, dy: -1).contains(candidate),
+        "The input method candidate anchor stays inside the visible search capsule")
+    } else { throw messageError("Search capsule missing while composing") }
     model.submit(background: true)
     try await waitFor { !self.model.searching }
     model.status = "Composing"

@@ -25,6 +25,7 @@ final class SelectionLayerView: NSView {
   override init(frame: NSRect) {
     super.init(frame: frame)
     wantsLayer = true
+    marker.isHidden = true
     marker.cornerRadius = 9
     marker.cornerCurve = .continuous
     layer?.addSublayer(marker)
@@ -34,23 +35,30 @@ final class SelectionLayerView: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
   func show(_ rect: CGRect?, color: NSColor, reduceMotion: Bool) {
+    guard let rect, !rect.isEmpty else {
+      guard !marker.isHidden else { return }
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      marker.isHidden = true
+      marker.removeAllAnimations()
+      CATransaction.commit()
+      return
+    }
+    let destination = convertToLayer(backingAlignedRect(rect, options: .alignAllEdgesNearest))
+    let previous = marker.frame
+    let fill = color.cgColor
+    let stop = reduceMotion && marker.animation(forKey: "selection") != nil
+    guard marker.isHidden || previous != destination || marker.backgroundColor != fill || stop else { return }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     defer { CATransaction.commit() }
-    marker.backgroundColor = color.cgColor
-    guard let rect, rect.width > 0 else {
-      marker.isHidden = true
-      marker.removeAllAnimations()
-      return
-    }
-    let destination = convertToLayer(rect)
-    let previous = marker.frame
+    marker.backgroundColor = fill
     let from = marker.presentation()?.position ?? marker.position
     let shouldMove =
       !marker.isHidden && previous.width == destination.width
       && previous.height == destination.height && previous.midY != destination.midY
     marker.isHidden = false
-    if reduceMotion { marker.removeAllAnimations() }
+    if stop { marker.removeAnimation(forKey: "selection") }
     guard previous != destination else { return }
     marker.frame = destination
     marker.removeAnimation(forKey: "selection")

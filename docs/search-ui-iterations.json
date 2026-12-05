@@ -1,0 +1,438 @@
+{
+  "hardware": "Apple M2 Pro",
+  "os": "macOS 27.2.1",
+  "sdk": "27.2",
+  "backingScale": 2,
+  "maxRefreshHz": 120,
+  "corpusItems": 2665337,
+  "warmupClicksPerRun": 6,
+  "measuredClicksPerRun": 30,
+  "splitTransitionsPerRun": 8,
+  "baselineScreenshot": {
+    "scale": 2,
+    "capsuleTopPx": 166,
+    "capsuleBottomExclusivePx": 246,
+    "inkTopPx": 186,
+    "inkBottomExclusivePx": 216,
+    "offsetPt": -2.5
+  },
+  "versions": [
+    {
+      "version": "0.16.0",
+      "nativeWindowChecks": 15,
+      "nativeFeatureChecks": 86,
+      "p95Milliseconds": {
+        "clickToSelectionMS": 15.59,
+        "displayCallbackIntervalsMS": 36.3,
+        "splitDisplayCallbackIntervalsMS": 15.4
+      },
+      "scroll": {
+        "probes": 6,
+        "p95ReadyMS": 22.75,
+        "maxReadyMS": 22.75
+      }
+    },
+    {
+      "version": "0.17.0",
+      "nativeWindowChecks": 15,
+      "nativeFeatureChecks": 86,
+      "p95Milliseconds": {
+        "clickToSelectionMS": 17.38,
+        "displayCallbackIntervalsMS": 39.34,
+        "splitDisplayCallbackIntervalsMS": 15.06
+      },
+      "scroll": {
+        "probes": 6,
+        "p95ReadyMS": 16.7,
+        "maxReadyMS": 16.7
+      }
+    },
+    {
+      "version": "0.18.0",
+      "nativeWindowChecks": 16,
+      "nativeFeatureChecks": 88,
+      "p95Milliseconds": {
+        "clickToSelectionMS": 16.93,
+        "displayCallbackIntervalsMS": 39.03,
+        "splitDisplayCallbackIntervalsMS": 16.68
+      },
+      "scroll": {
+        "probes": 6,
+        "p95ReadyMS": 21.81,
+        "maxReadyMS": 21.81
+      }
+    },
+    {
+      "version": "0.19.0",
+      "nativeWindowChecks": 17,
+      "nativeFeatureChecks": 88,
+      "p95Milliseconds": {
+        "clickToSelectionMS": 17.34,
+        "displayCallbackIntervalsMS": 32.05,
+        "splitDisplayCallbackIntervalsMS": 14.75
+      },
+      "scroll": {
+        "probes": 6,
+        "p95ReadyMS": 18.28,
+        "maxReadyMS": 18.28
+      },
+      "stress60": {
+        "probes": 60,
+        "p95ReadyMS": 16.97,
+        "maxReadyMS": 20.38
+      }
+    },
+    {
+      "version": "0.20.0",
+      "nativeWindowChecks": 17,
+      "nativeFeatureChecks": 88,
+      "p95Milliseconds": {
+        "clickToSelectionMS": 15.69,
+        "displayCallbackIntervalsMS": 29.51,
+        "splitDisplayCallbackIntervalsMS": 15.73
+      },
+      "scroll": {
+        "probes": 6,
+        "p95ReadyMS": 16.45,
+        "maxReadyMS": 16.45,
+        "maxCachedRowsObserved": 768
+      },
+      "stress60": {
+        "probes": 60,
+        "p95ReadyMS": 16.62,
+        "maxReadyMS": 17.02,
+        "maxCachedRowsObserved": 1024
+      }
+    },
+    {
+      "version": "0.21.0",
+      "nativeWindowChecks": 19,
+      "nativeFeatureChecks": 89,
+      "p95Milliseconds": {
+        "clickToSelectionMS": 17.56,
+        "displayCallbackIntervalsMS": 30.79,
+        "splitDisplayCallbackIntervalsMS": 16.65
+      },
+      "scroll": {
+        "probes": 6,
+        "p95ReadyMS": 16.48,
+        "maxReadyMS": 16.48,
+        "maxCachedRowsObserved": 768
+      },
+      "stress60": {
+        "probes": 60,
+        "p95ReadyMS": 16.24,
+        "maxReadyMS": 18.19,
+        "maxCachedRowsObserved": 1024
+      }
+    }
+  ],
+  "comparison": {
+    "0.16.0": {
+      "runP95MS": [
+        {
+          "clickToSelectionMS": 17.05,
+          "displayCallbackIntervalsMS": 39.11,
+          "splitDisplayCallbackIntervalsMS": 15.35
+        },
+        {
+          "clickToSelectionMS": 16.9,
+          "displayCallbackIntervalsMS": 37.43,
+          "splitDisplayCallbackIntervalsMS": 15.54
+        },
+        {
+          "clickToSelectionMS": 16.76,
+          "displayCallbackIntervalsMS": 37.47,
+          "splitDisplayCallbackIntervalsMS": 15.14
+        }
+      ],
+      "medianOfRunP95MS": {
+        "clickToSelectionMS": 16.9,
+        "displayCallbackIntervalsMS": 37.47,
+        "splitDisplayCallbackIntervalsMS": 15.35
+      }
+    },
+    "0.21.0": {
+      "runP95MS": [
+        {
+          "clickToSelectionMS": 17.2,
+          "displayCallbackIntervalsMS": 30.16,
+          "splitDisplayCallbackIntervalsMS": 13.91
+        },
+        {
+          "clickToSelectionMS": 18.51,
+          "displayCallbackIntervalsMS": 31.47,
+          "splitDisplayCallbackIntervalsMS": 16.64
+        },
+        {
+          "clickToSelectionMS": 16.65,
+          "displayCallbackIntervalsMS": 30.18,
+          "splitDisplayCallbackIntervalsMS": 14.94
+        }
+      ],
+      "medianOfRunP95MS": {
+        "clickToSelectionMS": 17.2,
+        "displayCallbackIntervalsMS": 30.18,
+        "splitDisplayCallbackIntervalsMS": 14.94
+      }
+    }
+  },
+  "localInk": [
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 747,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 12,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "light-empty",
+      "textContrast": 8.929648646386982,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 747,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 12.5,
+      "inkOffsetPt": -0.25,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "focused-Chinese",
+      "textContrast": 8.187090845520306,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 747,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 12.5,
+      "inkOffsetPt": -0.25,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "unfocused-Chinese",
+      "textContrast": 8.46019998419852,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 522,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 12,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "dark-inspector-focused",
+      "textContrast": 9.124696002114575,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 522,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 12,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "dark-inspector-idle",
+      "textContrast": 9.342989619685607,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 522,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 11,
+      "inkOffsetPt": 0.5,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "high-contrast-mixed",
+      "textContrast": 10.856863356420575,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 397,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 10,
+      "inkOffsetPt": 0,
+      "inkTopPt": 10,
+      "leadingGapPt": 9.5,
+      "state": "compact-long-query",
+      "textContrast": 10.84511421241295,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 445,
+      "font": "SmartisanCompactCNS-Regular",
+      "inkBottomPt": 12,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "events-placeholder",
+      "textContrast": 9.10704590532744,
+      "trailingGapPt": 6
+    }
+  ],
+  "systemFontInk": [
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 747,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 12.5,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12.5,
+      "leadingGapPt": 9.5,
+      "state": "light-empty",
+      "textContrast": 8.929320831361846,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 747,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 12.5,
+      "inkOffsetPt": -0.25,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "focused-Chinese",
+      "textContrast": 8.187090845520306,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 747,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 12.5,
+      "inkOffsetPt": -0.25,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "unfocused-Chinese",
+      "textContrast": 8.46019998419852,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 522,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 12,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "dark-inspector-focused",
+      "textContrast": 9.18012075638865,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 522,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 12,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "dark-inspector-idle",
+      "textContrast": 9.352776664386207,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 522,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 11,
+      "inkOffsetPt": 0.5,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "high-contrast-mixed",
+      "textContrast": 10.856863356420575,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": true,
+      "displayScale": 2,
+      "editorWidthPt": 397,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 10,
+      "inkOffsetPt": 0,
+      "inkTopPt": 10,
+      "leadingGapPt": 9.5,
+      "state": "compact-long-query",
+      "textContrast": 10.84511421241295,
+      "trailingGapPt": 6
+    },
+    {
+      "accessoryCenterDeltaPt": 0.25,
+      "clearVisible": false,
+      "displayScale": 2,
+      "editorWidthPt": 445,
+      "font": ".AppleSystemUIFont",
+      "inkBottomPt": 12,
+      "inkOffsetPt": 0,
+      "inkTopPt": 12,
+      "leadingGapPt": 9.5,
+      "state": "events-placeholder",
+      "textContrast": 9.10704590532744,
+      "trailingGapPt": 6
+    }
+  ],
+  "selection": {
+    "completedUpdates": 7,
+    "observedSelectionCountGaps": 0,
+    "observedSelectionGaps": 0,
+    "watchedSamples": 1744
+  },
+  "finalFirstClickAcceptance": {
+    "native": {
+      "windowChecks": 20,
+      "textStates": 8,
+      "maximumInkOffsetPt": 0.5
+    },
+    "featureChecks": 89,
+    "secondarySnapshotItems": 2668467,
+    "clicks": 30,
+    "splitTransitions": 8,
+    "visibleScrollChecks": 6,
+    "readOnlyDMG": {
+      "LaunchServices": {
+        "windowChecks": 20,
+        "textStates": 8,
+        "maximumInkOffsetPt": 0.5
+      },
+      "directBinary": {
+        "windowChecks": 20,
+        "textStates": 8,
+        "maximumInkOffsetPt": 0.5
+      }
+    }
+  }
+}

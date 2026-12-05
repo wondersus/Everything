@@ -6,7 +6,7 @@ Everything 是为 macOS 27 编写的本地文件搜索应用。键入文件名�
 
 ## 安装与首次使用
 
-本机与公开发行的当前版本为 **0.16.0，Apple Silicon，最低 macOS 27.0**，使用 macOS **27.2 SDK** 构建，在 macOS 27.2.1 上验证。在仓库的 Releases 中下载 Apple Silicon DMG，将 Everything.app 拖入「应用程序」。本地构建输出到 `build/Everything.app`。此构建使用本机 ad-hoc 签名，面向本地开发和验证，未做 Apple Developer ID 公证。
+本机与公开发行的当前版本为 **0.21.0，Apple Silicon，最低 macOS 27.0**，使用 macOS **27.2 SDK** 构建，在 macOS 27.2.1 上验证。在仓库的 Releases 中下载 Apple Silicon DMG，将 Everything.app 拖入「应用程序」。本地构建输出到 `build/Everything.app`。此构建使用本机 ad-hoc 签名，面向本地开发和验证，未做 Apple Developer ID 公证。
 
 第一次启动会在后台建立索引。「设置 → 索引」可以指定根目录、忽略路径、包含路径和名称排除规则。扫描完成后，名称查询直接读取内存索引。需要查询系统保护目录时，可在「设置 → 隐私」中打开 macOS 的权限面板。权限由用户在系统中授予。
 

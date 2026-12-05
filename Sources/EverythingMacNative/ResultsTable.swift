@@ -67,6 +67,7 @@ final class ResultsView: NSTableView {
   var previousDraw = 0.0
   /// Set while a result generation's first draw has not been reported.
   var awaitingFirstDraw = false
+  private var queuedDraw: UInt64?
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
     if recordDrawIntervals {
@@ -74,9 +75,14 @@ final class ResultsView: NSTableView {
       if previousDraw > 0 { frameTimes.append((now - previousDraw) * 1000) }
       previousDraw = now
     }
-    guard awaitingFirstDraw else { return }
+    guard awaitingFirstDraw, queuedDraw != resultGeneration else { return }
     let drawnGeneration = resultGeneration
-    DispatchQueue.main.async { [weak self] in self?.firstDraw?(drawnGeneration) }
+    queuedDraw = drawnGeneration
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.queuedDraw == drawnGeneration else { return }
+      self.queuedDraw = nil
+      self.firstDraw?(drawnGeneration)
+    }
   }
   /// The file action for a key press in the results. Command-Shift-C and the menu's
   /// Option-Command-C both copy paths, even when that menu item is disabled.

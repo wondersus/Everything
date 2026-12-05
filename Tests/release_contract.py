@@ -48,6 +48,8 @@ if args.app:
     assert (contents / "Resources/Brand-64.png").read_bytes() == (root / "Resources/Brand-64.png").read_bytes()
     assert (contents / "Resources/THIRD_PARTY_NOTICES.txt").is_file()
     assert (contents / "Resources/LIQUID_GLASS_GUIDE.md").is_file()
+    for asset in ["search-ui-iterations.json", "benchmarks.json", "images/search-alignment.png"]:
+        assert (contents / "Resources" / asset).is_file(), asset
     cli = subprocess.check_output([contents / "MacOS/wx", "--version"], text=True).strip()
     assert cli == "wx " + actual["CFBundleShortVersionString"], cli
     if args.public:
