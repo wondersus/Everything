@@ -152,7 +152,7 @@ struct ResultsTable: NSViewRepresentable {
       guard let table = table else { return false }
       return coordinator?.canDrag(table, indices: indices, point: point) ?? false
     }
-    table.focusSearch = { [weak model] in model?.focusSearch?() }
+    table.focusSearch = { [weak model] in model?.focusSearch() }
     let menu = NSMenu()
     let groups: [[(String, String, String)]] = [
       [("打开", "open", "arrow.up.forward.app"), ("在访达中显示", "reveal", "folder"),

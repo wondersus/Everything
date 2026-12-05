@@ -84,6 +84,22 @@ enum WorkspaceCheck {
         NSApp.appearance = NSAppearance(named: .aqua)
         try await capture(window, output, "light")
         try checkInput("light-empty", image: "light")
+        guard field.accessibilityPlaceholderValue() == inputView.prompt.stringValue,
+          !inputView.prompt.isAccessibilityElement(), !inputView.prompt.isHidden
+        else { throw messageError("搜索提示的辅助功能异常") }
+        // Exercise the capsule's leading inset from the normal window event dispatcher.
+        window.makeFirstResponder(table)
+        let point = inputView.convert(NSPoint(x: 7, y: inputView.bounds.midY), to: nil)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+          guard let click = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+            throw messageError("无法生成胶囊边缘点击")
+          }
+          window.sendEvent(click)
+        }
+        guard model.activeQueryEditor != nil else { throw messageError("胶囊左缘没有激活搜索") }
+        checked.append("Capsule edge focuses the native editor, with one accessible search prompt")
         input("ext:swift")
         try await wait { model.query == "ext:swift" && !model.searching && model.total == 2 }
         checked.append("AppKit query field → two indexed Swift files")
@@ -94,7 +110,11 @@ enum WorkspaceCheck {
         }
         try await capture(window, output, "focused")
         try checkInput("focused-Chinese", image: "focused")
-        checked.append("Unicode name query")
+        guard inputView.prompt.isHidden else { throw messageError("输入时提示应退出绘制") }
+        window.makeFirstResponder(table)
+        try await capture(window, output, "inactive")
+        try checkInput("unfocused-Chinese", image: "inactive")
+        checked.append("Unicode name query, unchanged baseline after focus leaves")
         inputView.clear.performClick(nil)
         try await wait { model.query.isEmpty && model.total == total && !model.searching }
         guard field.currentEditor() != nil, inputView.clear.isHidden else {
@@ -120,7 +140,7 @@ enum WorkspaceCheck {
         try await wait { model.total == 0 && !model.searching }
         window.setContentSize(.init(width: 790, height: 515))
         try await capture(window, output, "compact")
-        try checkInput("compact-long-query")
+        try checkInput("compact-long-query", image: "compact")
         let metrics = try JSONSerialization.data(
           withJSONObject: geometries, options: [.prettyPrinted, .sortedKeys])
         try metrics.write(to: output.appendingPathComponent("field-geometry.json"))

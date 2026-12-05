@@ -204,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    model.focusSearch?()
+    model.focusSearch()
   }
   @objc func toggleWindow() {
     guard let window = window else { return }
@@ -239,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       selectSearchText()
       return nil
     }
-    let editingQuery = (window.firstResponder as? NSTextView)?.delegate is QueryTextField
+    let editingQuery = model.activeQueryEditor != nil
     if modifiers.isEmpty && event.keyCode == 53 {
       if editingQuery && model.activeTab == "files" && !model.query.isEmpty { model.query = "" }
       else if editingQuery && model.activeTab == "events" && !model.eventFilter.isEmpty { model.eventFilter = "" }
@@ -257,8 +257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return event
   }
   func selectSearchText() {
-    model.focusSearch?()
-    if let editor = window?.firstResponder as? NSTextView, editor.delegate is QueryTextField, !editor.hasMarkedText() {
+    model.focusSearch()
+    if let editor = model.activeQueryEditor, !editor.hasMarkedText() {
       editor.selectAll(nil)
     }
   }

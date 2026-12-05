@@ -100,7 +100,7 @@ final class FeatureCheck {
   func checkInputMethodComposition() async throws {
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
-    model.focusSearch?()
+    model.focusSearch()
     try await waitFor { self.window.isKeyWindow && self.window.firstResponder is NSTextView }
     guard let editor = window.firstResponder as? NSTextView else {
       throw messageError("Search field editor is missing")
@@ -140,12 +140,20 @@ final class FeatureCheck {
     editor.insertText("你", replacementRange: editor.markedRange())
     try await waitFor { self.model.query == committed + "你" }
     try check(!editor.hasMarkedText(), "Choosing a candidate commits the composed text for search")
+    editor.setSelectedRange(NSRange(location: 0, length: 0))
+    try check(model.activeQueryEditor === editor, "Search shortcuts identify the active field editor by ownership")
     delegate.selectSearchText()
     try check(editor.selectedRange().length == (editor.string as NSString).length, "Command-F selects the complete committed query")
     if let advanced = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift],
       timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "F",
       charactersIgnoringModifiers: "F", isARepeat: false, keyCode: 3) {
       try check(delegate.key(advanced) === advanced, "Command-Shift-F reaches the advanced-search menu command")
+    }
+    if let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+      timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+      charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+      try check(delegate.key(escape) == nil && model.query.isEmpty && window.isVisible,
+        "Escape clears a committed search and keeps the window visible")
     }
     try await search(committed)
   }
@@ -214,7 +222,7 @@ final class FeatureCheck {
     try await waitFor { !self.model.recordingShortcut }
     let shortcut = model.prefs.shortcut
     window.makeKeyAndOrderFront(nil)
-    model.focusSearch?()
+    model.focusSearch()
     try await waitFor { self.window.isKeyWindow }
     guard
       let event = NSEvent.keyEvent(

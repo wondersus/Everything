@@ -1,7 +1,21 @@
 import AppKit
 import SwiftUI
 
+private final class QueryTextCell: NSTextFieldCell {
+  override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+    // With the bundled 17 pt font, the resting cell draws 3 pt above the active field
+    // editor. Move its painting only. Caret, marked text and text selection use AppKit.
+    let resting = (view as? NSTextField)?.currentEditor() == nil
+    let shift: CGFloat = resting && font?.fontName == BrandFace.regular.postScriptName ? 3 : 0
+    super.drawInterior(withFrame: frame.offsetBy(dx: 0, dy: view.isFlipped ? shift : -shift), in: view)
+  }
+}
+
 final class QueryTextField: NSTextField {
+  override class var cellClass: AnyClass? {
+    get { QueryTextCell.self }
+    set { super.cellClass = newValue }
+  }
   var focusChanged: ((Bool) -> Void)?
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()
@@ -71,27 +85,28 @@ final class QueryInputView: NSView {
       prompt.leadingAnchor.constraint(equalTo: editor.leadingAnchor),
       prompt.trailingAnchor.constraint(equalTo: editor.trailingAnchor),
       prompt.centerYAnchor.constraint(equalTo: centerYAnchor),
-      icon.leadingAnchor.constraint(equalTo: leadingAnchor),
+      icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
       icon.widthAnchor.constraint(equalToConstant: 18),
       icon.heightAnchor.constraint(equalToConstant: 18),
       editor.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
       editor.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -8),
-      clear.trailingAnchor.constraint(equalTo: trailingAnchor),
+      clear.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -13),
       clear.widthAnchor.constraint(equalToConstant: 28),
       clear.heightAnchor.constraint(equalToConstant: 28),
       hint.centerXAnchor.constraint(equalTo: clear.centerXAnchor),
     ])
-    showClear(false)
+    clear.isHidden = true
   }
   required init?(coder: NSCoder) { nil }
 
   func showClear(_ visible: Bool) {
+    guard visible == clear.isHidden else { return }
     prompt.isHidden = visible
     clear.isHidden = !visible
     hint.isHidden = visible
   }
   override func mouseDown(with event: NSEvent) {
-    window?.makeFirstResponder(editor)
+    if editor.isEnabled { window?.makeFirstResponder(editor) }
   }
   override func hitTest(_ point: NSPoint) -> NSView? {
     let target = super.hitTest(point)
@@ -107,7 +122,7 @@ struct SearchField: NSViewRepresentable {
   var onEdit: () -> Void = {}
   var onSubmit: () -> Void = {}
   var onFocus: (Bool) -> Void = { _ in }
-  var focus: (((@escaping () -> Void)) -> Void)?
+  var onCreate: (QueryTextField) -> Void = { _ in }
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
   func makeNSView(context: Context) -> QueryInputView {
@@ -120,10 +135,7 @@ struct SearchField: NSViewRepresentable {
     view.editor.action = #selector(Coordinator.submit(_:))
     view.clear.target = coordinator
     view.clear.action = #selector(Coordinator.clear(_:))
-    focus?({ [weak view] in
-      guard let view else { return }
-      view.window?.makeFirstResponder(view.editor)
-    })
+    onCreate(view.editor)
     return view
   }
 
@@ -138,9 +150,12 @@ struct SearchField: NSViewRepresentable {
       view.prompt.stringValue = placeholder
       field.setAccessibilityPlaceholderValue(placeholder)
     }
-    field.setAccessibilityLabel(accessibilityLabel)
-    field.isEnabled = context.environment.isEnabled
-    view.clear.isEnabled = field.isEnabled
+    if field.accessibilityLabel() != accessibilityLabel { field.setAccessibilityLabel(accessibilityLabel) }
+    if field.isEnabled != context.environment.isEnabled {
+      field.isEnabled = context.environment.isEnabled
+      view.clear.isEnabled = field.isEnabled
+      view.prompt.isEnabled = field.isEnabled
+    }
   }
 
   final class Coordinator: NSObject, NSTextFieldDelegate {

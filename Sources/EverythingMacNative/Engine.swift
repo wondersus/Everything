@@ -353,7 +353,16 @@ struct Sample: Codable {
   @ObservationIgnored var backgroundResult = false
   @ObservationIgnored var visibleStart = 0
   @ObservationIgnored var tableAction: ((String) -> Void)?
-  @ObservationIgnored var focusSearch: (() -> Void)?
+  @ObservationIgnored weak var queryField: QueryTextField?
+  var activeQueryEditor: NSTextView? {
+    guard let field = queryField, let editor = field.currentEditor() as? NSTextView,
+      editor === field.window?.firstResponder else { return nil }
+    return editor
+  }
+  func focusSearch() {
+    guard let field = queryField, field.isEnabled, activeQueryEditor == nil else { return }
+    field.window?.makeFirstResponder(field)
+  }
   @ObservationIgnored var historyCursor = -1
   @ObservationIgnored var navigationHistory: [SearchState] = []
   @ObservationIgnored var closeCompletions: [(Error?) -> Void] = []

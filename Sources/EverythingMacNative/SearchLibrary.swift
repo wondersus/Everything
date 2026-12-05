@@ -180,7 +180,7 @@ extension Model {
     inputAt = ProcessInfo.processInfo.systemUptime
     libraryOpen = false
     submit()
-    focusSearch?()
+    focusSearch()
   }
   func recordSuccessfulSearch(_ state: SearchState, ticket: UInt64) {
     successfulSearchState = state

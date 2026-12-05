@@ -174,7 +174,6 @@ private struct SidebarIndexButton: View {
 
 struct ContentView: View {
   @Bindable var model: Model
-  @ViewState private var focusQuery: (() -> Void)?
   @ViewState private var eventSelection = Set<FileEvent.ID>()
   @ViewState private var queryFocused = false
   @Environment(\.controlActiveState) private var activeState
@@ -276,10 +275,7 @@ struct ContentView: View {
       BatchRenameView(model: model)
     }
     .sheet(isPresented: $model.advancedOpen) { AdvancedSearch(model: model) }
-    .onAppear {
-      model.focusSearch = { focusQuery?() }
-      focusQuery?()
-    }
+    .onAppear { model.focusSearch() }
     .background { SearchChangeObserver(model: model) }
     .onChange(of: model.activeTab) {
       model.restoredSelection = nil
@@ -291,7 +287,7 @@ struct ContentView: View {
         model.resultsFocused = false
         model.inspectOpen = false
       }
-      focusQuery?()
+      model.focusSearch()
     }
   }
 
@@ -340,10 +336,10 @@ struct ContentView: View {
             }
           },
           onFocus: { queryFocused = $0 },
-          focus: { f in DispatchQueue.main.async { focusQuery = f } }
+          onCreate: { [weak model] in model?.queryField = $0 }
         )
         .frame(minWidth: 80, maxWidth: .infinity)
-        .frame(height: 40).padding(.horizontal, 13)
+        .frame(height: 40)
         .modifier(SearchChrome(focused: queryFocused && activeState == .key))
         if isFiles {
           Button {
