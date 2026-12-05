@@ -8,6 +8,9 @@ import sys
 import tarfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "scripts"))
+from public_history import check_path
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", type=pathlib.Path)
 parser.add_argument("--public", action="store_true")
@@ -15,6 +18,10 @@ parser.add_argument("--source", type=pathlib.Path)
 args = parser.parse_args()
 info = plistlib.loads((root / "Resources/Info.plist").read_bytes())
 original_icon = "d3c5f8081442c75faefc8ae267a817190ff05e7693111351ba8bcafa5c064328"
+screens = ["light", "dark", "compact", "advanced", "search-alignment"]
+resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "LIQUID_GLASS_GUIDE.md",
+             "search-ui-iterations.json", "ui-measurements.json", "benchmarks.json",
+             *(f"images/{name}.png" for name in screens)]
 
 
 def verify_info(plist):
@@ -31,13 +38,30 @@ def digest(path):
 
 verify_info(info)
 assert digest(root / "Resources/AppIcon.icns") == original_icon
+for asset in resources:
+    assert (root / "docs" / asset).is_file(), asset
+for name in screens:
+    signature = (root / "docs/images" / (name + ".png")).read_bytes()[:8]
+    assert signature == bytes.fromhex("89 50 4e 47 0d 0a 1a 0a"), name
 if args.source:
     with tarfile.open(args.source, "r:gz") as source:
-        paths = [pathlib.PurePosixPath(entry.name) for entry in source]
-    assert all(not {"design", ".git", "target", "build", ".toolchains", ".build"}.intersection(p.parts)
-               and p.suffix.lower() not in {".ttf", ".db", ".dmg"} for p in paths)
-    for name in ["LICENSE", "README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/LIQUID_GLASS_GUIDE.md"]:
-        assert any(str(p).endswith("/" + name) for p in paths), name
+        prefix = "Everything-" + info["CFBundleShortVersionString"]
+        paths = set()
+        for entry in source:
+            path = pathlib.PurePosixPath(entry.name)
+            assert path.parts[0] == prefix and (entry.isfile() or entry.isdir()), entry.name
+            if len(path.parts) > 1:
+                relative = path.relative_to(prefix).as_posix()
+                check_path(relative)
+                if entry.isfile():
+                    paths.add(relative)
+    for name in ["LICENSE", "README.md", "CONTRIBUTING.md", "AGENTS.md",
+                 "Resources/THIRD_PARTY_NOTICES.txt", ".github/workflows/checks.yml", *("docs/" + f for f in resources)]:
+        assert name in paths, name
+elif args.public:
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
+    for name in filter(None, tracked):
+        check_path(name)
 if args.app:
     app = args.app
     assert app.name == "Everything.app"
@@ -47,11 +71,11 @@ if args.app:
     assert digest(contents / "Resources/AppIcon.icns") == original_icon
     assert (contents / "Resources/Brand-64.png").read_bytes() == (root / "Resources/Brand-64.png").read_bytes()
     assert (contents / "Resources/THIRD_PARTY_NOTICES.txt").is_file()
-    assert (contents / "Resources/LIQUID_GLASS_GUIDE.md").is_file()
-    for asset in ["search-ui-iterations.json", "benchmarks.json", "images/search-alignment.png"]:
-        assert (contents / "Resources" / asset).is_file(), asset
+    for asset in resources:
+        assert digest(contents / "Resources" / asset) == digest(root / "docs" / asset), asset
     cli = subprocess.check_output([contents / "MacOS/wx", "--version"], text=True).strip()
     assert cli == "wx " + actual["CFBundleShortVersionString"], cli
     if args.public:
-        assert not list(contents.rglob("*.ttf"))
+        for entry in contents.rglob("*"):
+            check_path(entry.relative_to(contents).as_posix())
 print("PASS • Everything bundle identity, canonical icon and release inputs")

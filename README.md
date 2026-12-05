@@ -6,7 +6,7 @@ Everything 是为 macOS 27 编写的本地文件搜索应用。键入文件名�
 
 ## 安装与首次使用
 
-本机与公开发行的当前版本为 **0.21.0，Apple Silicon，最低 macOS 27.0**，使用 macOS **27.2 SDK** 构建，在 macOS 27.2.1 上验证。在仓库的 Releases 中下载 Apple Silicon DMG，将 Everything.app 拖入「应用程序」。本地构建输出到 `build/Everything.app`。此构建使用本机 ad-hoc 签名，面向本地开发和验证，未做 Apple Developer ID 公证。
+**Everything 0.21.1** 适用于 Apple Silicon，最低要求为 macOS 27.0。应用使用 macOS 27.2 SDK 构建，在 macOS 27.2.1 上验证。下载 DMG，打开后将 Everything.app 拖入「应用程序」。此版本使用本机 ad-hoc 签名，尚未获得 Apple 公证。[下载 Apple Silicon DMG](https://github.com/wondersus/Everything/releases/download/v0.21.1/Everything-0.21.1-arm64.dmg) · [源码与 SHA-256 校验文件](https://github.com/wondersus/Everything/releases/tag/v0.21.1)
 
 第一次启动会在后台建立索引。「设置 → 索引」可以指定根目录、忽略路径、包含路径和名称排除规则。扫描完成后，名称查询直接读取内存索引。需要查询系统保护目录时，可在「设置 → 隐私」中打开 macOS 的权限面板。权限由用户在系统中授予。
 
@@ -42,6 +42,7 @@ open 'build/Everything.app'
 - [版本与验收](docs/VALIDATION.md) 给出功能测试、可复现命令、对照条件和延迟数据。
 - [AI / 开发者交接](AGENTS.md) 指明修改入口、数据所有权、回归检查和已知边界。
 - [品牌与字体规范](docs/DESIGN.md) 记录真实字重、排版参数、技术大厂网页参考和图标校验值。
+- [资源索引](docs/RESOURCES.md) 列出原版图标、五张界面截图、性能数据及各版发行文件的用途。
 - [液态玻璃 AI 开发指南](docs/LIQUID_GLASS_GUIDE.md) 给出材质、排版、动效、键盘、屏幕采样与回归方法。
 - [发行说明](docs/RELEASE.md) 和[参与开发](CONTRIBUTING.md) 涵盖安装、升级、公开构建和分发。
 - [代码来源](docs/ORIGINS.md) 和 [第三方声明](Resources/THIRD_PARTY_NOTICES.txt) 随安装包分发。

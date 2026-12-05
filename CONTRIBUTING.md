@@ -9,11 +9,11 @@
 ## 维护者发行
 
 1. 从最终跟踪的源码提交运行 `./scripts/verify.sh`。用 `./scripts/package.sh` 生成本机定制 DMG。
-2. 运行 `./scripts/public-release.sh`。公开应用、DMG、源码压缩包和 SHA256SUMS 位于 build/release。公开包采用同一套搜索界面和橙色图标。字体由系统或本机已安装的 Smartisan Compact CNS 提供。
-3. 在已确认归属的 GitHub 仓库发布与 Info.plist 一致的版本标签。使用已审核的公开源码归档建立首个公开提交，把 DMG、源码和校验文件上传为 Release 附件。面向用户的发行说明在 docs/RELEASE.md。
-4. 从 GitHub 下载附件，执行 `shasum -a 256 -c SHA256SUMS`、`hdiutil verify`，只读挂载并验证 `codesign --verify --deep --strict Everything.app`。确认仓库公开性、默认分支、标签和 Release 页面。
+2. 更新 Info.plist、README 和 docs/RELEASE.md，提交后运行 `./scripts/public-release.sh`。公开应用、DMG、源码归档和校验文件分别存放在 `build/release/<版本>/`。对同一提交重复运行会复验已有产物并保留其哈希。
+3. 运行 `python3 scripts/publish-github.py --prepare-only`，复核源码与公开标签逐字节一致，并从只读挂载的 DMG 验证签名和资源。公开历史由可分发源码快照组成，每个版本一个标签。历史开发工作区包含本机字体输入，发布工具从 `build/github/` 下的独立仓库推送。
+4. 用仓库所有者的 GitHub CLI 登录运行 `python3 scripts/publish-github.py wondersus/Everything`。脚本可以建立公开仓库，原子推送默认分支与版本标签，上传安装包、源码和 SHA256SUMS。GitHub 的三个附件摘要一致后才公开草稿。脚本再下载三个附件，校验每个文件，挂载下载的安装盘核对签名、图标、版本及随包资料。发布中断后可重跑同一命令。
 5. 发布者拥有 Developer ID 和 notarytool 凭据时，可在打包前使用该身份签名并提交公证，把公证票据装订到实际分发包。当前脚本生成 ad-hoc 签名的开发发行。
 
 源代码按仓库 LICENSE 的 MIT 条款分发。依赖的完整声明随应用一起交付。
 
-首次发布到已确认的空仓库可运行 `python3 scripts/publish-github.py OWNER/REPOSITORY`。脚本核对账号、公开性、已有引用及每个附件的 SHA-256，待附件齐备后公开草稿。已有独立历史的仓库需要从其当前分支按常规 Git 流程合并。公开打包命令可在离线状态准备带版本标签的干净 Git 检出，位于 build/github。发布成功后该检出包含可继续使用的 origin。
+发布要求默认分支可以快进，并保留已有远端标签。遇到远端独立改动时，先审阅并合并其变更。公开版识别系统已安装的 Smartisan Compact CNS，也支持系统字体。所有随附图片与许可文件的位置见[资源索引](docs/RESOURCES.md)。

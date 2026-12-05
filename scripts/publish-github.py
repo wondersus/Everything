@@ -1,30 +1,18 @@
-"""Publish a verified distribution to an empty repository or resume this exact release."""
+"""Publish the public source history and verified, versioned release assets."""
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
 import plistlib
 import re
-import shutil
 import subprocess
-import tarfile
+import tempfile
 
-parser = argparse.ArgumentParser()
-parser.add_argument("repository", nargs="?", help="Confirmed GitHub owner/repository")
-parser.add_argument("--prepare-only", action="store_true", help="Build the clean, tagged public checkout offline")
-args = parser.parse_args()
-if not args.prepare_only and not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository or "", re.ASCII):
-    parser.error("Use a GitHub owner/repository.")
-repo = args.repository
-root = Path(__file__).resolve().parents[1]
-out = root / "build/release"
-version = plistlib.loads((root / "Resources/Info.plist").read_bytes())["CFBundleShortVersionString"]
-tag = "v" + version
-source = out / f"Everything-{version}-source.tar.gz"
-files = [out / f"Everything-{version}-arm64.dmg", source, out / "SHA256SUMS"]
+from public_history import ROOT, git, prepare
 
 
-def run(*args, cwd=root):
+def run(*args, cwd=ROOT):
     return subprocess.check_output(list(map(str, args)), cwd=cwd, text=True).strip()
 
 
@@ -32,11 +20,7 @@ def gh(*args):
     return run("gh", *args)
 
 
-def git(work, *args):
-    return run("git", *args, cwd=work)
-
-
-def exists(endpoint):
+def api_exists(endpoint):
     response = subprocess.run(["gh", "api", "--include", "--silent", endpoint],
                               capture_output=True, text=True)
     if response.returncode == 0:
@@ -46,82 +30,120 @@ def exists(endpoint):
     raise SystemExit(response.stderr.strip() or "GitHub API unavailable")
 
 
-run("shasum", "-a", "256", "-c", "SHA256SUMS", cwd=out)
-run("python3", "Tests/release_contract.py", "--source", source, "--app", out / "Everything.app", "--public")
-archive_digest = hashlib.sha256(source.read_bytes()).hexdigest()
-work = root / "build/github" / (version + "-" + archive_digest[:12])
-if not (work / ".git").is_dir():
-    work.mkdir(parents=True, exist_ok=True)
-    if any(work.iterdir()):
-        raise SystemExit("Public export directory is already in use.")
-    with tarfile.open(source) as archive:
-        for entry in archive:
-            parts = Path(entry.name).parts
-            if len(parts) < 2:
-                continue
-            if parts[0] != "Everything-" + version or ".." in parts or entry.issym() or entry.islnk():
-                raise SystemExit("Unexpected archive member")
-            if ".git" in parts or not (entry.isdir() or entry.isfile()):
-                raise SystemExit("Unexpected archive file type")
-            target = work.joinpath(*parts[1:])
-            if entry.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.extractfile(entry) as src, target.open("xb") as dst:
-                    shutil.copyfileobj(src, dst)
-                target.chmod(entry.mode & 0o777)
-    git(work, "init", "-b", "main")
-    git(work, "config", "user.name", "Everything contributors")
-    git(work, "config", "user.email", "maintainers@everything.invalid")
-    git(work, "add", ".")
-    git(work, "commit", "-m", "Release Everything " + version)
-    git(work, "tag", tag)
-if git(work, "status", "--porcelain") or git(work, "rev-parse", tag) != git(work, "rev-parse", "HEAD"):
-    raise SystemExit("The prepared public checkout has unexpected changes.")
-if args.prepare_only:
-    print(work)
-    raise SystemExit(0)
-account = json.loads(gh("api", "user"))
-owner, name = repo.split("/")
-if not exists("repos/" + repo):
-    if owner.lower() != account["login"].lower():
-        if json.loads(gh("api", "users/" + owner))["type"] != "Organization":
-            raise SystemExit("Sign in to the target personal GitHub account.")
-    gh("repo", "create", repo, "--public", "--description", "Native macOS file search with Liquid Glass, SwiftUI, AppKit and Rust.")
-metadata = json.loads(gh("api", "repos/" + repo))
-if metadata["private"] or not metadata["permissions"]["push"]:
-    raise SystemExit("The requested public repository is not writable by this account.")
-repo = metadata["full_name"]
-destination = "https://github.com/" + repo + ".git"
-if "origin" not in git(work, "remote").splitlines():
-    git(work, "remote", "add", "origin", destination)
-if git(work, "remote", "get-url", "origin") != destination or git(work, "status", "--porcelain"):
-    raise SystemExit("Public checkout has unexpected changes.")
-head = git(work, "rev-parse", "HEAD")
-refs = git(work, "ls-remote", "origin", "refs/heads/*", "refs/tags/*")
-if refs and any(line.split()[0] != head for line in refs.splitlines()):
-    raise SystemExit("Remote already has independent history. No refs were changed.")
-git(work, "push", "--atomic", "origin", "HEAD:refs/heads/main", "refs/tags/" + tag)
-notes = (work / "docs/RELEASE.md").read_text()
-notes = re.sub(r"\]\(([A-Z_]+\.md)\)", lambda m: f"](https://github.com/{repo}/blob/{tag}/docs/{m[1]})", notes)
-notes_path = out / "release-notes.md"
-notes_path.write_text(notes)
-if not exists("repos/" + repo + "/releases/tags/" + tag):
-    gh("release", "create", tag, "--repo", repo, "--draft", "--verify-tag", "--title", "Everything " + version,
-       "--notes-file", notes_path)
-release = json.loads(gh("release", "view", tag, "--repo", repo, "--json", "assets,isDraft,url"))
-for f in files:
-    local = "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest()
-    asset = next((a for a in release["assets"] if a["name"] == f.name), None)
-    if asset is None:
-        gh("release", "upload", tag, f, "--repo", repo)
-    elif asset.get("digest") != local:
-        raise SystemExit("An existing release asset differs: " + f.name)
-assets = json.loads(gh("release", "view", tag, "--repo", repo, "--json", "assets"))["assets"]
-by_name = {a["name"]: a.get("digest") for a in assets}
-for f in files:
-    assert by_name.get(f.name) == "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest(), f.name
-if release["isDraft"]:
-    gh("release", "edit", tag, "--draft=false", "--latest", "--repo", repo)
-print(gh("release", "view", tag, "--repo", repo, "--json", "isDraft,url"))
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_disk_image(dmg, source):
+    run("hdiutil", "verify", "-quiet", dmg)
+    with tempfile.TemporaryDirectory() as mount:
+        run("hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", mount, "-quiet", dmg)
+        try:
+            app = Path(mount) / "Everything.app"
+            run("codesign", "--verify", "--deep", "--strict", app)
+            run("python3", "Tests/release_contract.py", "--source", source, "--app", app, "--public")
+        finally:
+            run("hdiutil", "detach", "-quiet", mount)
+
+
+def release_info(repo, tag):
+    return json.loads(gh("release", "view", tag, "--repo", repo, "--json", "isDraft,url,assets"))
+
+
+def publish(repo, work, tag, files):
+    owner = repo.split("/")[0]
+    account = json.loads(gh("api", "user"))
+    if owner.casefold() != account["login"].casefold() and json.loads(gh("api", "users/" + owner))["type"] != "Organization":
+        raise SystemExit(f"Sign in as {owner} to publish to the requested personal repository.")
+    if not api_exists("repos/" + repo):
+        gh("repo", "create", repo, "--public", "--description",
+           "Native macOS file search with Liquid Glass, SwiftUI, AppKit and Rust.")
+    metadata = json.loads(gh("api", "repos/" + repo))
+    if metadata["private"] or not metadata["permissions"]["push"]:
+        raise SystemExit("The requested public repository is not writable by this account.")
+    repo = metadata["full_name"]
+    branch = metadata["default_branch"] or "main"
+    url = "https://github.com/" + repo + ".git"
+    if "origin" not in git(work, "remote").splitlines():
+        git(work, "remote", "add", "origin", url)
+    if git(work, "remote", "get-url", "origin") != url or git(work, "remote", "get-url", "--push", "origin") != url:
+        raise SystemExit("The public checkout points at another repository.")
+    settings = ["-c", "credential.https://github.com.helper=",
+                "-c", "credential.https://github.com.helper=!gh auth git-credential"]
+    refs = ["refs/tags/" + t for t in git(work, "tag", "--list").splitlines()]
+    git(work, *settings, "push", "--atomic", "origin", "HEAD:refs/heads/" + branch, *refs)
+    remote = {ref: oid for oid, ref in (line.split() for line in git(work, *settings, "ls-remote",
+              "origin", "refs/heads/" + branch, *refs).splitlines())}
+    if remote.get("refs/heads/" + branch) != git(work, "rev-parse", "HEAD") or any(
+            remote.get(ref) != git(work, "rev-parse", ref) for ref in refs):
+        raise SystemExit("Remote Git references differ from the verified release.")
+    if metadata["permissions"].get("admin"):
+        topics = sorted({"macos", "file-search", "liquid-glass", "swiftui", "rust"} - set(metadata.get("topics", [])))
+        if topics:
+            gh("repo", "edit", repo, "--add-topic", ",".join(topics))
+    with tempfile.TemporaryDirectory() as directory:
+        temp = Path(directory)
+        notes = (work / "docs/RELEASE.md").read_text()
+        notes = re.sub(r"\]\(([A-Z_]+\.md)\)", lambda m: f"](https://github.com/{repo}/blob/{tag}/docs/{m[1]})", notes)
+        notes_path = temp / "release-notes.md"
+        notes_path.write_text(notes)
+        releases = gh("api", "--paginate", "repos/" + repo + "/releases?per_page=100", "--jq", ".[].tag_name").splitlines()
+        if tag not in releases:
+            gh("release", "create", tag, "--repo", repo, "--draft", "--verify-tag",
+               "--title", "Everything " + tag[1:], "--notes-file", notes_path)
+        release = release_info(repo, tag)
+        existing = {a["name"]: a.get("digest") for a in release["assets"]}
+        expected = {f.name: "sha256:" + sha(f) for f in files}
+        for f in files:
+            if f.name not in existing:
+                gh("release", "upload", tag, f, "--repo", repo)
+            elif existing[f.name] != expected[f.name]:
+                raise SystemExit("An existing asset differs: " + f.name)
+        actual = {a["name"]: a.get("digest") for a in release_info(repo, tag)["assets"]}
+        if any(actual.get(k) != v for k, v in expected.items()):
+            raise SystemExit("GitHub release asset digests differ from the local files.")
+        if release["isDraft"]:
+            gh("release", "edit", tag, "--repo", repo, "--notes-file", notes_path, "--draft=false", "--latest")
+        final = release_info(repo, tag)
+        if final["isDraft"]:
+            raise SystemExit("The release is still a draft.")
+        download = temp / "download"
+        download.mkdir()
+        patterns = [arg for f in files for arg in ("--pattern", f.name)]
+        gh("release", "download", tag, "--repo", repo, "--dir", download, *patterns)
+        if any(sha(download / f.name) != sha(f) for f in files):
+            raise SystemExit("Downloaded release files differ from the local files.")
+        run("shasum", "-a", "256", "-c", "SHA256SUMS", cwd=download)
+        check_disk_image(download / files[0].name, download / files[1].name)
+        print(final["url"])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("repository", nargs="?", help="GitHub owner/repository")
+    parser.add_argument("--prepare-only", action="store_true", help="Verify the release locally")
+    args = parser.parse_args()
+    if not args.prepare_only and not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository or "", re.ASCII):
+        parser.error("Use a GitHub owner/repository.")
+    version = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())["CFBundleShortVersionString"]
+    tag = "v" + version
+    work = prepare()
+    out = ROOT / "build/release" / version
+    dmg, source, sums = [out / n for n in (f"Everything-{version}-arm64.dmg", f"Everything-{version}-source.tar.gz", "SHA256SUMS")]
+    if not sums.exists():
+        raise SystemExit("Build this version first with ./scripts/public-release.sh")
+    expected = {sha(f) + "  " + f.name for f in (dmg, source)}
+    if set(sums.read_text().splitlines()) != expected:
+        raise SystemExit("SHA256SUMS differs from the two release artifacts.")
+    canonical = subprocess.check_output(["git", "archive", "--format=tar", "--prefix=Everything-" + version + "/", tag], cwd=work)
+    if gzip.decompress(source.read_bytes()) != canonical:
+        raise SystemExit("Source archive differs from its public Git tag.")
+    check_disk_image(dmg, source)
+    if args.prepare_only:
+        print(work)
+    else:
+        publish(args.repository, work, tag, [dmg, source, sums])
+
+
+if __name__ == "__main__":
+    main()

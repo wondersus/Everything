@@ -5,3 +5,5 @@ target/
 build/
 .swiftpm/
 __pycache__/
+/Resources/Fonts/
+/design/

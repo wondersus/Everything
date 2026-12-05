@@ -13,6 +13,8 @@ Everything 是独立的 macOS 本地搜索应用。用户界面为简体中文�
 
 `scripts/env.sh` 从 xcrun 取得 SDKROOT，设置部署目标，优先使用项目下的 Rust 工具链。构建输出位于 build/，依赖和缓存位于 .toolchains/、target/、.build/。Shell 中手动运行 Cargo 前先执行 `source scripts/env.sh`。SwiftPM 使用原生构建后端；切换后端、工具链或目标时，用 `xcrun vtool -show-build` 复核实际二进制。
 
+发行素材见[资源索引](docs/RESOURCES.md)。公开构建使用 `scripts/public-release.sh`，三个附件位于 `build/release/<版本>/`。从 `scripts/publish-github.py --prepare-only` 复核带标签的公开源码与发行盘。私有开发历史和公开历史分别保存在独立 Git 仓库里。
+
 | 要改什么 | 首选入口 |
 | --- | --- |
 | 原生窗口、键盘、系统服务 | Sources/EverythingMacNative/App.swift、SystemIntegration.swift、ActivationShortcut.swift |

@@ -10,4 +10,4 @@ jobs:
       - name: Test parser and cancellation
         run: cargo test --locked -p everything-mac-syntax -p search-cancel
       - name: Check public source inputs
-        run: python3 Tests/release_contract.py
+        run: python3 Tests/release_contract.py --public

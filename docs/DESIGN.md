@@ -2,7 +2,7 @@
 
 ## Smartisan T 黑
 
-字体来自用户提供的 Smartisan+T+黑.zip。包内共有 Thin、Light、Regular、Medium、Bold、Heavy 六个静态字重。Everything 本机版 使用原始 TTF 中的三款。扩展名为 TTF，字体文件内的签名为 OpenType/CFF，因此网页按 OpenType 提供。Core Text 读取到的字体家族为 **Smartisan Compact CNS**，通过真实 PostScript 名称选择各个字重。
+字体来自用户提供的 Smartisan+T+黑.zip。包内共有 Thin、Light、Regular、Medium、Bold、Heavy 六个静态字重。本机定制版使用原始 TTF 中的三款。扩展名为 TTF，字体文件内的签名为 OpenType/CFF，因此网页按 OpenType 提供。Core Text 读取到的字体家族为 **Smartisan Compact CNS**，通过真实 PostScript 名称选择各个字重。
 
 | 使用位置 | 字号 | 字重 | 布局 |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@
 
 Apple 中国 Mac 网页的正文样式采用 17 px，中文正文和导航的字距设为零。Microsoft Fluent 2 的网页层级中，正文为 14/20 px，说明文字为 12/16 px。Everything 采用这些层级关系，并按桌面原生控件的点数重新设置。中文正文、文件名和按钮保留字体本身的字面宽度。搜索框选用稍大的字号，次级信息通过字重和系统语义文字颜色区分。[Apple 中国 Mac 页面](https://www.apple.com.cn/mac/) · [Apple 中文页面样式](https://www.apple.com.cn/_apps/artisan/_next/static/css/87eb2e0274dae197.css) · [Microsoft Fluent 2 网页排版](https://fluent2.microsoft.design/typography/)
 
-程序将三个字体随应用保存到 Contents/Resources/Fonts，注册作用域为当前进程。SwiftUI 与 AppKit 共用 Typography.swift。系统菜单、访达对话框、系统快速查看和 SF Symbols 由 macOS 绘制。系统图标与缺字由系统完成回退。启用 HTTP 搜索时，网页从同一应用包读取三款字重和原图标的 64 像素表示。手动核对真实文件名、混排英文、浅深两套配色和详情面板窄列。窗口检查还验证三款字体的 PostScript 名称及读到的搜索框和结果行字体。
+本机定制版将三款字体保存到 Contents/Resources/Fonts，注册作用域为当前进程。公开版使用字体册中已安装的字体，缺少相应字重时使用系统字体。SwiftUI 与 AppKit 共用 Typography.swift。系统菜单、访达对话框、系统快速查看和 SF Symbols 由 macOS 绘制。系统图标与缺字由系统完成回退。启用 HTTP 搜索时，网页从同一应用包读取三款字重和原图标的 64 像素表示。手动核对真实文件名、混排英文、浅深两套配色和详情面板窄列。窗口检查还验证三款字体的 PostScript 名称及读到的搜索框和结果行字体。
 
 ## 原版橙色准星
 
