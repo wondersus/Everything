@@ -230,6 +230,17 @@ struct ResultsTable: NSViewRepresentable {
     var suppressSelection = false
     private var lastViewport = NSRange(location: NSNotFound, length: 0)
     private var viewportGeneration: UInt64?
+    private var pageCheckScheduled = false
+
+    private func scheduleViewportPages() {
+      guard !pageCheckScheduled else { return }
+      pageCheckScheduled = true
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        self.pageCheckScheduled = false
+        if let table = self.table { self.model.ensureViewport(table.rows(in: table.visibleRect)) }
+      }
+    }
     func visibleRowsChanged() {
       guard let table else { return }
       let range = table.rows(in: table.visibleRect)
@@ -239,7 +250,7 @@ struct ResultsTable: NSViewRepresentable {
       viewportGeneration = model.displayedGeneration
       model.visibleStart = range.location
       model.loadVisibleMetadata(range)
-      model.ensure(NSMaxRange(range) + 24)
+      model.ensureViewport(range)
     }
     var scrollObserver: NSObjectProtocol?
     private var wideLayout: [String: CGFloat]?
@@ -327,7 +338,7 @@ struct ResultsTable: NSViewRepresentable {
       guard range.location != NSNotFound && range.location < model.total else { return .null }
       let visible = range.location..<min(NSMaxRange(range), model.total)
       model.loadVisibleMetadata(range)
-      model.ensure(visible.upperBound + 24)
+      model.ensureViewport(range)
       // Check prefetched cells too: AppKit can scroll them into view without
       // asking its delegate for a new view.
       var damage = NSRect.null
@@ -358,10 +369,9 @@ struct ResultsTable: NSViewRepresentable {
     @discardableResult
     private func configure(_ cell: ResultCell, column: NSUserInterfaceItemIdentifier, row: Int) -> Bool {
       let item = model.rows[row]
-      if item == nil {
-        // A reused placeholder can belong to a different, still unloaded page.
-        DispatchQueue.main.async { [weak model] in model?.ensure(row) }
-      }
+      // A rapid scroll can configure four columns for each missing row in the same turn.
+      // Resolve the latest viewport once after AppKit has finished laying it out.
+      if item == nil { scheduleViewportPages() }
       let content = ResultCellContent(item, column: column.rawValue, highlights: model.highlights,
         sensitive: !model.highlights.isEmpty && model.displayedSensitive, offline: model.offlineCatalog)
       let changed = cell.content != content

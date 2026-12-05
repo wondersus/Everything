@@ -10,6 +10,7 @@ final class ScrollCheck {
   var pending = false
   var step = 0
   var samples: [Double] = []
+  var peakCachedRows = 0
   var fractions = [0.1, 0.9, 0.5, 0.99, 0.25, 0.0]
 
   init(model: Model, window: NSWindow, output: String) {
@@ -63,9 +64,11 @@ final class ScrollCheck {
         let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ResultCell,
         cell.representedPath == item.path,
         cell.toolTip == nil,
-        cell.textField?.stringValue == (item.path as NSString).lastPathComponent
+        cell.textField?.stringValue == DisplayPath.parts(item.path, offline: model.offlineCatalog).name
       else { return }
     }
+    peakCachedRows = max(peakCachedRows, model.rows.count)
+    guard peakCachedRows <= 8 * Model.pageLength else { finish("Result page cache exceeded eight pages"); return }
     samples.append((now - started) * 1000)
     pending = false
     step += 1
@@ -74,7 +77,7 @@ final class ScrollCheck {
   func finish(_ error: String?) {
     timer?.invalidate()
     let report: [String: Any] = [
-      "results": model.total, "visibleRowsReadyMS": samples,
+      "results": model.total, "visibleRowsReadyMS": samples, "peakCachedRowsSampled": peakCachedRows,
       "error": error as Any? ?? NSNull(),
     ]
     do {

@@ -669,9 +669,28 @@ struct Sample: Codable {
     }
   }
 
+  static let pageLength = 128
+
+  /// Fetch each missing page in the visible range once, then warm the next few rows.
+  func ensureViewport(_ range: NSRange) {
+    guard !closed, !searching, range.location != NSNotFound, range.length > 0,
+      range.location < total else { return }
+    let stop = min(total, NSMaxRange(range) + 24)
+    var lower = range.location
+    while lower < stop {
+      let page = lower / Self.pageLength * Self.pageLength
+      let upper = min(page + Self.pageLength, stop)
+      if pendingPageRevision[page] != metadataRevision,
+        let missing = (lower..<upper).first(where: { rows[$0] == nil }) {
+        ensure(missing)
+      }
+      lower = upper
+    }
+  }
+
   func ensure(_ index: Int) {
     guard index >= 0, index < total, rows[index] == nil, !searching, !closed else { return }
-    let start = (index / 128) * 128
+    let start = index / Self.pageLength * Self.pageLength
     let metaRev = metadataRevision
     guard pendingPageRevision[start] != metaRev else { return }
     pendingPageRevision[start] = metaRev
@@ -686,9 +705,14 @@ struct Sample: Codable {
         self.rows[row.index] = row
         self.dirtyRows.insert(row.index)
       }
-      // Keep at most 8 pages. Never allocate models for the full result set.
-      if self.rows.count > 1024 {
-        self.rows = self.rows.filter { abs($0.key - start) < 512 }
+      // A late page from a previous scroll position must not evict the current viewport.
+      // Keep seven pages around it and the just-requested page (including explicit row loads).
+      let length = Self.pageLength
+      if self.rows.count > 8 * length {
+        let anchor = self.visibleStart / length * length
+        let nearViewport = (anchor - 3 * length)..<(anchor + 4 * length)
+        let completed = start..<(start + length)
+        self.rows = self.rows.filter { nearViewport.contains($0.key) || completed.contains($0.key) }
       }
       if !loaded.isEmpty { self.revision &+= 1 }
     }
