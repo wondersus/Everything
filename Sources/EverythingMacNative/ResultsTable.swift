@@ -25,10 +25,11 @@ fileprivate enum ResultCellContent: Equatable {
 
 final class ResultCell: NSTableCellView {
   fileprivate var content: ResultCellContent?
+  var awaitingIcon = false
   var lineHeight: CGFloat = 18
   override func layout() {
     super.layout()
-    let iconWidth: CGFloat = imageView == nil ? 0 : 19
+    let iconWidth: CGFloat = imageView == nil ? 0 : FileIcons.side
     imageView?.frame = CGRect(x: 3, y: floor((bounds.height - iconWidth) / 2), width: iconWidth, height: iconWidth)
     let leading = iconWidth == 0 ? 5 : 27
     textField?.frame = CGRect(x: CGFloat(leading), y: floor((bounds.height - lineHeight) / 2),
@@ -364,7 +365,7 @@ struct ResultsTable: NSViewRepresentable {
       let content = ResultCellContent(item, column: column.rawValue, highlights: model.highlights,
         sensitive: !model.highlights.isEmpty && model.displayedSensitive, offline: model.offlineCatalog)
       let changed = cell.content != content
-      if case .name = content, let item, changed || cell.imageView?.image == nil {
+      if case .name = content, let item, changed || cell.awaitingIcon {
         icon(item, cell: cell)
       }
       guard changed, let label = cell.textField else { return false }
@@ -372,6 +373,7 @@ struct ResultsTable: NSViewRepresentable {
       switch content {
       case .loading:
         label.toolTip = nil
+        cell.awaitingIcon = false
         cell.imageView?.image = nil
         label.stringValue = column.rawValue == "Name" ? "正在载入…" : ""
       case let .name(path, _, highlights, sensitive):
@@ -468,14 +470,14 @@ struct ResultsTable: NSViewRepresentable {
       return cell
     }
     private func icon(_ row: Row, cell: ResultCell) {
-      let image = icons.image(row) { [weak self] key, image in
-        self?.iconLoaded(key, image)
-      }
+      let ready = icons.image(row, offline: model.offlineCatalog) { [weak self] in self?.iconLoaded() }
+      cell.awaitingIcon = ready == nil
+      let image = ready ?? (row.is_directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
       if cell.imageView?.image !== image { cell.imageView?.image = image }
     }
     private var iconRefreshScheduled = false
     /// Icon services often finish a whole viewport at once. Revisit visible names once per turn.
-    private func iconLoaded(_ key: String, _ image: NSImage) {
+    private func iconLoaded() {
       guard !iconRefreshScheduled else { return }
       iconRefreshScheduled = true
       DispatchQueue.main.async { [weak self] in
@@ -487,7 +489,7 @@ struct ResultsTable: NSViewRepresentable {
         guard column >= 0, range.location != NSNotFound else { return }
         for index in range.location..<NSMaxRange(range) {
           guard let cell = table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell,
-            cell.imageView?.image == nil, let row = self.model.rows[index], cell.representedPath == row.path
+            cell.awaitingIcon, let row = self.model.rows[index], cell.representedPath == row.path
           else { continue }
           self.icon(row, cell: cell)
         }

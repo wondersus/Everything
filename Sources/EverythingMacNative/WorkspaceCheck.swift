@@ -42,6 +42,13 @@ enum WorkspaceCheck {
         guard let inputView = field.superview as? QueryInputView else {
           throw messageError("搜索编辑器缺失")
         }
+        try await wait {
+          guard let name = table.view(atColumn: 0, row: 0, makeIfNecessary: false) as? ResultCell,
+            !name.awaitingIcon, let icon = name.imageView?.image else { return false }
+          let edges = icon.representations.compactMap { ($0 as? NSBitmapImageRep)?.pixelsWide }
+          return edges.contains(19) && edges.contains(38)
+        }
+        checked.append("File-specific Finder artwork arrives as native 1× and 2× bitmap representations")
         var geometries: [[String: Any]] = []
         var inkFailures: [String] = []
         @MainActor func checkInput(_ state: String, image: String? = nil) throws {
