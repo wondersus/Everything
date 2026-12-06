@@ -1,4 +1,4 @@
-"""Exercise the headless FSEvents process, its local API, writer lock and restart."""
+"""Exercise the headless directory observer, its local API, writer lock and restart."""
 import json
 import os
 import pathlib
@@ -39,4 +39,4 @@ with tempfile.TemporaryDirectory(prefix="everything-watch-") as temp:
     p=launch()
     try: wait("first.md",0);wait("renamed.md",1)
     finally: p.terminate();assert p.wait(timeout=12)==0
-    print("PASS • headless scan, exclusive writer, live API, FSEvents rename, shutdown and restart replay")
+    print("PASS • headless scan, exclusive writer, live API, rename, shutdown and offline reconciliation")

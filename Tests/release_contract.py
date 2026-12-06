@@ -19,7 +19,8 @@ args = parser.parse_args()
 info = plistlib.loads((root / "Resources/Info.plist").read_bytes())
 original_icon = "d3c5f8081442c75faefc8ae267a817190ff05e7693111351ba8bcafa5c064328"
 screens = ["light", "dark", "compact", "advanced", "search-alignment"]
-resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "LIQUID_GLASS_GUIDE.md",
+resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "USER_GUIDE.md", "VALIDATION.md",
+             "COMPATIBILITY.md", "ORIGINS.md", "LIQUID_GLASS_GUIDE.md",
              "search-ui-iterations.json", "ui-measurements.json", "benchmarks.json",
              *(f"images/{name}.png" for name in screens)]
 
@@ -73,6 +74,7 @@ if args.app:
     assert (contents / "Resources/THIRD_PARTY_NOTICES.txt").is_file()
     for asset in resources:
         assert digest(contents / "Resources" / asset) == digest(root / "docs" / asset), asset
+    assert digest(contents / "Resources/CONTRIBUTING.md") == digest(root / "CONTRIBUTING.md")
     cli = subprocess.check_output([contents / "MacOS/wx", "--version"], text=True).strip()
     assert cli == "wx " + actual["CFBundleShortVersionString"], cli
     if args.public:

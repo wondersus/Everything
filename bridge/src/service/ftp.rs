@@ -94,21 +94,17 @@ impl Transfer {
             }
             _ => {}
         }
-        let dir = {
+        let (share_root, dir) = {
             let state = index.lock().map_err(|_| "Index unavailable")?;
-            state
+            let (root, dir) = state
                 .share
                 .as_ref()
-                .ok_or("Shared folder is disabled")?
-                .1
-                .try_clone()?
+                .ok_or("Shared folder is disabled")?;
+            (root.clone(), dir.try_clone()?)
         };
         let relative = self.relative(if cmd == "CDUP" { ".." } else { arg })?;
-        let path = if relative.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            &relative
-        };
+        let resolved = super::shared_local_path(&share_root, &relative)?;
+        let path = resolved.as_path();
         match cmd {
             "CWD" | "CDUP" => {
                 if !dir.metadata(path)?.is_dir() {
@@ -144,6 +140,9 @@ impl Transfer {
                 let mut data = self.data()?;
                 for item in entries {
                     let item = item?;
+                    let name_on_disk = item.file_name();
+                    if fswalk::privacy::policy().blocks_entry(&share_root.join(path).join(&name_on_disk), &share_root)
+                        || item.file_type()?.is_symlink() { continue; }
                     let name = item
                         .file_name()
                         .to_string_lossy()

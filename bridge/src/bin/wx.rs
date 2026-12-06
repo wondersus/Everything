@@ -198,6 +198,12 @@ fn run() -> Result<()> {
             everything_native::profile::default_directory(&PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
                 .join("Library/Application Support"))
         });
+    if !matches!(&args.action, Action::Live { .. } | Action::Remote { .. }) {
+        let local_search = std::fs::read(profile.join("preferences.json")).ok()
+            .and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok())
+            .and_then(|v| v["localSearchEnabled"].as_bool()).unwrap_or(true);
+        search_cache::configure_local_folders(local_search);
+    }
     let path = args
         .index
         .unwrap_or_else(|| profile.join("everything-mac.db"));
@@ -205,17 +211,15 @@ fn run() -> Result<()> {
         Action::Watch { root, exclude } => monitor::run(&path, &profile, root, exclude)?,
         Action::Scan { root, exclude } => {
             let (_writer, _) = monitor::writer(&path, &profile)?;
-            let root = root.canonicalize()?;
-            if !root.is_dir() {
-                return Err("索引根必须是文件夹".into());
-            }
+            let root = fswalk::privacy::scan_root(&root)?;
             if path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("efu"))
             {
                 return Err("请选择 .db 作为扫描输出".into());
             }
-            let mut walk = search_cache::WalkData::new(&root, &[], &[], false, || false);
+            let volumes = search_cache::other_volumes(&root, &[]);
+            let mut walk = search_cache::WalkData::new(&root, &[], &[], false, || false).with_volumes(&volumes);
             walk.exclusions = fswalk::Exclusions::compile(&root, &exclude)?;
             let cache = SearchCache::walk_fs_with_walk_data(&walk, &STOP).ok_or("扫描已取消")?;
             std::fs::create_dir_all(

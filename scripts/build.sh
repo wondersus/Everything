@@ -3,6 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
 cargo build --locked --release -p everything-native
+# SwiftPM does not track archives passed through the linker's search path.
+# Invalidate only the generated executable when Rust changed since its last link.
+if [[ target/release/libeverything_native.a -nt .build/native/release/Everything ]]; then
+  rm -f .build/native/release/Everything
+fi
 swift build --build-system native --scratch-path .build/native -c release --sdk "$SDKROOT" -Xlinker -L -Xlinker "$PWD/target/release"
 out="${EVERYTHING_BUILD_DIR:-build}"
 app="$out/Everything.app"

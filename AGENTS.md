@@ -22,7 +22,7 @@ Everything 是独立的 macOS 本地搜索应用。用户界面为简体中文�
 | 搜索栏、详情、表格、选择和分页 | SearchField.swift、DisplayPath.swift、SearchTools.swift、ResultsTable.swift、Engine.swift、LiveModel.swift |
 | 搜索标签页、书签、宏和历史 | SearchTabs.swift、SearchLibrary.swift、LibraryTools.swift |
 | 本机文件操作、批量重命名 | FileActions.swift、FileBatch.swift |
-| 快照、挂载、排除规则、文件系统变化 | engine/search-cache/src/persistent.rs、mounts.rs，engine/fswalk，bridge/src/live.rs |
+| 快照、挂载、排除规则、文件系统变化 | engine/search-cache/src/persistent.rs、mounts.rs，engine/fswalk/src/privacy.rs，bridge/src/live.rs、private_watch.rs |
 | 语法、语义、结果集合和排序 | engine/everything-mac-syntax、engine/search-cache/src/query、sort_index.rs、bridge/src/sort.rs |
 | 文件清单和导出 | engine/search-cache/src/file_list.rs、bridge/src/export.rs、CatalogActions.swift |
 | C ABI 和本地查询接口 | Sources/CNative/include/everything_mac_native.h、bridge/src/lib.rs、bridge/src/ipc.rs |
@@ -37,6 +37,7 @@ Everything 是独立的 macOS 本地搜索应用。用户界面为简体中文�
 - SlabIndex 可以重用。文件操作先解析保存的选区身份，尤其是实时更新后的改名、移动和废纸篓操作。离线 EFU 的虚拟祖先和 Windows 路径不能当成本机文件操作目标。
 - 连续字面量优化只复用可证明为原结果子集的查询。新增运算符、大小写规则、类别、隐藏规则或排序后，同一夹具上比较完整搜索与优化路径的命中集合。空输入、取消、退格、大小写、同名跨目录和事件插入都值得覆盖。
 - 正文和哈希按需读取。文件类型从打开的句柄再次确认。对离线清单保留原始属性和路径，适配层的真实文件读取能力分开处理。网络下载目录用能力句柄限制，索引查询范围与可下载目录是两个设置。
+- 普通扫描、旧快照和后台目录观察共用 `fswalk::privacy`。目录名必须在读取属性、图标或子项之前分类。macOS 的递归 FSEvents 会在交付回调前检查路径，禁止对含隐私目录的整棵树订阅。目录通知与分批核对的回归入口是 `Tests/privacy_scope.py`。
 - 字体按进程从 Bundle 注册。修改字形时核对 PostScript 名称和实际 NSTextField / NSTableCellView 字体。主窗口使用系统玻璃材质，保留减少动态效果和降低透明度的分支。改搜索框时须从真实窗口比较占位、编辑和失焦三种字形的上下留白。截图测量入口为 SearchInkCheck.swift。
 - GUI 书签和配置的新增字段需要兼容旧 JSON。网络或快照的接口变更要同步更新使用手册。新语法通常同时影响高级搜索、CLI、IPC 和协议服务，避免为不同入口各写一套解释器。
 

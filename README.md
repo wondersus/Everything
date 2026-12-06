@@ -6,9 +6,9 @@ Everything 是为 macOS 27 编写的本地文件搜索应用。键入文件名�
 
 ## 安装与首次使用
 
-**Everything 0.21.1** 适用于 Apple Silicon，最低要求为 macOS 27.0。应用使用 macOS 27.2 SDK 构建，在 macOS 27.2.1 上验证。下载 DMG，打开后将 Everything.app 拖入「应用程序」。此版本使用本机 ad-hoc 签名，尚未获得 Apple 公证。[下载 Apple Silicon DMG](https://github.com/wondersus/Everything/releases/download/v0.21.1/Everything-0.21.1-arm64.dmg) · [源码与 SHA-256 校验文件](https://github.com/wondersus/Everything/releases/tag/v0.21.1)
+**Everything 0.21.4** 适用于 Apple Silicon，最低要求为 macOS 27.0。应用使用 macOS 27.2 SDK 构建，在 macOS 27.2.1 上验证。下载 DMG，打开后将 Everything.app 拖入「应用程序」。发行包采用 ad-hoc 签名。[下载 Apple Silicon DMG](https://github.com/wondersus/Everything/releases/download/v0.21.4/Everything-0.21.4-arm64.dmg) · [源码与 SHA-256 校验文件](https://github.com/wondersus/Everything/releases/tag/v0.21.4)
 
-第一次启动会在后台建立索引。「设置 → 索引」可以指定根目录、忽略路径、包含路径和名称排除规则。扫描完成后，名称查询直接读取内存索引。需要查询系统保护目录时，可在「设置 → 隐私」中打开 macOS 的权限面板。权限由用户在系统中授予。
+macOS 授权后，Everything 会自动索引桌面、文稿、下载与访达可见的本地磁盘。「设置 → 隐私」显示各目录的状态和授权入口。索引范围排除音乐、照片图库、用户资源库及系统托管的云盘目录。中文输入法在搜索框显示首个拼音字符时会隐藏提示文字，选字后执行搜索。[使用手册](docs/USER_GUIDE.md)
 
 | 想找什么 | 输入 |
 | --- | --- |

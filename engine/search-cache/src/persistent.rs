@@ -14,13 +14,14 @@ use std::{
 use tracing::info;
 use typed_num::Num;
 
-const LSF_VERSION: i64 = 9;
+const LSF_VERSION: i64 = 10;
 
 /// A decoded index. Its items point at their names' keys in `name_index`, so an
 /// item must not outlive its name's key there.
 #[derive(Serialize, Deserialize)]
 pub struct PersistentStorage {
     pub version: Num<LSF_VERSION>,
+    pub local_folders: Option<Vec<PathBuf>>,
     pub exclusion_patterns: Vec<String>,
     /// The last event id of the cache.
     pub last_event_id: u64,
@@ -48,6 +49,7 @@ pub struct PersistentStorage {
 #[derive(Serialize)]
 pub(crate) struct PersistentStorageRef<'a> {
     pub version: Num<LSF_VERSION>,
+    pub local_folders: Option<&'a [PathBuf]>,
     pub exclusion_patterns: &'a [String],
     pub last_event_id: u64,
     pub event_history: Option<u128>,
@@ -58,6 +60,43 @@ pub(crate) struct PersistentStorageRef<'a> {
     pub slab: &'a ThinSlab<SlabNode>,
     pub name_index: &'a BTreeMap<Box<str>, SortedSlabIndices>,
     pub rescan_count: u64,
+}
+
+// v9 predates the local-only privacy boundary.
+#[derive(Serialize, Deserialize)]
+struct StorageV9 {
+    pub version: Num<9>,
+    pub exclusion_patterns: Vec<String>,
+    /// The last event id of the cache.
+    pub last_event_id: u64,
+    /// The FSEvents history `last_event_id` belongs to; see
+    /// `everything_mac_sdk::event_history_id`. `None` in indexes saved before v9.
+    pub event_history: Option<u128>,
+    /// Root file path of the cache
+    pub path: PathBuf,
+    /// Ignore paths
+    pub ignore_paths: Vec<PathBuf>,
+    /// Paths to include even when they fall under an ignored directory.
+    pub include_paths: Vec<PathBuf>,
+    /// Root index of the slab
+    pub(crate) slab_root: SlabIndex,
+    pub(crate) slab: ThinSlab<SlabNode>,
+    #[serde(deserialize_with = "names::decode_name_index")]
+    pub(crate) name_index: BTreeMap<Box<str>, SortedSlabIndices>,
+    /// The number of rescans emitted before this snapshot.
+    pub rescan_count: u64,
+}
+
+impl From<StorageV9> for PersistentStorage {
+    fn from(old: StorageV9) -> Self {
+        Self {
+            version: Num, local_folders: None,
+            exclusion_patterns: old.exclusion_patterns, last_event_id: old.last_event_id,
+            event_history: old.event_history, path: old.path, ignore_paths: old.ignore_paths,
+            include_paths: old.include_paths, slab_root: old.slab_root, slab: old.slab,
+            name_index: old.name_index, rescan_count: old.rescan_count,
+        }
+    }
 }
 
 // v8 had no event history.
@@ -80,6 +119,7 @@ impl From<StorageV8> for PersistentStorage {
     fn from(old: StorageV8) -> Self {
         Self {
             version: Num,
+            local_folders: None,
             exclusion_patterns: old.exclusion_patterns,
             last_event_id: old.last_event_id,
             event_history: None,
@@ -131,11 +171,12 @@ pub fn read_cache_with_format(path: &Path) -> Result<(PersistentStorage, bool)> 
     let (storage, legacy): (PersistentStorage, bool) = match decode_storage(path) {
         Ok(storage) => (storage, false),
         Err(current_error) => {
-            let storage = decode_storage::<StorageV8>(path)
-                .map(PersistentStorage::from)
+            let storage = decode_storage::<StorageV9>(path).map(PersistentStorage::from)
+                .or_else(|_| decode_storage::<StorageV8>(path).map(PersistentStorage::from))
                 .or_else(|_| {
                     decode_storage::<LegacyStorage>(path).map(|old| PersistentStorage {
                         version: Num,
+                        local_folders: None,
                         exclusion_patterns: vec![],
                         last_event_id: old.last_event_id,
                         event_history: None,
@@ -149,10 +190,18 @@ pub fn read_cache_with_format(path: &Path) -> Result<(PersistentStorage, bool)> 
                     })
                 })
                 .map_err(|_| current_error)
-                .context("Failed to decode index (supported formats: v7, v8, and v9)")?;
+                .context("Failed to decode index (supported formats: v7, v8, v9 and v10)")?;
             (storage, true)
         }
     };
+    ensure!(!fswalk::privacy::policy().blocks(&storage.path, &storage.path), "此索引的根目录属于已排除的隐私范围，请选择本地目录");
+    // Old snapshots can predate canonical scan roots. Check a redirected root
+    // before exposing its names or scheduling backfill. Offline ordinary roots
+    // still open from their saved data.
+    if let Err(e) = fswalk::privacy::resolve_scope(&storage.path)
+        && e.kind() == std::io::ErrorKind::PermissionDenied {
+        return Err(e.into());
+    }
     fswalk::Exclusions::compile(&storage.path, &storage.exclusion_patterns)
         .map_err(anyhow::Error::msg)?;
     storage
@@ -162,6 +211,17 @@ pub fn read_cache_with_format(path: &Path) -> Result<(PersistentStorage, bool)> 
 }
 
 impl PersistentStorage {
+    pub fn privacy_changed(&self) -> bool {
+        self.local_folders.as_deref() != Some(fswalk::privacy::policy().personal())
+    }
+
+    pub fn privacy_expanded(&self) -> bool {
+        let previous = self.local_folders.as_deref().unwrap_or_default();
+        fswalk::privacy::policy().personal().iter().any(|p| {
+            (p.starts_with(&self.path) || self.path.starts_with(p)) && !previous.contains(p)
+        })
+    }
+
     pub fn len(&self) -> usize {
         self.slab.len()
     }

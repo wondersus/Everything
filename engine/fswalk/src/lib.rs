@@ -1,4 +1,5 @@
 mod exclusions;
+pub mod privacy;
 mod volumes;
 pub use exclusions::Exclusions;
 use rayon::{iter::ParallelBridge, prelude::ParallelIterator};
@@ -219,6 +220,10 @@ impl<'w, F: Fn() -> bool> WalkData<'w, F> {
     }
 
     fn should_ignore(&self, path: &Path) -> bool {
+        if privacy::policy().needs_volume_access(path, self.root_path, self.include_paths) {
+            // A newly mounted volume can appear after the mount table was read.
+            return true;
+        }
         let ignores = if self.volume_ignores.is_empty() {
             self.ignore_directories
         } else {
@@ -245,6 +250,7 @@ impl<'w, F: Fn() -> bool> WalkData<'w, F> {
 pub fn walk_it_without_root_chain<F: Fn() -> bool + Send + Sync>(
     walk_data: &WalkData<'_, F>,
 ) -> Option<Node> {
+    if privacy::policy().blocks(walk_data.root_path, walk_data.root_path) { return None; }
     walk(walk_data.root_path, false, walk_data)
 }
 
@@ -254,7 +260,7 @@ pub fn walk_it_without_root_chain<F: Fn() -> bool + Send + Sync>(
 /// Note: if the root path is missing or inaccessible, it will still return
 /// `Some(Node)` with empty children and None metadata.
 pub fn walk_it<F: Fn() -> bool + Send + Sync>(walk_data: &WalkData<'_, F>) -> Option<Node> {
-    walk(walk_data.root_path, false, walk_data).map(|node_tree| {
+    walk_it_without_root_chain(walk_data).map(|node_tree| {
         if let Some(parent) = walk_data.root_path.parent() {
             let mut path = PathBuf::from(parent);
             let mut node = Node {
@@ -317,7 +323,10 @@ fn walk<F: Fn() -> bool + Send + Sync>(
                                     return None;
                                 }
                                 let path = entry.path();
-                                if walk_data.should_ignore(&path) {
+                                if privacy::policy().blocks_entry(&path, walk_data.root_path)
+                                    || walk_data.should_ignore(&path)
+                                    || walk_data.volumes.is_some_and(|volumes| volumes.skips(&path))
+                                {
                                     return None;
                                 }
                                 // doesn't traverse symlink
@@ -326,9 +335,6 @@ fn walk<F: Fn() -> bool + Send + Sync>(
                                         return None;
                                     }
                                     if data.is_dir() {
-                                        if walk_data.volumes.is_some_and(|v| v.skips(&path)) {
-                                            return None;
-                                        }
                                         walk(&path, true, walk_data)
                                     } else {
                                         walk_data.num_files.fetch_add(1, Ordering::Relaxed);

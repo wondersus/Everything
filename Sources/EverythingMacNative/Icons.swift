@@ -12,13 +12,16 @@ final class FileIcons {
   init() { cache.countLimit = 512 }
 
   func image(_ row: Row, offline: Bool, completion: @escaping () -> Void) -> NSImage? {
-    let ext = offline ? (DisplayPath.parts(row.path, offline: true).name as NSString).pathExtension.lowercased() : ""
-    let key = offline ? (row.is_directory ? "folder" : "type:" + ext) : "path:" + row.path + (row.is_directory ? "/d" : "/f")
+    let ext = (DisplayPath.parts(row.path, offline: offline).name as NSString).pathExtension.lowercased()
+    // Only installed application artwork and the disk icon need a path. Asking
+    // IconServices about arbitrary files can resolve an alias or a cloud badge.
+    let pathIcon = !offline && (row.path == "/" || (row.is_directory && ext == "app"))
+    let key = pathIcon ? "path:" + row.path : (row.is_directory ? "folder" : "type:" + ext)
     if let cached = cache.object(forKey: key as NSString) { return cached }
     guard pending.count < 64, pending.insert(key).inserted else { return nil }
     queue.async { [weak self] in
       let image: NSImage
-      if offline {
+      if !pathIcon {
         let type: UTType = row.is_directory ? .folder : (UTType(filenameExtension: ext) ?? .data)
         image = NSWorkspace.shared.icon(for: type)
       } else {

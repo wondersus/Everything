@@ -60,6 +60,7 @@ CNBuffer cn_selection_paths(CNEngine *engine, size_t limit);
 CNBuffer cn_selection_top_paths(CNEngine *engine, size_t limit);
 CNBuffer cn_transfer_selection(CNEngine *from, CNEngine *to);
 CNBuffer cn_export_results(CNEngine *engine, uint64_t generation, const char *path, const char *format);
+CNBuffer cn_configure_local_folders(bool enabled);
 CNBuffer cn_default_profile(const char *support);
 CNBuffer cn_ipc_start(const char *path);
 void cn_ipc_bind(CNEngine *engine);

@@ -56,6 +56,13 @@ v16 的控件边框中点差仅 0.25 pt。在 2× 截图中，40 pt 胶囊的提
 5. 工具栏的纯图标按钮提供简体中文辅助名称、工具提示和展开状态。搜索字段提供 searchField 辅助子角色。胶囊留白和编辑器都接受非活动窗口的首次点击。通过 LaunchServices 再从只读 DMG 打开一次，验证首击后能取得编辑器。装饰放大镜和快捷键提示从辅助树隐藏。选择类别和搜索标签页时暴露 selected 状态。
 6. 单独测试重新激活窗口、最小化后恢复、通过菜单栏打开、在其他窗口切回和键盘导航。激活搜索窗口时定位到搜索框；读取文件动作时先核对结果表确实具有键盘焦点。
 
+### 验收从空框开始的中文组字
+
+1. 聚焦空框时保留视觉提示和辅助功能提示。输入法会先把拼音写进活动 field editor 的 `NSTextStorage`。此时查询绑定仍为空，单靠 `controlTextDidChange` 会漏掉首个字母。
+2. 在 cell 配置 field editor 时监听这个 storage 的字符编辑通知，同步按其可见文字长度切换提示、清除按钮和快捷键。回调只更新外观。结束编辑时解除监听，因为窗口会在字段之间复用 field editor。SwiftUI 刷新时同样从当前编辑器读取显示状态。[AppKit 字符编辑通知](https://developer.apple.com/documentation/appkit/nstextstorage/didprocesseditingnotification)
+3. 用真实窗口从空框输入 `w`，在首个组字回调返回时检查提示已隐藏。将组字串延长到 `wo`，等待超过搜索延迟，在浅色和深色各截一次图。对照组字范围的屏幕矩形，检查拼音右侧有无提示残影，同时核对已提交的查询仍为空。[AppKit 组字接口](https://developer.apple.com/documentation/appkit/nstextinputclient/setmarkedtext(_:selectedrange:replacementrange:))
+4. 分别取消组字、组字中点清除、选中「我」后再清空。前两条路径直接回到空框，第三条路径先提交汉字再恢复提示。已有查询时追加拼音，还需核对原查询结果、候选窗锚点、编辑焦点和撤销。
+
 ## 5. 动画只驱动需要移动的像素
 
 用 backingAlignedRect 把目标矩形对齐到当前屏幕，再转换到图层。目标、颜色和动态状态相同时跳过事务。快速切换时从 presentation layer 的当前位置重定向，减少动态效果开启时移除正在执行的动画。键盘焦点只调整描边的不透明度，高对比度或减少动态效果开启时立即切换。

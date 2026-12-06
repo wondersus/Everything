@@ -6,6 +6,7 @@ import AppKit
     let contrast: Double
     let top: CGFloat
     let bottom: CGFloat
+    let trailingEdge: CGFloat
     var offset: CGFloat { (top - bottom) / 2 }
   }
 
@@ -45,6 +46,7 @@ import AppKit
     let inset = Int(4 * scale)
     guard width > Int(11 * scale), height > 2 * inset else { throw messageError("搜索输入区域过小") }
     var rows: [Int] = [], contrasts: [Double] = []
+    var lastInkX = 0
     for y in inset..<(height - inset) {
       // The gutter is on the same glass and the same scanline as the glyphs.
       let background = luma(Int(2 * scale), y)
@@ -52,7 +54,11 @@ import AppKit
       for x in Int(10 * scale)..<width {
         let value = luma(x, y)
         let contrast = (max(value, background) + 0.05) / (min(value, background) + 0.05)
-        if contrast >= 2.4 { strokes += 1; contrasts.append(contrast) }
+        if contrast >= 2.4 {
+          strokes += 1
+          contrasts.append(contrast)
+          lastInkX = max(lastInkX, x)
+        }
       }
       // A blinking insertion point or an isolated antialiased pixel cannot define a text edge.
       if strokes >= max(3, Int(2 * scale)) { rows.append(y) }
@@ -62,6 +68,8 @@ import AppKit
     contrasts.sort()
     let top = (crop.minY + CGFloat(first) - topEdge) / scale
     let bottom = control.height - (crop.minY + CGFloat(last + 1) - topEdge) / scale
-    return Sample(contrast: contrasts[contrasts.count * 9 / 10], top: top, bottom: bottom)
+    let trailingEdge = (crop.minX + CGFloat(lastInkX + 1)) / scale - field.minX
+    return Sample(contrast: contrasts[contrasts.count * 9 / 10], top: top, bottom: bottom,
+                  trailingEdge: trailingEdge)
   }
 }

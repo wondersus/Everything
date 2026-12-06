@@ -702,6 +702,28 @@ impl SearchCache {
         })
     }
 
+    fn query_folder(&self, argument: &FilterArgument, options: SearchOptions) -> Result<Option<SlabIndex>> {
+        let raw = Path::new(&argument.raw);
+        if let Some(index) = self.node_index_for_path_with_case(raw, options.case_insensitive) {
+            return Ok(Some(index));
+        }
+        if !self.is_catalog() {
+            let expanded = raw.strip_prefix("~").ok()
+                .and_then(|suffix| std::env::home_dir().map(|home| home.join(suffix)));
+            let path = fswalk::privacy::finder_path(expanded.as_deref().unwrap_or(raw));
+            if path != raw
+                && let Some(index) = self.node_index_for_path_with_case(&path, options.case_insensitive)
+            {
+                return Ok(Some(index));
+            }
+            let root = fswalk::privacy::finder_path(self.file_nodes.path());
+            if fswalk::privacy::policy().blocks(&path, &root) {
+                return Ok(None);
+            }
+        }
+        bail!("Parent filter {:?} is not found in file system", argument.raw)
+    }
+
     fn evaluate_parent_filter(
         &self,
         argument: &FilterArgument,
@@ -709,13 +731,8 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
-        let Some(target) =
-            self.node_index_for_path_with_case(Path::new(&argument.raw), options.case_insensitive)
-        else {
-            bail!(
-                "Parent filter {:?} is not found in file system",
-                argument.raw
-            );
+        let Some(target) = self.query_folder(argument, options)? else {
+            return Ok(Some(Vec::new()));
         };
         let children = self.file_nodes[target].children.to_vec();
         if let Some(mut nodes) = base {
@@ -735,13 +752,8 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
-        let Some(target) =
-            self.node_index_for_path_with_case(Path::new(&argument.raw), options.case_insensitive)
-        else {
-            bail!(
-                "Parent filter {:?} is not found in file system",
-                argument.raw
-            );
+        let Some(target) = self.query_folder(argument, options)? else {
+            return Ok(Some(Vec::new()));
         };
         let Some(children) = self.all_subnodes(target, token) else {
             return Ok(None);

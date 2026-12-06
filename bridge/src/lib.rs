@@ -5,6 +5,7 @@ mod live;
 mod logging;
 mod metadata;
 pub mod profile;
+mod private_watch;
 mod sort;
 
 pub use ipc::{cn_ipc_bind, cn_ipc_start};
@@ -37,6 +38,7 @@ struct State {
     generation: u64,
     root: std::path::PathBuf,
     watcher: Option<everything_mac_sdk::EventWatcher>,
+    watch_owner: std::sync::Weak<Mutex<State>>,
     event_root: std::path::PathBuf,
     needs_rescan: bool,
     checkpoint: Option<std::path::PathBuf>,
@@ -91,6 +93,7 @@ impl State {
             cache,
             root: root.clone(),
             event_root: root,
+            watch_owner: std::sync::Weak::new(),
             results: vec![],
             last_literal: None,
             omissions: vec![],
@@ -207,23 +210,24 @@ pub unsafe extern "C" fn cn_engine_open(path: *const c_char, out: *mut *mut Engi
         }
         let (storage, legacy) =
             read_cache_with_format(Path::new(&path)).map_err(|e| format!("{e:#}"))?;
+        let privacy_expanded = storage.privacy_expanded();
         let root = storage.path.clone();
         let ignores = storage.ignore_paths.clone();
         let includes = storage.include_paths.clone();
         let patterns = storage.exclusion_patterns.clone();
-        let cache = SearchCache::from_persistent_storage(storage, &STOP);
+        let (cache, scope_changed) = SearchCache::restore_snapshot(storage, &STOP);
         let total = cache.get_total_files();
         let mut state = State::new(cache, root.clone());
         // Checkpointing an unchanged index would rewrite the same file; legacy
         // formats are still upgraded by the next checkpoint.
-        state.dirty = legacy;
+        state.dirty = legacy || scope_changed;
         state.loaded_from = Some(path.into());
         let engine = Box::new(Engine(Arc::new(Mutex::new(state))));
         unsafe {
             *out = Box::into_raw(engine);
         }
         Ok(
-            json!({"status":"ok", "total":total, "root":root, "ignores":ignores, "includes":includes, "exclusion_patterns":patterns, "load_ms":started.elapsed().as_secs_f64()*1000.0}),
+            json!({"status":"ok", "total":total, "root":root, "ignores":ignores, "includes":includes, "exclusion_patterns":patterns, "privacy_expanded":privacy_expanded, "load_ms":started.elapsed().as_secs_f64()*1000.0}),
         )
     })
 }
@@ -2712,4 +2716,9 @@ mod tests {
             assert_eq!(paths["paths"], json!([file]));
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cn_configure_local_folders(enabled: bool) -> Buffer {
+    guarded(|| Ok(json!({ "status": "ok", "local_search": search_cache::configure_local_folders(enabled) })))
 }

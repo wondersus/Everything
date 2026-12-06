@@ -115,6 +115,8 @@ enum WorkspaceCheck {
         }
         checked.append("Both the input surface and its native editor accept the activating mouse click")
         checked.append("Capsule edge focuses the native editor, with one accessible search prompt")
+        try await checkEmptyComposition(inputView, model: model, window: window, output: output)
+        checked.append("First marked character hides the prompt; cancellation, candidate commit and clearing restore the correct state")
         input("ext:swift")
         try await wait { model.query == "ext:swift" && !model.searching && model.total == 2 }
         checked.append("AppKit query field → two indexed Swift files")
@@ -296,6 +298,52 @@ enum WorkspaceCheck {
       }
     }
   }
+  private static func checkEmptyComposition(
+    _ host: QueryInputView, model: Model, window: NSWindow, output: URL
+  ) async throws {
+    guard let editor = model.activeQueryEditor, editor.string.isEmpty, !host.prompt.isHidden else {
+      throw messageError("组字测试需要已聚焦的空搜索框")
+    }
+    let originalResultCount = model.total
+    let insertion = NSRange(location: NSNotFound, length: 0)
+    editor.setMarkedText("w", selectedRange: NSRange(location: 1, length: 0), replacementRange: insertion)
+    let hiddenAtFirstKey = host.prompt.isHidden
+    editor.setMarkedText("wo", selectedRange: NSRange(location: 2, length: 0), replacementRange: editor.markedRange())
+    let originalAppearance = NSApp.appearance
+    defer { NSApp.appearance = originalAppearance }
+    let scenes: [(NSAppearance.Name, String)] = [(.aqua, "pinyin-marked"), (.darkAqua, "pinyin-marked-dark")]
+    for (appearance, name) in scenes {
+      NSApp.appearance = NSAppearance(named: appearance)
+      try await capture(window, output, name)
+      guard hiddenAtFirstKey, host.prompt.isHidden, editor.hasMarkedText(), editor.string == "wo",
+        model.query.isEmpty, model.total == originalResultCount, !model.searching
+      else { throw messageError("拼音组字与空框提示重叠，或拼音提前进入了查询") }
+      let ink = try SearchInkCheck.measure(
+        host, window: window, png: output.appendingPathComponent(name + ".png"))
+      let marked = editor.firstRect(forCharacterRange: editor.markedRange(), actualRange: nil)
+      let field = window.convertToScreen(host.editor.convert(host.editor.bounds, to: nil))
+      guard marked.width > 0, field.minX + ink.trailingEdge <= marked.maxX + 3 else {
+        throw messageError("组字截图中拼音末尾仍有多余笔画：\(name)")
+      }
+    }
+
+    editor.insertText("", replacementRange: editor.markedRange())
+    guard !editor.hasMarkedText(), editor.string.isEmpty, !host.prompt.isHidden,
+      host.clear.isHidden, model.query.isEmpty else { throw messageError("取消组字后空框提示未恢复") }
+    editor.setMarkedText("w", selectedRange: NSRange(location: 1, length: 0), replacementRange: insertion)
+    host.clear.performClick(nil)
+    guard !editor.hasMarkedText(), editor.string.isEmpty, !host.prompt.isHidden,
+      model.query.isEmpty else { throw messageError("清除按钮未结束正在进行的组字") }
+    editor.setMarkedText("wo", selectedRange: NSRange(location: 2, length: 0), replacementRange: insertion)
+    editor.insertText("我", replacementRange: editor.markedRange())
+    try await wait { model.query == "我" && !model.searching }
+    guard !editor.hasMarkedText(), host.prompt.isHidden else { throw messageError("选字上屏后提示重新出现") }
+    host.clear.performClick(nil)
+    try await wait {
+      model.query.isEmpty && model.total == originalResultCount && !model.searching && !host.prompt.isHidden
+    }
+  }
+
   private static func requestTermination() {
     // AppKit may run a nested loop while the Swift engine closes. End the actor task first.
     Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in NSApp.terminate(nil) }

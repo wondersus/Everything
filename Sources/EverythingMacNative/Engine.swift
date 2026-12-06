@@ -16,6 +16,15 @@ struct Row: Decodable, Equatable {
   let metadata_loaded: Bool
 }
 
+struct LocalSearchAccess: Decodable {
+  enum State: String, Decodable {
+    case available, off, permission, redirected, unreadable, missing
+  }
+
+  let mode: State
+  let folders: [String: State]
+}
+
 struct Reply: Decodable {
   let status: String
   let error: String?
@@ -29,6 +38,8 @@ struct Reply: Decodable {
   let ignores: [String]?
   let includes: [String]?
   let exclusion_patterns: [String]?
+  let privacy_expanded: Bool?
+  let local_search: LocalSearchAccess?
   let changed: Bool?
   let needs_rescan: Bool?
   let metadata_changed: Bool?
@@ -73,6 +84,12 @@ final class Engine {
   // Scans build a separate index, so the current one stays searchable meanwhile.
   private let scanQueue = DispatchQueue(label: "everything.mac.scan", qos: .userInitiated)
   private var handle: OpaquePointer? { didSet { cn_ipc_bind(handle) } }
+  func configureLocalSearch(_ enabled: Bool, completion: @escaping (LocalSearchAccess?) -> Void) {
+    queue.async {
+      let access = (try? decode(cn_configure_local_folders(enabled)))?.local_search
+      DispatchQueue.main.async { completion(access) }
+    }
+  }
   func perform(
     _ operation: @escaping (OpaquePointer?) throws -> Reply,
     completion: @escaping (Result<Reply, Error>) -> Void
@@ -263,7 +280,6 @@ struct Sample: Codable {
   var error: String?
   let engine = Engine()
   @ObservationIgnored lazy var actions = FileActions(self)
-  var hasFullDiskAccess = true
   var shortcutMessage: String?
   var recordingShortcut = false
   let library: SearchLibrary
@@ -274,6 +290,7 @@ struct Sample: Codable {
   var libraryOpen = false
   /// Selected Settings tab; kept on the model so it survives Settings sessions.
   var settingsTab = "general"
+  var localSearchAccess: LocalSearchAccess?
   /// The results table has keyboard focus; gates file commands in the menu bar.
   var resultsFocused = false
   @ObservationIgnored var suppressedHistoryState: SearchState?
@@ -494,7 +511,7 @@ struct Sample: Codable {
           self.saveLoadedScope()
         }
         // The loaded index stays searchable while it is rebuilt for new settings.
-        if !self.snapshotOnly && self.scopeDiffersFromPreferences() {
+        if !self.snapshotOnly && (self.scopeDiffersFromPreferences() || reply.privacy_expanded == true) {
           Log.app.notice(
             "Saved settings differ from the index: \(self.savedScope, privacy: .public)")
           self.scan(reason: "saved settings differ from the index")

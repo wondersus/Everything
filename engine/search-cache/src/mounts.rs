@@ -11,7 +11,8 @@ pub fn other_volumes(root: &Path, include_paths: &[PathBuf]) -> OtherVolumes {
     OtherVolumes::new(root, include_paths, other_mounts())
 }
 
-/// Mount points of every volume except the startup disk's system and data volumes.
+/// Mounts that require explicit selection. A local disk with quiet access is
+/// walked by default if the system makes it available to ordinary browsing.
 fn other_mounts() -> Vec<PathBuf> {
     // Firmlinks such as /Users lead into the data volume, whose device "/" reports.
     let data = std::fs::metadata("/").map(|m| m.dev() as i32).ok();
@@ -41,6 +42,12 @@ fn other_mounts() -> Vec<PathBuf> {
         }
         let name = unsafe { CStr::from_ptr(volume.f_mntonname.as_ptr()) };
         let path = PathBuf::from(OsStr::from_bytes(name.to_bytes()));
+        let source = unsafe { CStr::from_ptr(volume.f_mntfromname.as_ptr()) };
+        if fswalk::privacy::policy().local_volumes()
+            && visible_disk(volume.f_flags, source.to_bytes())
+        {
+            continue;
+        }
         // A mount inside the data volume can also be reached through a firmlink.
         if let Ok(rest) = path.strip_prefix("/System/Volumes/Data")
             && !rest.as_os_str().is_empty()
@@ -50,6 +57,12 @@ fn other_mounts() -> Vec<PathBuf> {
         mounts.push(path);
     }
     mounts
+}
+
+fn visible_disk(flags: u32, device: &[u8]) -> bool {
+    const LOCAL: u32 = libc::MNT_LOCAL as u32;
+    const DONT_BROWSE: u32 = 0x0010_0000; // MNT_DONTBROWSE from sys/mount.h
+    flags & (LOCAL | DONT_BROWSE) == LOCAL && device.starts_with(b"/dev/disk")
 }
 
 #[cfg(test)]
@@ -78,5 +91,15 @@ mod tests {
                 .skipped()
                 .any(|m| home.starts_with(m))
         );
+    }
+
+    #[test]
+    fn default_volume_eligibility_uses_local_browsable_disk_flags() {
+        let local = libc::MNT_LOCAL as u32;
+        assert!(visible_disk(local, b"/dev/disk7s1"));
+        assert!(!visible_disk(local | 0x0010_0000, b"/dev/disk7s1"));
+        assert!(!visible_disk(0, b"//server/share"));
+        assert!(!visible_disk(local, b"devfs"));
+        assert!(!visible_disk(local, b"map auto_home"));
     }
 }

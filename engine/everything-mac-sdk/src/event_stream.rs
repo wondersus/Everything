@@ -179,6 +179,18 @@ impl EventWatcher {
         )
     }
 
+    /// Drive the usual event consumer from a privacy-scoped source. Closing the
+    /// watcher disconnects the stop channel even while a scan is in progress.
+    pub fn scoped(worker: impl FnOnce(Sender<Vec<FsEvent>>, Receiver<()>) + Send + 'static) -> Self {
+        let (cancel, stop) = bounded(1);
+        let (send, receiver) = bounded(4);
+        std::thread::Builder::new()
+            .name("everything-local-changes".into())
+            .spawn(move || worker(send, stop))
+            .expect("start local change observer");
+        Self { receiver, _cancellation_token: cancel }
+    }
+
     pub fn spawn(
         path: String,
         since_event_id: FSEventStreamEventId,

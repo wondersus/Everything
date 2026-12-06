@@ -1,4 +1,4 @@
-"""Normal application launch, live SDK, FSEvents, graceful exit, and offline replay."""
+"""Normal application launch, live SDK, directory updates, graceful exit and offline reconciliation."""
 import json
 import os
 from pathlib import Path
@@ -45,4 +45,4 @@ with tempfile.TemporaryDirectory(prefix="wx-live-") as directory:
         stop(p)
     finally:
         if p.poll() is None: p.terminate();p.wait(timeout=10)
-    print("PASS • isolated profile, normal initial scan, local SDK, create/rename/delete, checkpoint, restart and replay")
+    print("PASS • isolated profile, normal initial scan, local SDK, create/rename/delete, checkpoint, restart and offline reconciliation")

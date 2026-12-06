@@ -126,6 +126,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       registerShortcut()
     }
+    model.engine.configureLocalSearch(!isolated && prefs.localSearchEnabled) { [weak self] access in
+      guard let self, !self.model.closed else { return }
+      self.model.localSearchAccess = access
+      self.startIndex(in: window, args: args, migrationError: migrationError)
+    }
+  }
+
+  @MainActor private func startIndex(in window: NSWindow, args: [String], migrationError: Error?) {
+    let isolated = model.snapshotOnly
     if let index = args.firstIndex(of: "--feature-check"), args.indices.contains(index + 1) {
       featureCheck = FeatureCheck(model: model, window: window, delegate: self, output: args[index + 1])
       featureCheck?.start()

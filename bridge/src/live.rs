@@ -1,7 +1,7 @@
 //! Serialized engine operations; FSEvents callbacks only enqueue SDK events.
 use super::*;
 use crossbeam_channel::TryRecvError;
-use everything_mac_sdk::{EventFlag, EventWatcher, FsEvent, current_event_id, event_history_id};
+use everything_mac_sdk::{EventFlag, FsEvent, current_event_id, event_history_id};
 use search_cache::{EventScan, HandleFSEError, NodeIdentity, ScannedEvents, WalkData};
 use std::{
     collections::{HashSet, VecDeque},
@@ -65,10 +65,12 @@ pub(super) fn cancellable_scan<T: Send + 'static>(
 }
 
 fn canonical_scope(path: PathBuf) -> PathBuf {
+    let path = fswalk::privacy::finder_path(&path).into_owned();
     let mut ancestor = path.as_path();
     let mut suffix = Vec::new();
     loop {
-        if let Ok(mut resolved) = ancestor.canonicalize() {
+        if fswalk::privacy::policy().blocks(ancestor, &path) { return path; }
+        if let Ok(mut resolved) = fswalk::privacy::resolve_scope(ancestor) {
             for component in suffix.into_iter().rev() {
                 resolved.push(component);
             }
@@ -86,10 +88,13 @@ fn canonical_scope(path: PathBuf) -> PathBuf {
 }
 
 fn watch(state: &mut State) {
-    state.event_root = state
-        .root
-        .canonicalize()
-        .unwrap_or_else(|_| state.root.clone());
+    state.event_root = match fswalk::privacy::resolve_scope(&state.root) {
+        Ok(path) => path,
+        Err(error) => {
+            stop_for_rescan(state, &format!("index root unavailable: {error}"));
+            return;
+        }
+    };
     // FSEvents replays the changes since the index's last event, numbered in the
     // volume's event history. If macOS has discarded that history since, as after
     // a disk repair, those changes cannot be replayed: rebuild the index instead.
@@ -118,13 +123,7 @@ fn watch(state: &mut State) {
         state.root,
         state.cache.include_paths()
     );
-    state.watcher = Some(EventWatcher::spawn(
-        state.root.to_string_lossy().into_owned(),
-        state.cache.last_event_id(),
-        0.1,
-        state.cache.ignore_paths(),
-        state.cache.include_paths(),
-    ));
+    state.watcher = Some(private_watch::start(state));
 }
 
 /// How long a poll holds the engine for live updates: it waits this long for the
@@ -489,6 +488,7 @@ pub unsafe extern "C" fn cn_watch(
         state.checkpoint = Some(path);
         state.watcher = None;
         if enabled {
+            state.watch_owner = Arc::downgrade(&engine.0);
             watch(&mut state);
             // Indexes saved before scans skipped other volumes still contain them.
             state.prune_volumes = true;
@@ -583,12 +583,18 @@ impl LoggedEvent {
 
 /// Puts a batch's events at the front of the log, newest first, keeping the
 /// newest `EVENT_LOG_LIMIT`. Events that would fall off at once are not copied.
+#[cfg(test)]
 pub(super) fn log_events(log: &mut VecDeque<LoggedEvent>, events: &[FsEvent]) {
+    log_visible_events(log, events.iter());
+}
+
+fn log_visible_events<'a>(log: &mut VecDeque<LoggedEvent>, events: impl ExactSizeIterator<Item = &'a FsEvent>) {
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs_f64();
-    for event in &events[events.len().saturating_sub(EVENT_LOG_LIMIT)..] {
+    let skipped = events.len().saturating_sub(EVENT_LOG_LIMIT);
+    for event in events.skip(skipped) {
         log.push_front(LoggedEvent {
             id: event.id,
             path: event.path.clone(),
@@ -644,8 +650,9 @@ fn apply_events(state: &mut State, changed: &mut bool, watcher_stopped: &mut boo
                 Some(event)
             })
             .collect();
-        state.processed_events += events.len() as u64;
-        log_events(&mut state.events, &events);
+        let visible: Vec<_> = events.iter().filter(|event| !fswalk::privacy::policy().blocks(&event.path, &state.root)).collect();
+        state.processed_events += visible.len() as u64;
+        log_visible_events(&mut state.events, visible.into_iter());
         let history_done = events
             .iter()
             .any(|event| event.flag.contains(EventFlag::HistoryDone));
@@ -819,10 +826,7 @@ pub unsafe extern "C" fn cn_scan(
         let start = Instant::now();
         let Some(scanned) = cancellable_scan(token, move || -> Result<_, String> {
             // Preflight may block too; every filesystem access belongs to this worker.
-            if !root.is_dir() {
-                return Err("Choose an existing folder".into());
-            }
-            let root = root.canonicalize().map_err(|e| e.to_string())?;
+            let root = fswalk::privacy::scan_root(&root).map_err(|e| e.to_string())?;
             let mut ignores: Vec<_> = ignores.into_iter().map(canonical_scope).collect();
             let includes: Vec<_> = includes.into_iter().map(canonical_scope).collect();
             if !ignores
@@ -838,7 +842,6 @@ pub unsafe extern "C" fn cn_scan(
                 .build()
                 .map_err(|e| e.to_string())?;
             let exclusions = fswalk::Exclusions::compile(&root, &patterns)?;
-            // Other volumes are left out unless an include path selects them.
             let volumes = search_cache::other_volumes(&root, &includes);
             let cache = pool.install(|| {
                 let walk = WalkData::new(&root, &ignores, &includes, false, move || {

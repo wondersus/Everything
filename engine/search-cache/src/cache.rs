@@ -49,6 +49,7 @@ impl NodeIdentity {
 }
 
 pub struct SearchCache {
+    indexed_local_folders: Vec<PathBuf>,
     pub(crate) catalog:
         Option<std::collections::HashMap<SlabIndex, crate::file_list::CatalogEntry>>,
     pub(crate) file_nodes: FileNodes,
@@ -203,8 +204,19 @@ impl SearchCache {
         storage: PersistentStorage,
         cancel: &'static AtomicBool,
     ) -> Self {
+        Self::restore_snapshot(storage, cancel).0
+    }
+
+    /// Apply the current filesystem policy before any saved result can be exposed.
+    /// Report whether the next checkpoint needs to rewrite the snapshot.
+    pub fn restore_snapshot(
+        storage: PersistentStorage,
+        cancel: &'static AtomicBool,
+    ) -> (Self, bool) {
+        let privacy_changed = storage.privacy_changed();
         let PersistentStorage {
             version: _,
+            local_folders,
             exclusion_patterns,
             path,
             ignore_paths,
@@ -223,8 +235,12 @@ impl SearchCache {
         slab.exclusions = exclusions;
         crate::changes::sort_children(&mut slab);
         let mut cache = Self::new(slab, last_event_id, rescan_count, name_index, cancel);
+        let pruned = cache.prune_private_entries() | cache.remove_other_volumes();
+        if privacy_changed {
+            cache.indexed_local_folders.retain(|p| local_folders.as_ref().is_some_and(|old| old.contains(p)));
+        }
         cache.event_history = event_history;
-        cache
+        (cache, pruned || privacy_changed)
     }
 
     /// Get the total number of in-scope files and directories in the cache.
@@ -323,6 +339,7 @@ impl SearchCache {
             Some((slab_root, slab, name_index))
         }
 
+        if fswalk::privacy::policy().blocks(walk_data.root_path, walk_data.root_path) { return None; }
         let last_event_id = current_event_id();
         let event_history = event_history_id(walk_data.root_path);
         let (slab_root, slab, name_index) = walkfs_to_slab(walk_data)?;
@@ -350,6 +367,7 @@ impl SearchCache {
         name_index.refresh_splits();
         let strict_ancestors = compute_strict_ancestors(&slab);
         Self {
+            indexed_local_folders: fswalk::privacy::policy().personal().to_vec(),
             catalog: None,
             file_nodes: slab,
             last_event_id,
@@ -375,6 +393,7 @@ impl SearchCache {
         cancel: &'static AtomicBool,
     ) -> Self {
         Self {
+            indexed_local_folders: fswalk::privacy::policy().personal().to_vec(),
             catalog: None,
             file_nodes: FileNodes::new(
                 path,
@@ -870,6 +889,29 @@ impl SearchCache {
         *self = new_cache;
     }
 
+    /// Prune a previous policy entirely in memory before search, backfill or watching.
+    fn prune_private_entries(&mut self) -> bool {
+        fn visit(nodes: &FileNodes, parent: SlabIndex, path: &mut PathBuf, cuts: &mut Vec<SlabIndex>) {
+            for &child in &nodes[parent].children {
+                path.push(nodes[child].name());
+                let policy = fswalk::privacy::policy();
+                if policy.blocks_entry(path, nodes.path())
+                    || policy.needs_volume_access(path, nodes.path(), nodes.include_paths())
+                {
+                    cuts.push(child);
+                } else if !nodes[child].children.is_empty() {
+                    visit(nodes, child, path, cuts);
+                }
+                path.pop();
+            }
+        }
+        let mut cuts = Vec::new();
+        visit(&self.file_nodes, self.file_nodes.root(), &mut PathBuf::from("/"), &mut cuts);
+        let pruned = !cuts.is_empty();
+        for id in cuts { self.remove_node(id); }
+        pruned
+    }
+
     /// Removes a node and its children recursively by index.
     fn remove_node(&mut self, index: SlabIndex) {
         // Remove parent reference, make whole subtree unreachable.
@@ -951,6 +993,7 @@ impl SearchCache {
     pub fn flush_snapshot_to_file_at(&self, cache_path: &Path, last_event_id: u64) -> Result<()> {
         let storage = PersistentStorageRef {
             version: Num,
+            local_folders: Some(&self.indexed_local_folders),
             exclusion_patterns: self.exclusion_patterns(),
             last_event_id,
             event_history: self.event_history,
@@ -1046,6 +1089,17 @@ impl SearchCache {
     /// Interactive viewports can display names before loading optional metadata.
     pub fn expand_cached_file_nodes(&mut self, nodes: &[SlabIndex]) -> Vec<SearchResultNode> {
         self.expand_file_nodes_inner::<false>(nodes)
+    }
+
+    /// A shallow copy of the index for one directory. The caller compares it
+    /// with names on disk after releasing the engine lock.
+    pub fn indexed_children(&self, path: &Path) -> Option<std::collections::HashMap<String, SlabNodeMetadataCompact>> {
+        let parent = self.file_nodes.get(self.find_exact_path(path)?)?;
+        if parent.file_type_hint() != NodeFileType::Dir { return None; }
+        Some(parent.children.iter().filter_map(|&id| {
+            let child = self.file_nodes.get(id)?;
+            Some((child.name().to_owned(), child.metadata))
+        }).collect())
     }
 
     /// IDs only: collect work for a background metadata indexer without filesystem I/O.
@@ -1170,9 +1224,14 @@ impl SearchCache {
     /// is needed and separates structural folder walks from in-place attribute reads.
     /// The returned scan needs no access to the cache, so it can run off-lock while
     /// searches continue; pass its result to `apply_fs_events` or `apply_changes`.
-    pub fn plan_fs_events(&mut self, events: Vec<FsEvent>) -> Result<EventScan, HandleFSEError> {
+    pub fn plan_fs_events(&mut self, mut events: Vec<FsEvent>) -> Result<EventScan, HandleFSEError> {
         let max_event_id = events.iter().map(|e| e.id).max();
         let root = self.file_nodes.path().to_path_buf();
+        // A skipped private event still advances the journal cursor. Keep volume-wide
+        // loss signals even if the kernel attached a private path to the batch.
+        events.retain(|e| !fswalk::privacy::policy().blocks(&e.path, &root)
+            || e.flag.contains(EventFlag::HistoryDone)
+            || e.flag.intersects(EventFlag::KernelDropped | EventFlag::UserDropped | EventFlag::EventIdsWrapped));
         // If rescan needed, early exit. Attribute changes of the root itself, such as
         // a touch or a Finder tag, are read in place off-lock below instead.
         let mut dropped = false;
@@ -1469,6 +1528,9 @@ pub(crate) enum ScanOutcome {
 impl ScanConfig {
     /// Returns `None` if cancelled.
     fn scan(&self, requested: PathBuf, cancel: &(impl Fn() -> bool + Sync)) -> Option<ScannedPath> {
+        if fswalk::privacy::policy().blocks(&requested, &self.root) {
+            return Some(ScannedPath { outcome: ScanOutcome::Ignored(requested.clone()), requested });
+        }
         debug!("Scanning path: {requested:?}");
         // A path that is gone, or below a folder that cannot be entered, is left out
         // of the index, as a full scan could not list it either.

@@ -48,8 +48,9 @@ impl Index {
         let relative = self
             .share_relative(filename)
             .ok_or("Outside shared folder")?;
-        let dir = &self.share.as_ref().ok_or("Downloads disabled")?.1;
-        if !dir.metadata(relative)?.is_file() {
+        let (root, dir) = self.share.as_ref().ok_or("Downloads disabled")?;
+        let relative = shared_local_path(root, relative)?;
+        if !dir.metadata(&relative)?.is_file() {
             return Err("Only regular files can be downloaded".into());
         }
         let file = dir.open(relative)?.into_std();
@@ -67,6 +68,17 @@ impl Index {
         Ok(())
     }
 }
+
+/// Resolve a requested item through the same privacy boundary as the index.
+/// Actual opens still use the original shared-directory capability.
+fn shared_local_path(root: &Path, relative: &Path) -> Result<PathBuf> {
+    let path = root.join(relative);
+    if fswalk::privacy::policy().blocks(&path, root) { return Err("Private directory".into()); }
+    let resolved = fswalk::privacy::resolve_scope(&path)?;
+    let relative = resolved.strip_prefix(root).map_err(|_| "Outside shared folder")?;
+    Ok(if relative.as_os_str().is_empty() { ".".into() } else { relative.to_owned() })
+}
+
 pub(crate) fn serve(
     path: &Path,
     bind: SocketAddr,
@@ -81,7 +93,7 @@ pub(crate) fn serve(
     }
     let mut index = Index::open(path)?;
     if let Some(path) = share_folder {
-        let root = path.canonicalize()?;
+        let root = fswalk::privacy::resolve_scope(&path)?;
         let dir = cap_std::fs::Dir::open_ambient_dir(&root, cap_std::ambient_authority())?;
         index.share_spelling = Some(std::path::absolute(path)?);
         index.share = Some((root, dir));

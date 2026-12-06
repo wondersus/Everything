@@ -9,7 +9,7 @@
 ## 维护者发行
 
 1. 从最终跟踪的源码提交运行 `./scripts/verify.sh`。用 `./scripts/package.sh` 生成本机定制 DMG。
-2. 更新 Info.plist、README 和 docs/RELEASE.md，提交后运行 `./scripts/public-release.sh`。公开应用、DMG、源码归档和校验文件分别存放在 `build/release/<版本>/`。对同一提交重复运行会复验已有产物并保留其哈希。
+2. 更新 Info.plist、README 和 docs/RELEASE.md，提交后运行 `./scripts/public-release.sh`。DMG、源码归档和校验文件存放在 `build/release/<版本>/`。对同一提交重复运行会从已有 DMG 复验应用并保留附件哈希。
 3. 运行 `python3 scripts/publish-github.py --prepare-only`，复核源码与公开标签逐字节一致，并从只读挂载的 DMG 验证签名和资源。公开历史由可分发源码快照组成，每个版本一个标签。历史开发工作区包含本机字体输入，发布工具从 `build/github/` 下的独立仓库推送。
 4. 用仓库所有者的 GitHub CLI 登录运行 `python3 scripts/publish-github.py wondersus/Everything`。脚本可以建立公开仓库，原子推送默认分支与版本标签，上传安装包、源码和 SHA256SUMS。GitHub 的三个附件摘要一致后才公开草稿。脚本再下载三个附件，校验每个文件，挂载下载的安装盘核对签名、图标、版本及随包资料。发布中断后可重跑同一命令。
 5. 发布者拥有 Developer ID 和 notarytool 凭据时，可在打包前使用该身份签名并提交公证，把公证票据装订到实际分发包。当前脚本生成 ad-hoc 签名的开发发行。

@@ -24,6 +24,7 @@ import UniformTypeIdentifiers
   static let sortColumns = [
     "Name": "filename", "Path": "fullPath", "Size": "logicalSize", "Modified": "mtime", "Created": "ctime",
   ]
+  var localSearchEnabled = true
   var compactRows = false
   var hiddenColumns = ["Created"]
   var root = "/"
@@ -96,6 +97,7 @@ import UniformTypeIdentifiers
       "Cannot read preferences: \(error.localizedDescription) Defaults are in use, and changes are not saved until the file is fixed or removed."
   }
   func apply(_ v: [String: Any]) {
+    localSearchEnabled = v["localSearchEnabled"] as? Bool ?? true
     root = v["root"] as? String ?? root
     ignores = v["ignores"] as? String ?? ignores
     includes = v["includes"] as? String ?? includes
@@ -128,6 +130,7 @@ import UniformTypeIdentifiers
       "shortcutEnabled": shortcut != nil, "shortcutKey": shortcut?.key ?? 0,
       "shortcutModifiers": shortcut?.modifiers ?? 0,
       "terminal": terminal, "debounce": debounce, "columns": tableColumns, "compactRows": compactRows, "hiddenColumns": hiddenColumns,
+      "localSearchEnabled": localSearchEnabled,
       "sortKey": sortKey, "sortAscending": sortAscending,
     ]
   }
@@ -196,6 +199,7 @@ import UniformTypeIdentifiers
       .write(to: storageURL, options: .atomic)
   }
   func restoreDefaults() {
+    localSearchEnabled = true
     root = "/"
     ignores = ""
     includes = ""
@@ -393,7 +397,7 @@ struct PreferencesView: View {
         TextEditor(text: $draft.includes).frame(height: 56)
           .font(BrandType.body).accessibilityLabel("包含路径")
       } header: { Text("包含路径") } footer: {
-        Text("每行一个绝对路径。包含路径优先于被忽略的上级目录。")
+        Text("每行一个绝对路径。包含路径可覆盖普通忽略规则，始终遵守「隐私」中的索引范围。")
           .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
       Section {
@@ -449,14 +453,53 @@ struct PreferencesView: View {
   private var privacy: some View {
     Form {
       Section {
-        LabeledContent("完全磁盘访问权限") {
-          Button("打开系统设置…") { FileActions.openPrivacySettings() }
+        LabeledContent("当前搜索范围", value: localSearchStatus)
+        if prefs.localSearchEnabled {
+          Button("打开完全磁盘访问设置…") { FileActions.openPrivacySettings() }
         }
       } footer: {
-        Text("如需搜索受保护的文件，请在系统设置中允许Everything完全访问磁盘，然后重新打开Everything。")
+        Text("在系统设置中允许应用程序里的 Everything，再退出并重新打开。应用会自动补齐获准的本机目录，授权前继续搜索普通本地文件。")
           .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
+      Section {
+        Toggle("自动索引本机个人文件夹与已挂载磁盘", isOn: setting(\.localSearchEnabled))
+        if let access = model.localSearchAccess {
+          LabeledContent("桌面", value: folderStatus(access.folders["Desktop"]))
+          LabeledContent("文稿", value: folderStatus(access.folders["Documents"]))
+          LabeledContent("下载", value: folderStatus(access.folders["Downloads"]))
+        }
+        errorFooter
+      } footer: {
+        Text("更改自动索引选项后重新打开 Everything。自定义根目录与忽略规则可在「索引」中调整。")
+          .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+      }
+      Section {
+        Text("音乐、图片、影片、用户资源库、云盘目录及媒体图库始终排除。普通目录中的音频、图片和视频文件可以搜索。")
+      } header: { Text("始终排除") }
     }
     .formStyle(.grouped).toggleStyle(.switch).buttonStyle(.glass)
+  }
+
+  private var localSearchStatus: String {
+    guard let access = model.localSearchAccess else { return "正在确认权限" }
+    let enabledAtLaunch = access.mode != .off
+    if enabledAtLaunch != prefs.localSearchEnabled { return "重新打开后生效" }
+    switch access.mode {
+    case .available: return "已开放本机扩展范围"
+    case .off: return "普通本地目录"
+    default: return "普通本地目录 · 待系统授权"
+    }
+  }
+
+  private func folderStatus(_ state: LocalSearchAccess.State?) -> String {
+    switch state {
+    case .available: "允许索引"
+    case .permission: "待系统授权"
+    case .off: "已关闭"
+    case .redirected: "已重定向"
+    case .missing: "目录不存在"
+    case .unreadable: "目录不可读"
+    case nil: "正在确认"
+    }
   }
 }

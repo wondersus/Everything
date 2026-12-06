@@ -106,18 +106,19 @@ pub fn run(path: &Path, profile: &Path, root: Option<PathBuf>, exclude: Vec<Stri
         let data = reply(unsafe { cn_engine_open(filename.as_ptr(), &mut engine) })?;
         let live = Live(engine);
         if let Some(root) = root
-            && data["root"].as_str() != root.canonicalize()?.to_str()
+            && data["root"].as_str() != fswalk::privacy::resolve_scope(&root)?.to_str()
         {
             return Err("现有快照的根目录不同。请选择独立的索引路径。".into());
         }
         if !exclude.is_empty() && serde_json::to_value(exclude)? != data["exclusion_patterns"] {
             return Err("现有快照的排除规则不同。请重建索引后再启动监控。".into());
         }
-        (live, data)
+        if data["privacy_expanded"] == true {
+            let root = Path::new(data["root"].as_str().ok_or("Missing index root")?);
+            scan(root, &data["ignores"], &data["includes"], &data["exclusion_patterns"])?
+        } else { (live, data) }
     } else {
-        let root = root
-            .ok_or("首次运行 watch 需指定要索引的目录")?
-            .canonicalize()?;
+        let root = fswalk::privacy::resolve_scope(&root.ok_or("首次运行 watch 需指定要索引的目录")?)?;
         scan(
             &root,
             &serde_json::json!([]),

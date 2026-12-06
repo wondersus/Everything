@@ -462,6 +462,7 @@ private struct WorkspaceResults: View {
 }
 
 private struct WorkspaceStatus: View {
+  @Environment(\.openSettings) private var openSettings
   let model: Model
   let isFiles: Bool
   private var count: Int { isFiles ? model.total : model.filteredEvents.count }
@@ -493,8 +494,11 @@ private struct WorkspaceStatus: View {
         ).disabled(model.loading)
       }
       if !model.snapshotOnly {
-        Button("权限设置") { FileActions.openPrivacySettings() }.buttonStyle(.link).help(
-          "访问受保护目录需要完全磁盘访问权限")
+        Button(model.localSearchAccess?.mode == .permission ? "补全本机搜索" : "搜索范围") {
+          model.settingsTab = "privacy"
+          openSettings()
+        }.buttonStyle(.link).help(
+          "查看本地文件的索引范围")
       }
       Spacer()
       if model.selectionCount > 0 && isFiles {

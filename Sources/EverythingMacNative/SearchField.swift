@@ -1,7 +1,31 @@
 import AppKit
+import Combine
 import SwiftUI
 
 private final class QueryTextCell: NSTextFieldCell {
+  private var editorChanges: AnyCancellable?
+
+  override func setUpFieldEditorAttributes(_ textObj: NSText) -> NSText {
+    let editor = super.setUpFieldEditorAttributes(textObj)
+    guard let storage = (editor as? NSTextView)?.textStorage else {
+      editorChanges = nil
+      return editor
+    }
+    // IMEs edit this storage before the control reports a committed change.
+    editorChanges = NotificationCenter.default.publisher(
+      for: NSTextStorage.didProcessEditingNotification, object: storage
+    ).sink { [weak self] _ in
+      guard storage.editedMask.contains(.editedCharacters) else { return }
+      (self?.controlView?.superview as? QueryInputView)?.updateAccessories(hasText: storage.length > 0)
+    }
+    return editor
+  }
+
+  override func endEditing(_ textObj: NSText) {
+    editorChanges = nil
+    super.endEditing(textObj)
+  }
+
   override func drawInterior(withFrame frame: NSRect, in view: NSView) {
     // With the bundled 17 pt font, the resting cell draws 3 pt above the active field
     // editor. Move its painting only. Caret, marked text and text selection use AppKit.
@@ -100,11 +124,11 @@ final class QueryInputView: NSView {
   }
   required init?(coder: NSCoder) { nil }
 
-  func showClear(_ visible: Bool) {
-    guard visible == clear.isHidden else { return }
-    prompt.isHidden = visible
-    clear.isHidden = !visible
-    hint.isHidden = visible
+  func updateAccessories(hasText: Bool) {
+    guard prompt.isHidden != hasText else { return }
+    prompt.isHidden = hasText
+    clear.isHidden = !hasText
+    hint.isHidden = hasText
   }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { editor.isEnabled }
   override func mouseDown(with event: NSEvent) {
@@ -149,10 +173,8 @@ struct SearchField: NSViewRepresentable {
   func updateNSView(_ view: QueryInputView, context: Context) {
     context.coordinator.parent = self
     let field = view.editor
-    if !field.isComposing {
-      if field.stringValue != text { field.stringValue = text }
-      view.showClear(!text.isEmpty)
-    }
+    if !field.isComposing, field.stringValue != text { field.stringValue = text }
+    view.updateAccessories(hasText: !(field.currentEditor()?.string ?? field.stringValue).isEmpty)
     if view.prompt.stringValue != placeholder {
       view.prompt.stringValue = placeholder
       field.setAccessibilityPlaceholderValue(placeholder)
@@ -170,10 +192,14 @@ struct SearchField: NSViewRepresentable {
     weak var input: QueryInputView?
     init(_ parent: SearchField) { self.parent = parent }
     func controlTextDidBeginEditing(_ notification: Notification) { parent.onFocus(true) }
-    func controlTextDidEndEditing(_ notification: Notification) { parent.onFocus(false) }
+    func controlTextDidEndEditing(_ notification: Notification) {
+      if let field = notification.object as? QueryTextField {
+        input?.updateAccessories(hasText: !field.stringValue.isEmpty)
+      }
+      parent.onFocus(false)
+    }
     func controlTextDidChange(_ notification: Notification) {
       guard let field = notification.object as? QueryTextField else { return }
-      input?.showClear(!(field.currentEditor()?.string ?? field.stringValue).isEmpty)
       guard !field.isComposing else { return }
       parent.text = field.stringValue
       parent.onEdit()
@@ -186,7 +212,7 @@ struct SearchField: NSViewRepresentable {
     @objc func clear(_ sender: NSButton) {
       guard let input else { return }
       input.editor.stringValue = ""
-      input.showClear(false)
+      input.updateAccessories(hasText: false)
       parent.text = ""
       parent.onEdit()
       input.window?.makeFirstResponder(input.editor)
