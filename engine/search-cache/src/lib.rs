@@ -51,46 +51,93 @@ fn can_open_quietly(home: &std::path::Path) -> bool {
         .is_ok()
 }
 
-/// Freeze the process's local scope before opening an index or starting a watcher.
-pub fn configure_local_folders(enabled: bool) -> LocalSearchAccess {
-    use std::{ffi::CString, os::raw::c_char};
-    unsafe extern "C" {
-        fn wx_is_login_home(path: *const c_char) -> bool;
-        fn wx_personal_folder_status(path: *const c_char) -> std::ffi::c_int;
-    }
+fn local_home() -> std::path::PathBuf {
     let home = std::env::home_dir().unwrap_or_default();
     let home = if home.is_absolute() {
         std::fs::canonicalize(&home).unwrap_or(home)
-    } else { home };
-    let home = fswalk::privacy::finder_path(&home).components().collect::<std::path::PathBuf>();
+    } else {
+        home
+    };
+    fswalk::privacy::finder_path(&home).components().collect()
+}
+
+fn personal_folder_status(path: &std::path::Path) -> i32 {
+    unsafe extern "C" {
+        fn wx_personal_folder_status(path: *const std::ffi::c_char) -> std::ffi::c_int;
+    }
+    std::ffi::CString::new(path.as_os_str().as_encoded_bytes())
+        .map_or(3, |path| unsafe { wx_personal_folder_status(path.as_ptr()) })
+}
+
+fn open_personal_folder(folder: u8) -> Result<std::path::PathBuf, i32> {
+    let home = local_home();
+    let folder = fswalk::privacy::PERSONAL_FOLDERS.get(usize::from(folder))
+        .filter(|_| home.is_absolute())
+        .ok_or(3)?;
+    let path = home.join(folder);
+    match personal_folder_status(&path) {
+        0 => Ok(path),
+        status => Err(status),
+    }
+}
+
+/// Called on a worker only in response to the user's explicit selection of a standard folder.
+/// macOS may show its Files and Folders permission dialog for that folder.
+pub fn request_personal_folder(folder: u8) -> i32 {
+    open_personal_folder(folder).map_or_else(|status| status, |_| 0)
+}
+
+/// Apply the just-confirmed scope before reopening the saved local index.
+pub fn activate_personal_folder(folder: u8) -> i32 {
+    match open_personal_folder(folder) {
+        Ok(path) => if fswalk::privacy::policy().allow_personal(path) { 0 } else { 3 },
+        Err(status) => status,
+    }
+}
+
+pub fn configure_local_folders(enabled: bool) -> LocalSearchAccess {
+    configure_local_folders_with_grants(enabled, 0)
+}
+
+/// Set the process's initial scope before opening an index or starting a watcher.
+pub fn configure_local_folders_with_grants(enabled: bool, grants: u8) -> LocalSearchAccess {
+    use std::ffi::{CString, c_char};
+    unsafe extern "C" {
+        fn wx_is_login_home(path: *const c_char) -> bool;
+    }
+    let home = local_home();
     let login_home = CString::new(home.as_os_str().as_encoded_bytes()).ok()
         .is_none_or(|path| unsafe { wx_is_login_home(path.as_ptr()) });
     let full_disk = enabled && login_home && home.is_absolute() && can_open_quietly(&home);
-    let allowed = enabled && home.is_absolute() && (full_disk || !login_home);
+    let default_allowed = full_disk || !login_home;
     let mut local = Vec::new();
     let mut folders = std::collections::BTreeMap::new();
-    for &name in fswalk::privacy::PERSONAL_FOLDERS {
-        let path = home.join(name);
+    for (index, &name) in fswalk::privacy::PERSONAL_FOLDERS.iter().enumerate() {
         let status = if !enabled {
             "off"
-        } else if !allowed {
+        } else if !home.is_absolute() || (!default_allowed && grants & (1 << index) == 0) {
             "permission"
         } else {
-            match CString::new(path.as_os_str().as_encoded_bytes()).ok()
-                .map(|path| unsafe { wx_personal_folder_status(path.as_ptr()) })
-            {
-                Some(0) => {
-                local.push(path);
+            let path = home.join(name);
+            match personal_folder_status(&path) {
+                0 => {
+                    local.push(path);
                     "available"
                 }
-                Some(1) => "missing",
-                Some(2) => "redirected",
+                1 => "missing",
+                2 => "redirected",
                 _ => "unreadable",
             }
         };
         folders.insert(name, status);
     }
+    let mode = if !enabled {
+        "off"
+    } else if default_allowed || !local.is_empty() {
+        "available"
+    } else {
+        "permission"
+    };
     fswalk::privacy::configure(home, local, full_disk);
-    let mode = if !enabled { "off" } else if allowed { "available" } else { "permission" };
     LocalSearchAccess { mode, folders }
 }

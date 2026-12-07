@@ -2,6 +2,7 @@ import AppKit
 import CNative
 import UniformTypeIdentifiers
 
+@available(macOS 14, *)
 extension Model {
   var offlineCatalog: Bool {
     snapshotOnly && URL(fileURLWithPath: snapshot).pathExtension.lowercased() == "efu"

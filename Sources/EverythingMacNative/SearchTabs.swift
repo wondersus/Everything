@@ -7,6 +7,7 @@ struct QueryTab: Identifiable {
   var forward: [SearchState] = []
 }
 
+@available(macOS 14, *)
 extension Model {
   func keepNavigation(_ state: SearchState) {
     guard tabs.indices.contains(tabIndex), tabs[tabIndex].state != state else { return }
@@ -48,6 +49,7 @@ extension Model {
   }
 }
 
+@available(macOS 14, *)
 struct QueryTabBar: View {
   let model: Model
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -81,7 +83,7 @@ struct QueryTabBar: View {
                 .buttonStyle(.plain).accessibilityLabel("关闭「\(title)」")
               }.padding(.horizontal, 8).frame(maxWidth: 200)
                 .background(
-                  i == model.tabIndex ? BrandType.accent.opacity(0.15) : .clear, in: Capsule()
+                  i == model.tabIndex ? Color.accentColor.opacity(0.15) : .clear, in: Capsule()
                 )
                 .id(tab.id)
             }
@@ -96,7 +98,7 @@ struct QueryTabBar: View {
       } label: {
         Image(systemName: "plus")
       }
-      .controlSize(.small).buttonStyle(.glass).accessibilityLabel("新建搜索标签页")
+      .controlSize(.small).everythingButtonStyle().accessibilityLabel("新建搜索标签页")
     }.font(BrandType.body).padding(.horizontal, 14).padding(.vertical, 4)
   }
 }

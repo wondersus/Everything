@@ -49,6 +49,7 @@ enum FileCollection: String, CaseIterable, Identifiable {
   }
 }
 
+@available(macOS 14, *)
 struct BrandMark: View {
   let size: CGFloat
   static let artwork = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap(
@@ -65,20 +66,21 @@ struct BrandMark: View {
   }
 }
 
+@available(macOS 14, *)
 struct WorkspaceSidebar: View {
   @Bindable var model: Model
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var scheme
   @Environment(\.colorSchemeContrast) private var contrast
-  private var accent: Color { BrandType.accent }
+  private var accent: Color { .accentColor }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 11) {
-        BrandMark(size: 39)
-        Text("Everything").font(BrandType.font(21, .bold, relativeTo: .title2))
+        BrandMark(size: 32)
+        Text("Everything").font(BrandType.font(18, .bold, relativeTo: .title2))
           .lineLimit(1).minimumScaleFactor(0.85)
-      }.padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 19)
+      }.padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 16)
       ScrollView {
         VStack(alignment: .leading, spacing: 3) {
           section("资料库")
@@ -113,7 +115,7 @@ struct WorkspaceSidebar: View {
             SidebarSelection(
               rect: anchor.map { geometry[$0] },
               color: NSColor(
-                accent.opacity(contrast == .increased ? 0.34 : (scheme == .dark ? 0.23 : 0.13))),
+                  accent.opacity(contrast == .increased ? 0.38 : (scheme == .dark ? 0.25 : 0.14))),
               reduceMotion: reduceMotion)
           }.allowsHitTesting(false).accessibilityHidden(true)
         }
@@ -149,6 +151,7 @@ struct WorkspaceSidebar: View {
   }
 }
 
+@available(macOS 14, *)
 private struct SidebarIndexButton: View {
   let model: Model
   @Environment(\.openSettings) private var openSettings
@@ -172,11 +175,14 @@ private struct SidebarIndexButton: View {
   }
 }
 
+@available(macOS 14, *)
 struct ContentView: View {
   @Bindable var model: Model
   @ViewState private var eventSelection = Set<FileEvent.ID>()
   @ViewState private var queryFocused = false
   @Environment(\.controlActiveState) private var activeState
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @ViewState private var narrowDetail = false
   @Environment(\.openSettings) private var openSettings
   private var isFiles: Bool { model.activeTab == "files" }
@@ -198,7 +204,7 @@ struct ContentView: View {
             if isFiles && (model.sensitive || model.matchFlags != 0 || !model.directory.isEmpty) {
               ActiveCriteria(model: model).padding(.horizontal, 24).padding(.top, 8)
             }
-          }.padding(.bottom, 16).background { SearchHeaderSurface() }
+          }.padding(.bottom, 12)
           if let error = model.error {
             notice(error, symbol: "exclamationmark.triangle", dismiss: { model.error = nil })
           }
@@ -216,14 +222,17 @@ struct ContentView: View {
         }
         .frame(minWidth: 285, maxWidth: .infinity)
         if model.inspectOpen && !narrowDetail {
-          Divider()
-          FileInspector(model: model)
-            .frame(width: 224)
-            .background { InspectorBounds() }
-            .transition(.move(edge: .trailing).combined(with: .opacity))
+          HStack(spacing: 0) {
+            Divider()
+            FileInspector(model: model)
+              .frame(width: 224)
+              .background { InspectorBounds() }
+          }
+          .transition(.move(edge: .trailing))
         }
       }
       .clipped()
+      .animation(narrowDetail || reduceMotion ? nil : .easeOut(duration: 0.20), value: model.inspectOpen)
       .onGeometryChange(for: Bool.self) {
         $0.size.width < 735
       } action: {
@@ -256,6 +265,7 @@ struct ContentView: View {
             }
           Menu {
             Button("高级搜索…") { model.advancedOpen = true }
+            Toggle("按相关性排序", isOn: $model.relevanceSorting).disabled(!isFiles)
             Button("打开索引或 EFU 清单…") { model.choose() }.disabled(model.scanning || model.loading)
             Button("从 ETP 获取清单…") { model.remoteOpen = true }.disabled(
               model.scanning || model.loading)
@@ -292,18 +302,16 @@ struct ContentView: View {
   }
 
   private var header: some View {
-    HStack(alignment: .center) {
-      VStack(alignment: .leading, spacing: 7) {
-        HStack(spacing: 6) {
-          Image(systemName: model.offlineCatalog ? "externaldrive" : "internaldrive")
-          Text(
-            model.offlineCatalog
-              ? URL(fileURLWithPath: model.snapshot).lastPathComponent
-              : (model.snapshotOnly ? "索引快照" : "这台 Mac"))
-          Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
-          Text(isFiles ? "文件搜索" : "文件系统")
-        }.font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-        Text(title).font(BrandType.title).accessibilityAddTraits(.isHeader)
+    HStack(spacing: 12) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(title).font(BrandType.title).lineLimit(1).layoutPriority(1)
+          .accessibilityAddTraits(.isHeader)
+        Label(
+          model.offlineCatalog
+            ? URL(fileURLWithPath: model.snapshot).lastPathComponent
+            : (model.snapshotOnly ? "索引快照" : "这台 Mac"),
+          systemImage: model.offlineCatalog ? "externaldrive" : "internaldrive"
+        ).font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
       }
       Spacer()
       if isFiles {
@@ -316,13 +324,13 @@ struct ContentView: View {
             Label("高级搜索", systemImage: "slider.horizontal.3")
           }
         }
-        .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large)
+        .everythingButtonStyle().buttonBorderShape(.capsule).controlSize(.large)
         .accessibilityLabel("高级搜索").help("高级搜索（⇧⌘F）")
       }
-    }.padding(.horizontal, 24).padding(.top, 17).padding(.bottom, 16)
+    }.padding(.horizontal, 24).padding(.top, 13).padding(.bottom, 10)
   }
   private var searchBar: some View {
-    GlassEffectContainer(spacing: 6) {
+    SearchGlassGroup {
       HStack(spacing: 10) {
         SearchField(
           text: isFiles ? $model.query : $model.eventFilter,
@@ -336,12 +344,23 @@ struct ContentView: View {
             }
           },
           onFocus: { queryFocused = $0 },
-          onCreate: { [weak model] in model?.queryField = $0 }
+          onCreate: { [weak model = self.model] in model?.queryField = $0 }
         )
         .frame(minWidth: 80, maxWidth: .infinity)
         .frame(height: 40)
         .modifier(SearchChrome(focused: queryFocused && activeState == .key))
         if isFiles {
+          Button {
+            model.collection = model.collection == .folders ? .all : .folders
+          } label: {
+            Image(systemName: model.collection == .folders ? "folder.fill" : "folder")
+              .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
+          }
+          .everythingButtonStyle(prominent: model.collection == .folders)
+          .buttonBorderShape(.circle).controlSize(.large)
+          .accessibilityLabel("仅显示文件夹")
+          .accessibilityValue(model.collection == .folders ? "已启用" : "已关闭")
+          .help(model.collection == .folders ? "显示所有类型" : "仅显示文件夹")
           Button {
             model.matchOptionsOpen.toggle()
           } label: {
@@ -350,7 +369,7 @@ struct ContentView: View {
                 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease"
             )
             .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
-          }.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).accessibilityLabel(
+          }.everythingButtonStyle().buttonBorderShape(.circle).controlSize(.large).accessibilityLabel(
             "匹配选项"
           ).accessibilityValue(model.matchOptionsOpen ? "已展开" : "已收起").help("匹配选项与文件夹范围")
             .popover(isPresented: $model.matchOptionsOpen, arrowEdge: .bottom) {
@@ -365,7 +384,7 @@ struct ContentView: View {
       Image(systemName: symbol).foregroundStyle(.orange)
       Text(text).font(BrandType.body).textSelection(.enabled)
       Spacer()
-      Button(action: dismiss) { Image(systemName: "xmark") }.buttonStyle(.glass).controlSize(.mini)
+      Button(action: dismiss) { Image(systemName: "xmark") }.everythingButtonStyle().controlSize(.mini)
         .accessibilityLabel("关闭提示")
     }.padding(.horizontal, 24).padding(.bottom, 8)
   }
@@ -378,6 +397,7 @@ struct ContentView: View {
       TableColumn("名称", value: \.name).width(min: 85, ideal: 200)
       TableColumn("位置", value: \.folder)
     }
+    .scrollContentBackground(reduceTransparency ? .visible : .hidden)
     .overlay {
       if model.filteredEvents.isEmpty {
         ContentUnavailableView {
@@ -387,7 +407,7 @@ struct ContentView: View {
           Text(model.eventFilter.isEmpty ? "实时索引收到的文件变更会显示在这里。" : "可更改路径关键词，或清除当前筛选。")
         } actions: {
           if !model.eventFilter.isEmpty {
-            Button("清除筛选") { model.eventFilter = "" }.buttonStyle(.glass)
+            Button("清除筛选") { model.eventFilter = "" }.everythingButtonStyle()
           }
         }
       }
@@ -403,6 +423,7 @@ struct ContentView: View {
   }
 }
 
+@available(macOS 14, *)
 private struct SearchChangeObserver: View {
   let model: Model
   var body: some View {
@@ -411,24 +432,42 @@ private struct SearchChangeObserver: View {
   }
 }
 
+@available(macOS 14, *)
 private struct WorkspaceResults: View {
   let model: Model
   let inlineInspector: Bool
   @ViewState private var slowQuery = false
+  private var requestedFolder: PersonalFolder? {
+    guard !model.snapshotOnly, model.prefs.localSearchEnabled,
+      let folder = PersonalFolder.addressed(in: model.query, directory: model.directory),
+      model.folderNeedsAccess(folder) else { return nil }
+    return folder
+  }
   var body: some View {
     ResultsTable(model: model, inlineInspector: inlineInspector)
       .overlay {
         if model.ready && !model.searching && model.total == 0 && model.error == nil {
           ContentUnavailableView {
-            Label("没有匹配的文件", systemImage: "magnifyingglass")
+            if let folder = requestedFolder {
+              Label("\(folder.title)未加入索引", systemImage: "folder.badge.questionmark")
+            } else {
+              Label("没有匹配的文件", systemImage: "magnifyingglass")
+            }
           } description: {
-            Text("可缩短关键词，或调整类型与搜索范围。")
+            if let folder = requestedFolder {
+              Text(model.folderAccessError ?? "允许读取\(folder.title)后，Everything 会加入该目录并重新搜索。")
+            } else {
+              Text("可缩短关键词，或调整类型与搜索范围。")
+            }
           } actions: {
-            if model.currentSearchState != SearchState(query: "", directory: "", sensitive: false) {
+            if let folder = requestedFolder {
+              Button("授权\(folder.title)…") { model.requestFolderAccess(folder) }
+                .everythingButtonStyle().disabled(!model.canRequestFolderAccess)
+            } else if model.currentSearchState != SearchState(query: "", directory: "", sensitive: false) {
               Button("查看全部文件") {
                 model.restoreSearch(SearchState(query: "", directory: "", sensitive: false))
               }
-              .buttonStyle(.glass)
+              .everythingButtonStyle()
             }
           }
         } else if !model.ready && !model.needsIndex && model.error == nil {
@@ -461,6 +500,7 @@ private struct WorkspaceResults: View {
   }
 }
 
+@available(macOS 14, *)
 private struct WorkspaceStatus: View {
   @Environment(\.openSettings) private var openSettings
   let model: Model
@@ -494,7 +534,7 @@ private struct WorkspaceStatus: View {
         ).disabled(model.loading)
       }
       if !model.snapshotOnly {
-        Button(model.localSearchAccess?.mode == .permission ? "补全本机搜索" : "搜索范围") {
+        Button(model.localSearchAccess?.folders["Desktop"] == .permission ? "桌面未加入索引" : "搜索范围") {
           model.settingsTab = "privacy"
           openSettings()
         }.buttonStyle(.link).help(

@@ -3,6 +3,7 @@
 use crate::{FileNodes, SearchCache, SlabIndex, SlabNode};
 use fswalk::NodeFileType;
 use hashbrown::HashSet;
+use rayon::prelude::*;
 use search_cancel::CancellationToken;
 use std::cmp::Ordering;
 
@@ -120,6 +121,19 @@ impl Order {
     }
 }
 impl SortIndexes {
+    /// Keep name/path orders and the most recently requested broad metadata sort.
+    /// Switching columns can release two index-sized arrays from the previous sort.
+    fn retain_metadata_order(&mut self, active: SortColumn) {
+        if matches!(active, SortColumn::Filename | SortColumn::FullPath) {
+            return;
+        }
+        for column in COLUMNS {
+            if column != active && !matches!(column, SortColumn::Filename | SortColumn::FullPath) {
+                self.orders[column as usize] = None;
+            }
+        }
+    }
+
     /// A node was inserted or removed (including a reused slab ID).
     pub(crate) fn changed(&mut self, id: SlabIndex) {
         self.mark(id, |_| true);
@@ -182,6 +196,7 @@ impl SearchCache {
         if self.get_total_files() < 2 {
             return self.search_empty(token);
         }
+        self.sort_indexes.retain_metadata_order(column);
         self.ensure_sort_index(column);
         token.is_cancelled()?;
         let mut nodes = self.sort_indexes.orders[column as usize]
@@ -218,6 +233,7 @@ impl SearchCache {
         {
             self.sort_matches(results, column);
         } else {
+            self.sort_indexes.retain_metadata_order(column);
             self.ensure_sort_index(column);
             token.is_cancelled()?;
             let order = self.sort_indexes.orders[column as usize].as_ref().unwrap();
@@ -317,7 +333,11 @@ impl SearchCache {
                     .enumerate()
                     .map(|(rank, id)| (numeric(&self.file_nodes[*id], column), rank as u32, *id))
                     .collect();
-                keys.sort_unstable_by_key(|&(value, rank, _)| (value, rank));
+                if keys.len() >= 32_768 {
+                    keys.par_sort_unstable_by_key(|&(value, rank, _)| (value, rank));
+                } else {
+                    keys.sort_unstable_by_key(|&(value, rank, _)| (value, rank));
+                }
                 keys.into_iter().map(|(_, _, id)| id).collect()
             }
         };

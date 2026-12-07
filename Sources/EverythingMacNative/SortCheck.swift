@@ -1,6 +1,7 @@
 import AppKit
 
 // Exercise real header clicks and disk persistence without touching user preferences.
+@available(macOS 14, *)
 enum SortCheck {
   static func table(for model: Model) -> (ResultsView, ResultsTable.Coordinator) {
     let table = ResultsView()
@@ -73,6 +74,27 @@ enum SortCheck {
         throw messageError("Invalid saved sort column was accepted")
       }
       checks.append("Existing and invalid preferences fall back to unsorted")
+      let model = Model(prefs: Preferences(fileURL: file))
+      let (table, coordinator) = self.table(for: model)
+      model.sort(by: "filename")
+      coordinator.updateSortIndicator()
+      model.relevanceSorting = true
+      coordinator.updateSortIndicator()
+      guard model.error == nil, table.highlightedTableColumn == nil,
+        table.tableColumns.allSatisfy({ table.indicatorImage(in: $0) == nil }) else {
+        throw messageError("Relevance left a stale column indicator")
+      }
+      checks.append("Switching to relevance clears the previous column indicator")
+      let reopened = Model(prefs: Preferences(fileURL: file))
+      guard reopened.relevanceSorting, !reopened.sortAscending else {
+        throw messageError("Highest-first relevance did not survive reopening")
+      }
+      checks.append("Relevance preference reopens highest-first")
+      reopened.relevanceSorting = false
+      guard Model(prefs: Preferences(fileURL: file)).sortKey.isEmpty else {
+        throw messageError("Turning relevance off did not restore default order")
+      }
+      checks.append("Turning relevance off restores the default order")
     } catch { failure = error.localizedDescription }
     do {
       try JSONSerialization.data(withJSONObject: ["checks": checks, "error": failure as Any? ?? NSNull()],

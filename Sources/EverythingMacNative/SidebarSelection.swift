@@ -9,6 +9,7 @@ struct SelectedRowBounds: PreferenceKey {
   }
 }
 
+@available(macOS 14, *)
 struct SidebarSelection: NSViewRepresentable {
   let rect: CGRect?
   let color: NSColor

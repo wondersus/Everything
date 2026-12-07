@@ -368,6 +368,8 @@ pub enum FilterKind {
 pub enum ExtendedFilter {
     FoldName,
     FoldPath,
+    /// Added by the configured search evaluator when text matching switches apply to a path.
+    SegmentedPath { whole_word: bool, fold: bool },
     Content,
     Utf8Content,
     Utf16Content,

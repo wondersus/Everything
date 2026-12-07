@@ -1,0 +1,317 @@
+use super::modes::{FOLD, REGEX, WORD, fold};
+use crate::{
+    SearchCache, SearchOptions, SlabIndex,
+    query_preprocessor::{expand_query_home_dirs, strip_query_quotes},
+    segment::{decomposed_name, literal_name_matcher},
+};
+use everything_mac_syntax::{Expr, ExtendedFilter, FilterKind, Term, parse_query};
+use fswalk::NodeFileType;
+use rayon::prelude::*;
+use regex::{Regex, RegexBuilder};
+use search_cancel::CancellationToken;
+use std::{borrow::Cow, cmp::Reverse};
+use unicode_normalization::char::is_combining_mark;
+
+const PARALLEL_CHUNK: usize = 16 * 1024;
+
+#[derive(Clone, Copy, Default, Eq, Ord, PartialEq, PartialOrd)]
+struct Score {
+    matched_terms: u32,
+    phrase: u8,
+    strength: u32,
+    folder: u8,
+}
+
+impl SearchCache {
+    /// Rank the results of configured_search with the same query and match flags.
+    /// The query decides membership. Ranking reads only the indexed filenames.
+    pub fn sort_relevant(
+        &self,
+        results: &mut [SlabIndex],
+        query: &str,
+        flags: u8,
+        options: SearchOptions,
+        token: CancellationToken,
+    ) -> Option<()> {
+        token.is_cancelled()?;
+        if results.len() < 2 || query.trim().is_empty() || flags & REGEX != 0 {
+            return Some(());
+        }
+        let Ok(parsed) = parse_query(query) else {
+            return Some(());
+        };
+        let expr = strip_query_quotes(expand_query_home_dirs(parsed)).expr;
+        let mut terms = Vec::new();
+        collect_terms(&expr, flags, options.case_insensitive, &mut terms);
+        if terms.is_empty() {
+            return Some(());
+        }
+        let phrase = query_phrase(&expr, flags, options.case_insensitive);
+        let prefer_folder = simple_name(&expr).is_some();
+        let local_parents = self.preferred_folder_parents();
+        let score_batch = |ids: &[SlabIndex],
+                           ranked: &mut [(Reverse<Score>, SlabIndex)],
+                           terms: &[Regex],
+                           phrase: Option<&Regex>| {
+            let mut previous: Option<&str> = None;
+            let mut score = Score::default();
+            for (offset, (&id, rank)) in ids.iter().zip(ranked).enumerate() {
+                token.is_cancelled_sparse(offset)?;
+                let name = self.file_nodes[id].name();
+                // Consecutive postings often share the exact same interned name.
+                if previous.is_none_or(|last| !std::ptr::eq(last, name)) {
+                    score = score_name(name, terms, phrase, flags);
+                    previous = Some(name);
+                }
+                // Index IDs break ties consistently after an incremental search.
+                let mut row_score = score;
+                if prefer_folder && score.strength == 7 {
+                    row_score.folder = self.exact_folder_priority(id, &local_parents);
+                }
+                *rank = (Reverse(row_score), id);
+            }
+            Some(())
+        };
+        let mut ranked = vec![(Reverse(Score::default()), results[0]); results.len()];
+        if results.len() <= PARALLEL_CHUNK {
+            score_batch(results, &mut ranked, &terms, phrase.as_ref())?;
+            token.is_cancelled()?;
+            ranked.sort_unstable();
+        } else {
+            results
+                .par_chunks(PARALLEL_CHUNK)
+                .zip(ranked.par_chunks_mut(PARALLEL_CHUNK))
+                .try_for_each_init(
+                    || (terms.clone(), phrase.clone()),
+                    |(terms, phrase), (ids, ranks)| score_batch(ids, ranks, terms, phrase.as_ref()),
+                )?;
+            token.is_cancelled()?;
+            ranked.par_sort_unstable();
+        }
+        token.is_cancelled()?;
+        for (id, (_, ranked_id)) in results.iter_mut().zip(ranked) {
+            *id = ranked_id;
+        }
+        token.is_cancelled()
+    }
+
+    /// Keep the natural order of ordinary results and move exact folders to the front.
+    pub fn promote_folders(
+        &self,
+        results: &mut [SlabIndex],
+        query: &str,
+        flags: u8,
+        options: SearchOptions,
+        token: CancellationToken,
+    ) -> Option<()> {
+        if results.len() < 2 || query.trim().len() < 2 || flags & REGEX != 0 {
+            return token.is_cancelled();
+        }
+        let Ok(parsed) = parse_query(query) else {
+            return token.is_cancelled();
+        };
+        let expr = strip_query_quotes(parsed).expr;
+        let Some(name) = simple_name(&expr) else {
+            return token.is_cancelled();
+        };
+        let name = normalized_text(name, flags);
+        let matches = literal_name_matcher(&name, options.case_insensitive);
+        let local_parents = self.preferred_folder_parents();
+        let mut matches_by_position = Vec::new();
+        for (position, &id) in results.iter().enumerate() {
+            token.is_cancelled_sparse(position)?;
+            let priority = self.exact_folder_priority(id, &local_parents);
+            if priority > 0 && matches(&normalized_text(self.file_nodes[id].name(), flags)) {
+                matches_by_position.push((position, Reverse(priority), id));
+            }
+        }
+        if matches_by_position.is_empty() {
+            return token.is_cancelled();
+        }
+        // Move intact spans backwards so the rest of the results keep their order.
+        let mut end = results.len();
+        let mut destination = end;
+        for &(position, _, _) in matches_by_position.iter().rev() {
+            destination -= end - position - 1;
+            results.copy_within(position + 1..end, destination);
+            end = position;
+        }
+        results.copy_within(..end, matches_by_position.len());
+        matches_by_position.sort_unstable_by_key(|&(position, priority, _)| (priority, position));
+        for (result, (_, _, id)) in results.iter_mut().zip(matches_by_position) {
+            *result = id;
+        }
+        token.is_cancelled()
+    }
+
+    fn preferred_folder_parents(&self) -> Vec<SlabIndex> {
+        // The privacy policy provides the standard paths in Desktop, Documents, Downloads order.
+        fswalk::privacy::policy()
+            .personal()
+            .filter_map(|path| self.find_exact_path(path))
+            .collect()
+    }
+
+    fn exact_folder_priority(&self, id: SlabIndex, local_parents: &[SlabIndex]) -> u8 {
+        let node = &self.file_nodes[id];
+        if node.file_type_hint() != NodeFileType::Dir {
+            return 0;
+        }
+        local_parents
+            .iter()
+            .position(|&parent| Some(parent) == node.parent())
+            .map_or(1, |position| (local_parents.len() + 1 - position) as u8)
+    }
+}
+
+fn score_name(name: &str, terms: &[Regex], phrase: Option<&Regex>, flags: u8) -> Score {
+    let normalized = normalized_text(name, flags);
+    let stem_end = normalized
+        .rfind('.')
+        .filter(|&end| end > 0)
+        .unwrap_or(normalized.len());
+    let mut score = Score::default();
+    for term in terms {
+        let strength = match_strength(term, &normalized, stem_end);
+        score.matched_terms += u32::from(strength != 0);
+        score.strength += u32::from(strength);
+    }
+    if let Some(phrase) = phrase
+        && score.matched_terms as usize == terms.len()
+    {
+        score.phrase = match_strength(phrase, &normalized, stem_end);
+    }
+    score
+}
+
+fn normalized_text(text: &str, flags: u8) -> Cow<'_, str> {
+    if text.is_ascii() {
+        Cow::Borrowed(text)
+    } else if flags & FOLD != 0 {
+        Cow::Owned(fold(text))
+    } else {
+        decomposed_name(text)
+    }
+}
+
+fn plain(text: &str) -> bool {
+    !text.is_empty() && !text.contains(['*', '?', '/'])
+}
+
+fn simple_name(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Term(Term::Word(name)) if plain(name) => Some(name),
+        _ => None,
+    }
+}
+
+fn matcher(
+    text: &str,
+    flags: u8,
+    insensitive: bool,
+    kind: Option<ExtendedFilter>,
+) -> Option<Regex> {
+    use ExtendedFilter as Kind;
+    let text = normalized_text(text, flags);
+    if text.is_empty() {
+        return None;
+    }
+    let literal = regex::escape(&text);
+    let pattern = match kind {
+        Some(Kind::Start) => format!("^{literal}"),
+        Some(Kind::End) => format!("{literal}$"),
+        Some(Kind::Exact) => format!("^{literal}$"),
+        Some(Kind::WholeWord) => format!(r"\b{literal}\b"),
+        None if flags & WORD != 0 => format!(r"\b{literal}\b"),
+        _ => literal,
+    };
+    let insensitive = match kind {
+        Some(Kind::Case) => false,
+        Some(Kind::NoCase) => true,
+        _ => insensitive,
+    };
+    RegexBuilder::new(&pattern)
+        .case_insensitive(insensitive)
+        .build()
+        .ok()
+}
+
+fn collect_terms(expr: &Expr, flags: u8, insensitive: bool, terms: &mut Vec<Regex>) {
+    use ExtendedFilter as Kind;
+    let (text, flags, kind) = match expr {
+        Expr::And(parts) | Expr::Or(parts) => {
+            for part in parts {
+                collect_terms(part, flags, insensitive, terms);
+            }
+            return;
+        }
+        Expr::Term(Term::Word(text)) => (text.as_str(), flags, None),
+        Expr::Term(Term::Filter(filter)) => {
+            let Some(argument) = &filter.argument else {
+                return;
+            };
+            let kind = match filter.kind {
+                FilterKind::File | FilterKind::Folder => None,
+                FilterKind::Extended(
+                    kind @ (Kind::Path
+                    | Kind::WholeWord
+                    | Kind::Start
+                    | Kind::End
+                    | Kind::Exact
+                    | Kind::Case
+                    | Kind::NoCase),
+                ) => Some(kind),
+                _ => return,
+            };
+            (argument.raw.as_str(), flags & !WORD, kind)
+        }
+        // Negated predicates and arbitrary regexes provide no positive name evidence.
+        _ => return,
+    };
+    let name = text.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    if plain(name)
+        && let Some(pattern) = matcher(name, flags, insensitive, kind)
+    {
+        terms.push(pattern);
+    }
+}
+
+fn query_phrase(expr: &Expr, flags: u8, insensitive: bool) -> Option<Regex> {
+    let Expr::And(parts) = expr else { return None };
+    let words = parts
+        .iter()
+        .map(|part| match part {
+            Expr::Term(Term::Word(word)) if plain(word) => Some(word.as_str()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    matcher(&words.join(" "), flags, insensitive, None)
+}
+
+fn match_strength(pattern: &Regex, name: &str, stem_end: usize) -> u8 {
+    let is_word = |c: char| c.is_alphanumeric() || is_combining_mark(c);
+    let mut best = 0;
+    for hit in pattern.find_iter(name) {
+        let ends_word = !name[hit.end()..].chars().next().is_some_and(is_word);
+        if hit.start() == 0 {
+            if hit.end() == name.len() {
+                return 7;
+            }
+            if hit.end() == stem_end {
+                return 6;
+            }
+            if ends_word {
+                return 5;
+            }
+            best = 3;
+        } else if !name[..hit.start()].chars().next_back().is_some_and(is_word) {
+            if ends_word {
+                return 4;
+            }
+            best = best.max(2);
+        } else {
+            best = best.max(1);
+        }
+    }
+    best
+}

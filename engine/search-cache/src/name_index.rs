@@ -2,37 +2,86 @@ use crate::{FileNodes, SlabIndex, SlabNode, ThinSlab, names::Names};
 use hashbrown::HashSet;
 use rayon::prelude::*;
 use search_cancel::CancellationToken;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::{
     collections::BTreeMap,
+    fmt,
     ops::Bound::{Excluded, Included, Unbounded},
 };
 use thin_vec::ThinVec;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[repr(transparent)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Default)]
 pub struct SortedSlabIndices {
-    indices: ThinVec<SlabIndex>,
+    indices: Postings,
+}
+
+#[derive(Debug, Clone, Default)]
+enum Postings {
+    #[default]
+    Empty,
+    Single([SlabIndex; 1]),
+    Multiple(ThinVec<SlabIndex>),
 }
 
 impl SortedSlabIndices {
     pub fn new(index: SlabIndex) -> Self {
         Self {
-            indices: ThinVec::from_iter([index]),
+            indices: Postings::Single([index]),
+        }
+    }
+
+    fn as_slice(&self) -> &[SlabIndex] {
+        match &self.indices {
+            Postings::Empty => &[],
+            Postings::Single(index) => index,
+            Postings::Multiple(indices) => indices,
         }
     }
 
     pub fn len(&self) -> usize {
-        self.indices.len()
+        self.as_slice().len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.indices.is_empty()
+        self.as_slice().is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &SlabIndex> {
-        self.indices.iter()
+        self.as_slice().iter()
+    }
+
+    fn insert_at(&mut self, position: usize, index: SlabIndex) {
+        match &mut self.indices {
+            Postings::Empty => self.indices = Postings::Single([index]),
+            Postings::Single([old]) => {
+                let pair = if position == 0 {
+                    [index, *old]
+                } else {
+                    [*old, index]
+                };
+                self.indices = Postings::Multiple(pair.into_iter().collect());
+            }
+            Postings::Multiple(indices) => indices.insert(position, index),
+        }
+    }
+
+    fn remove_at(&mut self, position: usize) {
+        match &mut self.indices {
+            Postings::Empty => unreachable!("removing a missing posting"),
+            Postings::Single(_) => self.indices = Postings::Empty,
+            Postings::Multiple(indices) => {
+                indices.remove(position);
+                self.keep_inline();
+            }
+        }
+    }
+
+    fn keep_inline(&mut self) {
+        match self.as_slice() {
+            [] => self.indices = Postings::Empty,
+            &[only] => self.indices = Postings::Single([only]),
+            _ => {}
+        }
     }
 
     pub fn insert(&mut self, index: SlabIndex, slab: &FileNodes) {
@@ -43,14 +92,14 @@ impl SortedSlabIndices {
         // Another item can have the same path: one below a folder that an older
         // index lists twice. Both are listed, next to each other.
         let (Ok(pos) | Err(pos)) = self.position(&target, slab);
-        self.indices.insert(pos, index);
+        self.insert_at(pos, index);
     }
 
     /// Binary-searches by path, comparing ancestor chains instead of building a
     /// path for every probe.
     fn position(&self, target: &[SlabIndex], slab: &FileNodes) -> Result<usize, usize> {
         let mut chain = Vec::with_capacity(target.len());
-        self.indices.binary_search_by(|existing| {
+        self.as_slice().binary_search_by(|existing| {
             slab.path_chain(*existing, &mut chain)
                 .expect("node in name index must resolve to a path");
             slab.cmp_chains(&chain, target)
@@ -60,19 +109,19 @@ impl SortedSlabIndices {
     /// Removes one ID found by path; the node must still be in the slab.
     fn remove_by_path(&mut self, index: SlabIndex, slab: &FileNodes) -> bool {
         // Most names belong to one item.
-        if let [only] = self.indices[..] {
+        if let [only] = *self.as_slice() {
             if only != index {
                 return false;
             }
-            self.indices.clear();
+            self.indices = Postings::Empty;
             return true;
         }
         let mut target = Vec::new();
         if slab.path_chain(index, &mut target).is_some()
             && let Ok(pos) = self.position(&target, slab)
-            && self.indices[pos] == index
+            && self.as_slice()[pos] == index
         {
-            self.indices.remove(pos);
+            self.remove_at(pos);
             return true;
         }
         // Duplicate paths from older indexes can hide the ID from the search.
@@ -81,26 +130,76 @@ impl SortedSlabIndices {
 
     /// Removes several IDs in one pass; returns how many were present.
     fn remove_many(&mut self, ids: &[SlabIndex]) -> usize {
-        let ids: HashSet<SlabIndex> = ids.iter().copied().collect();
-        let before = self.indices.len();
-        self.indices.retain(|id| !ids.contains(id));
-        before - self.indices.len()
+        match &mut self.indices {
+            Postings::Empty => 0,
+            Postings::Single([only]) => {
+                if !ids.contains(only) {
+                    return 0;
+                }
+                self.indices = Postings::Empty;
+                1
+            }
+            Postings::Multiple(indices) => {
+                let ids: HashSet<SlabIndex> = ids.iter().copied().collect();
+                let before = indices.len();
+                indices.retain(|id| !ids.contains(id));
+                let removed = before - indices.len();
+                self.keep_inline();
+                removed
+            }
+        }
     }
 
     /// # Safety
     ///
     /// The index must be inserted with it's full path ordered.
     pub unsafe fn insert_ordered(&mut self, index: SlabIndex) {
-        self.indices.push(index);
+        self.insert_at(self.len(), index);
     }
 
     pub fn remove(&mut self, index: SlabIndex) -> bool {
-        if let Some(pos) = self.indices.iter().position(|&existing| existing == index) {
-            self.indices.remove(pos);
+        if let Some(pos) = self
+            .as_slice()
+            .iter()
+            .position(|&existing| existing == index)
+        {
+            self.remove_at(pos);
             true
         } else {
             false
         }
+    }
+}
+
+// Save exactly the same ID sequence as the older ThinVec representation.
+impl Serialize for SortedSlabIndices {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.as_slice().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SortedSlabIndices {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct DecodePostings;
+        impl<'de> de::Visitor<'de> for DecodePostings {
+            type Value = SortedSlabIndices;
+
+            fn expecting(&self, format: &mut fmt::Formatter) -> fmt::Result {
+                format.write_str("a sequence of indexed item IDs")
+            }
+
+            fn visit_seq<A: de::SeqAccess<'de>>(
+                self,
+                mut sequence: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut result = SortedSlabIndices::default();
+                while let Some(id) = sequence.next_element()? {
+                    result.insert_at(result.len(), id);
+                }
+                Ok(result)
+            }
+        }
+        deserializer.deserialize_seq(DecodePostings)
     }
 }
 
@@ -245,7 +344,11 @@ impl NameIndex {
         let mut names = Vec::with_capacity(keys.len());
         names.extend(groups.zip(keys).map(|(group, name)| {
             assert_eq!(group[0].0, name.as_ptr() as usize);
-            let indices = group.iter().map(|&(_, index)| index).collect();
+            let indices = if let [(_, index)] = group {
+                Postings::Single([*index])
+            } else {
+                Postings::Multiple(group.iter().map(|&(_, index)| index).collect())
+            };
             (name, SortedSlabIndices { indices })
         }));
         drop(postings);

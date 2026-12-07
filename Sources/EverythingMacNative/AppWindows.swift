@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 // Read SwiftUI's window without replacing its content or owning its lifecycle.
+@available(macOS 14, *)
 struct WindowReader: NSViewRepresentable {
   var attach: (NSWindow) -> Void
   func makeNSView(context: Context) -> ReaderView { ReaderView(attach: attach) }
@@ -43,8 +44,10 @@ final class SearchWindowDelegate: NSObject, NSWindowDelegate {
   }
 }
 
+@available(macOS 14, *)
 struct SettingsContent: View {
   var model: Model
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @ViewState private var window: NSWindow?
   @ViewState private var session = UUID()
   @ViewState private var presented = false
@@ -57,6 +60,7 @@ struct SettingsContent: View {
 
   var body: some View {
     PreferencesView(prefs: model.prefs, model: model)
+      .scrollContentBackground(reduceTransparency ? .visible : .hidden)
       .id(session)
       .background(WindowReader {
         window = $0

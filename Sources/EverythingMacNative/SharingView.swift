@@ -2,6 +2,7 @@ import AppKit
 import CNative
 import SwiftUI
 
+@available(macOS 14, *)
 @Observable final class Sharing {
   var endpoint = ""
   var message = ""
@@ -81,6 +82,7 @@ import SwiftUI
   }
 }
 
+@available(macOS 14, *)
 struct SharingView: View {
   @Bindable var model: Model
   @ViewState private var mode = "http"
@@ -113,13 +115,13 @@ struct SharingView: View {
         if model.sharing.running {
           LabeledContent("服务地址", value: model.sharing.endpoint).textSelection(.enabled)
           if !secret.isEmpty { LabeledContent("用户名", value: "everything") }
-          Button("停止共享") { model.sharing.stop() }.buttonStyle(.glass)
+          Button("停止共享") { model.sharing.stop() }.everythingButtonStyle()
         } else {
           Button("开始共享") {
             model.sharing.start(
               model: model, mode: mode, bind: bind, password: secret, folder: folder)
           }
-          .buttonStyle(.glassProminent).tint(BrandType.action).disabled(
+          .everythingButtonStyle(prominent: true).disabled(
             !model.ready || model.sharing.busy)
         }
         if !model.sharing.message.isEmpty {
@@ -132,6 +134,7 @@ struct SharingView: View {
   }
 }
 
+@available(macOS 14, *)
 struct RemoteCatalogView: View {
   let model: Model
   @Environment(\.dismiss) private var dismiss
@@ -158,8 +161,8 @@ struct RemoteCatalogView: View {
       HStack {
         if working { ProgressView().controlSize(.small) }
         Spacer()
-        Button(working ? "取消获取" : "关闭") { cancel(); dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
-        Button("获取清单") { download() }.buttonStyle(.glassProminent).tint(BrandType.action)
+        Button(working ? "取消获取" : "关闭") { cancel(); dismiss() }.everythingButtonStyle().keyboardShortcut(.cancelAction)
+        Button("获取清单") { download() }.everythingButtonStyle(prominent: true)
           .keyboardShortcut(.defaultAction).disabled(working || address.isEmpty || !(1...1_000_000).contains(limit))
       }
     }.padding(22).frame(width: 420).onDisappear { cancel() }

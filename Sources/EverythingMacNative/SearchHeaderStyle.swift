@@ -1,30 +1,7 @@
 import SwiftUI
 
-struct SearchHeaderSurface: View {
-  @Environment(\.colorScheme) private var scheme
-  @Environment(\.accessibilityReduceTransparency) private var solid
-  var body: some View {
-    ZStack {
-      Color(nsColor: .windowBackgroundColor)
-      if !solid {
-        LinearGradient(
-          colors: scheme == .dark
-            ? [
-              Color(red: 0.20, green: 0.165, blue: 0.15), Color(red: 0.15, green: 0.16, blue: 0.18),
-            ]
-            : [
-              Color(red: 0.99, green: 0.96, blue: 0.92), Color(red: 0.95, green: 0.96, blue: 0.98),
-            ],
-          startPoint: .topLeading, endPoint: .bottomTrailing)
-        RadialGradient(
-          colors: [.orange.opacity(scheme == .dark ? 0.12 : 0.10), .clear],
-          center: .topTrailing, startRadius: 0, endRadius: 290)
-      }
-    }.accessibilityHidden(true)
-  }
-}
-
 /// Apply glass to the editor itself. A sibling backdrop composites above AppKit text in a glass container.
+@available(macOS 14, *)
 struct SearchChrome: ViewModifier {
   let focused: Bool
   @Environment(\.accessibilityReduceTransparency) private var solid
@@ -33,7 +10,7 @@ struct SearchChrome: ViewModifier {
   func body(content: Content) -> some View {
     content
       .background { Capsule().fill(solid ? Color(nsColor: .textBackgroundColor) : .clear) }
-      .glassEffect(solid ? .identity : .regular, in: .capsule)
+      .everythingSearchMaterial(opaque: solid)
       .overlay {
         ZStack {
           if solid || contrast == .increased {
@@ -48,6 +25,7 @@ struct SearchChrome: ViewModifier {
   }
 }
 
+@available(macOS 14, *)
 struct ActiveCriteria: View {
   @Bindable var model: Model
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -70,7 +48,7 @@ struct ActiveCriteria: View {
         Text(text).lineLimit(1)
         Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
       }
-    }.font(BrandType.caption).buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
+    }.font(BrandType.caption).everythingButtonStyle().buttonBorderShape(.capsule).controlSize(.small)
       .help("移除条件")
   }
 }

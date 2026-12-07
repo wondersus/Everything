@@ -47,7 +47,7 @@ enum BrandType {
   static let title = font(28, .bold, relativeTo: .title)
   static let panel = font(21, .bold, relativeTo: .title2)
   static let heading = font(16, .medium, relativeTo: .headline)
-  static let action = Color(red: 0.55, green: 0.245, blue: 0.065)
+  @available(macOS 12, *)
   static let accent = Color(
     nsColor: NSColor(name: "EverythingOrange") { appearance in
       if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
@@ -60,6 +60,7 @@ enum BrandType {
   static let bodyLeading = max(0, 20 - NSLayoutManager().defaultLineHeight(for: native(14)))
 }
 
+@available(macOS 14, *)
 extension View {
   func everythingTypography() -> some View {
     font(BrandType.body).tracking(0).lineSpacing(BrandType.bodyLeading)

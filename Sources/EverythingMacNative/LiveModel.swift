@@ -24,7 +24,40 @@ func jsonString<T: Encodable>(_ value: T) -> String {
   String(data: (try? JSONEncoder().encode(value)) ?? Data("null".utf8), encoding: .utf8)!
 }
 
+@available(macOS 14, *)
 extension Model {
+  var canRequestFolderAccess: Bool {
+    prefs.localSearchEnabled && !snapshotOnly && !closed && !loading && !scanning && !folderGrantPending
+  }
+
+  func folderNeedsAccess(_ folder: PersonalFolder) -> Bool {
+    let state = localSearchAccess?.folders[folder.key]
+    return state == .permission || state == .unreadable
+  }
+
+  func requestFolderAccess(_ folder: PersonalFolder) {
+    guard canRequestFolderAccess, folderNeedsAccess(folder) else { return }
+    folderGrantPending = true
+    folderAccessError = nil
+    PersonalFolderAccess.request(folder) { [weak self] result in
+      guard let self, !self.closed else { return }
+      self.folderGrantPending = false
+      switch result {
+      case .failure(let error): self.folderAccessError = error.localizedDescription
+      case .success:
+        guard self.canRequestFolderAccess else {
+          self.folderAccessError = "已保存\(folder.title)授权。重新打开 Everything 后会加入索引。"
+          return
+        }
+        let previous = self.ready ? LoadedIndex(
+          snapshot: self.snapshot, snapshotDate: self.snapshotDate, snapshotOnly: false, live: self.live,
+          rescanNeeded: self.rescanNeeded, automaticRescanPaused: self.automaticRescanPaused) : nil
+        self.snapshot = self.checkpointPath
+        self.load(restoringOnFailure: previous, activatingFolder: folder)
+      }
+    }
+  }
+
   func startTimer() {
     timer?.invalidate()
     timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -389,16 +422,23 @@ extension Model {
   }
   func sort(by key: String) {
     if sortKey != key {
-      sortKey = key
-      sortAscending = true
+      setSort(key, ascending: true)
     } else if sortAscending {
-      sortAscending = false
+      setSort(key, ascending: false)
     } else {
-      sortKey = ""
-      sortAscending = true
+      setSort("", ascending: true)
     }
-    prefs.sortKey = sortKey
-    prefs.sortAscending = sortAscending
+  }
+  var relevanceSorting: Bool {
+    get { sortKey == Preferences.relevanceSortKey }
+    set { setSort(newValue ? Preferences.relevanceSortKey : "", ascending: !newValue) }
+  }
+  private func setSort(_ key: String, ascending: Bool) {
+    guard sortKey != key || sortAscending != ascending else { return }
+    sortKey = key
+    sortAscending = ascending
+    prefs.sortKey = key
+    prefs.sortAscending = ascending
     submit(background: true)
     do { try prefs.save() }
     catch { self.error = "无法保存排序偏好。\(error.localizedDescription)" }

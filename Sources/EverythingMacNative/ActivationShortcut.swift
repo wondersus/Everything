@@ -97,6 +97,7 @@ final class ActivationShortcutManager {
   deinit { if let reference = reference { unregister(reference) } }
 }
 
+@available(macOS 14, *)
 struct ShortcutRecorder: View {
   @Binding var shortcut: ActivationShortcut?
   @Binding var recording: Bool
@@ -152,6 +153,7 @@ struct ShortcutRecorder: View {
   }
 }
 
+@available(macOS 14, *)
 private struct ShortcutRecordButton: NSViewRepresentable {
   let title: String
   let tap: () -> Void
@@ -163,7 +165,8 @@ private struct ShortcutRecordButton: NSViewRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator(tap) }
   func makeNSView(context: Context) -> NSButton {
     let button = NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.press(_:)))
-    button.bezelStyle = .glass
+    if #available(macOS 26, *) { button.bezelStyle = .glass }
+    else { button.bezelStyle = .rounded }
     button.font = BrandType.native(14, .medium)
     button.identifier = .init("EverythingShortcutRecorder")
     button.setAccessibilityLabel("录制全局唤起快捷键")

@@ -14,7 +14,7 @@ shasum -a 256 -c SHA256SUMS
 
 | 资源 | 用途 |
 | --- | --- |
-| [原版橙色准星 ICNS](../Resources/AppIcon.icns) · [64 像素图](../Resources/Brand-64.png) · [绘制脚本](https://github.com/wondersus/Everything/blob/v0.21.4/scripts/draw-icon.swift) | 应用包与窗口共用 ICNS，内置 HTTP 页使用小图 |
+| [原版橙色准星 ICNS](../Resources/AppIcon.icns) · [64 像素图](../Resources/Brand-64.png) · [绘制脚本](../scripts/draw-icon.swift) | 应用包与窗口共用 ICNS，内置 HTTP 页使用小图 |
 | [浅色主窗口](images/light.png) · [深色与详情](images/dark.png) | 检查主窗口、结果表和详情的层级 |
 | [窄窗口](images/compact.png) · [高级搜索](images/advanced.png) | 检查内容压缩和表单布局 |
 | [搜索框字形对照](images/search-alignment.png) | 通过原生窗口截取的中文笔画与中心标线核对上下留白 |
@@ -28,7 +28,7 @@ shasum -a 256 -c SHA256SUMS
 | [benchmarks.json](benchmarks.json) | 查询、排序与索引的测量结果 |
 | [ui-measurements.json](ui-measurements.json) | 侧栏、分栏、字形间距与对比度 |
 | [search-ui-iterations.json](search-ui-iterations.json) | 五轮界面优化与交替复测的采样 |
-| [开发交接](https://github.com/wondersus/Everything/blob/v0.21.4/AGENTS.md) · [维护者发行流程](https://github.com/wondersus/Everything/blob/v0.21.4/CONTRIBUTING.md) | 代码入口、测试命令和公开发布步骤 |
-| [项目许可证](https://github.com/wondersus/Everything/blob/v0.21.4/LICENSE) · [上游来源](ORIGINS.md) · [第三方声明](../Resources/THIRD_PARTY_NOTICES.txt) | 项目与原版图标的 MIT 条款、引擎来源及依赖的许可文本 |
+| [开发交接](../AGENTS.md) · [维护者发行流程](../CONTRIBUTING.md) | 代码入口、测试命令和公开发布步骤 |
+| [项目许可证](../LICENSE) · [上游来源](ORIGINS.md) · [第三方声明](../Resources/THIRD_PARTY_NOTICES.txt) | 项目与原版图标的 MIT 条款、引擎来源及依赖的许可文本 |
 
 本机设计草稿位于 `design/`，可选字体原件位于 `Resources/Fonts/`。公开提交、源码归档和发行盘均使用定稿图标、合成样本和可分发文件。公开版的每个 Git 标签都可独立检出。

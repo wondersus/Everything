@@ -11,7 +11,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use everything_native::*;
+use crate::*;
 
 static TERMINATE: AtomicBool = AtomicBool::new(false);
 extern "C" fn stop(_: libc::c_int) {

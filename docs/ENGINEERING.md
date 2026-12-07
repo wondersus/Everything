@@ -9,11 +9,12 @@
 ## 从磁盘到结果行
 
 1. **枚举**。fswalk 在工作线程遍历目录并应用路径、挂载和 glob 规则。扫描请求带进度计数和取消版本。新索引成功完成后，GUI 才替换活动引擎。
-2. **存储**。search-cache 将节点放入 slab，以父节点索引连接树。名称索引使用 BTreeMap 将名称映射到同名节点列表。搜索和排序携带轻量节点 ID，按需求展开路径及元数据。快照以 zstd 压缩，包含源根、规则、节点和变化游标。
+2. **存储**。search-cache 将节点放入 slab，以父节点索引连接树。名称索引使用 BTreeMap。唯一名称直接存放节点 ID，同名时再分配列表。槽位重用计数按页分配。搜索和排序携带轻量节点 ID，按需展开路径及元数据。快照以 zstd 压缩，包含源根、规则、节点和变化游标。
 3. **查询**。everything-mac-syntax 负责词法及表达式；search-cache 将名称、日期、大小、布尔逻辑和其他谓词合成候选集合。简单名称搜索可并行检查索引键。内容比较按块读普通文件，跨块保留足够重叠。SHA-256 只计算具有同大小候选的文件，并在块之间检查取消状态。
-4. **连续输入**。v5 只对同大小写、相同空范围、无分类、无排序、前缀严格延长的简单 ASCII 字面量复用已有结果，且旧结果不得超过总索引的八分之一。退格、布尔表达式、Unicode、移动事件、过滤模式或索引切换会回到完整搜索。共用名称匹配器避免快路径和普通路径产生不同语义。
+4. **连续输入**。简单 ASCII 字面量在前缀严格延长、旧结果不超过总索引八分之一、范围为空且匹配设置相同时可复用候选。全部文件和仅文件夹各自维护连续输入的适用条件。默认和相关性排序以新查询重排。退格、布尔表达式、Unicode、移动事件、过滤模式或索引切换会回到完整搜索。共用名称匹配器避免快路径和普通路径产生不同语义。
 5. **呈现**。Swift Model 将结果标记为单调递增的 generation。C ABI 每页最多返回 256 行，GUI 通常一次预取 128 行，保留有界行缓存。完整命中数和全局排序在 Rust 中处理。选区以引擎中的文件身份表示，避免旧行号指向被移动或重用的槽。
 6. **实时和持久化**。FSEvents 从索引游标续读。事件的结构变化、元数据变化、需要重扫和流终止各自有状态。监控中的目录扫描避免长时间占用引擎锁。正常退出会等候引擎写回并关闭。GUI 和无界面进程通过配置锁互斥。
+7. **个人目录授权**。界面在收到用户选定目录的操作后才请求系统授权，将该目录记录在当前签名下。打开实时索引时，把新获准的标准目录按现有扫描规则补入，复用其他目录的数据。枚举、恢复快照、监听和补建都使用同一套隐私规则。
 
 ```text
 AppKit 搜索栏 / SwiftUI 类别 / 书签
@@ -41,4 +42,4 @@ EFU 使用相同查询引擎，构造必要的虚拟祖先以保留树关系。�
 
 ## 开发工具
 
-构建使用 xcrun 选定的 27.x SDK 和 SwiftPM 原生构建后端。工程提供 SwiftUI.State 的显式别名，以便系统 Command Line Tools 可以构建同一套源代码。Rust 使用 rust-toolchain.toml 固定版本。构建平台为 arm64 macOS 27.2.1，链接器写入 SDK 27.2 和最低部署版本 27.0。发行选择正式 SDK，Apple 的 27.3 测试版列在另一条发布线上。[macOS 27.2 SDK](https://developer.apple.com/documentation/macos-release-notes/macos-27_2-release-notes) · [Apple 发布列表](https://developer.apple.com/news/releases/)
+构建使用 xcrun 选定的 27.x SDK 和 SwiftPM 原生构建后端。工程提供 SwiftUI.State 的显式别名，以便系统 Command Line Tools 可以构建同一套源代码。Rust 使用 rust-toolchain.toml 固定版本。`arm64` 图形主程序的部署目标为 macOS 12.0。macOS 12 和 13 走 AppKit 窗口，macOS 14 起走完整工作区，玻璃 API 在 macOS 26 起使用。应用和 `wx` 通过相对运行路径加载同一个 Rust 动态库。用 `xcrun vtool -show-build` 和 `Tests/release_contract.py` 核对打包后的版本与链接。[macOS 27.2 SDK](https://developer.apple.com/documentation/macos-release-notes/macos-27_2-release-notes)

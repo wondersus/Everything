@@ -1,4 +1,5 @@
 //! Everything native engine ABI. The header is in Sources/CNative/include.
+pub mod cli;
 mod export;
 mod ipc;
 mod live;
@@ -13,7 +14,8 @@ pub use live::{cn_checkpoint, cn_poll, cn_scan, cn_scan_request_new, cn_watch};
 
 use search_cache::{SearchCache, SearchOptions, SlabIndex, read_cache_with_format};
 use search_cancel::CancellationToken;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::{Number, Value, json};
 use std::{
     ffi::{CStr, c_char},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -29,11 +31,25 @@ use std::{
 static STOP: AtomicBool = AtomicBool::new(false);
 const MAX_PAGE: usize = 256;
 
+/// Entry point for the bundled CLI, which shares this engine image with the app.
+#[unsafe(no_mangle)]
+pub extern "C" fn cn_cli_main() -> i32 {
+    catch_unwind(cli::run_cli).unwrap_or(101)
+}
+
 pub struct Engine(Arc<Mutex<State>>);
+
+struct LiteralSearch {
+    query: String,
+    case_sensitive: bool,
+    sort_key: Option<sort::SortKeyPayload>,
+    folders_only: bool,
+}
+
 struct State {
     cache: SearchCache,
     results: Vec<SlabIndex>,
-    last_literal: Option<(String, bool)>,
+    last_literal: Option<LiteralSearch>,
     omissions: Vec<std::path::PathBuf>,
     generation: u64,
     root: std::path::PathBuf,
@@ -140,8 +156,8 @@ pub extern "C" fn cn_default_profile(support: *const c_char) -> Buffer {
     guarded(|| Ok(json!({"status": "ok", "root": profile::default_directory(Path::new(&unsafe { text(support)? }))})))
 }
 
-fn buffer(value: Value) -> Buffer {
-    let bytes = value.to_string().into_bytes().into_boxed_slice();
+fn buffer_bytes(bytes: Vec<u8>) -> Buffer {
+    let bytes = bytes.into_boxed_slice();
     let len = bytes.len();
     Buffer {
         data: Box::into_raw(bytes).cast::<u8>(),
@@ -149,15 +165,23 @@ fn buffer(value: Value) -> Buffer {
     }
 }
 
+fn buffer(value: Value) -> Buffer {
+    buffer_bytes(value.to_string().into_bytes())
+}
+
 fn guarded(f: impl FnOnce() -> Result<Value, String>) -> Buffer {
-    buffer(match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(value)) => value,
-        Ok(Err(error)) => json!({"status":"error", "error":error}),
-        Err(payload) => json!({"status":"error", "error":format!(
+    guarded_with(f, buffer)
+}
+
+fn guarded_with<T>(f: impl FnOnce() -> Result<T, String>, encode: impl FnOnce(T) -> Buffer) -> Buffer {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(value)) => encode(value),
+        Ok(Err(error)) => buffer(json!({"status":"error", "error":error})),
+        Err(payload) => buffer(json!({"status":"error", "error":format!(
             "Rust panicked ({}); reopen the index to reset the engine.",
             panic_message(&*payload)
-        )}),
-    })
+        )})),
+    }
 }
 
 /// The message a panic was raised with, for reports that would otherwise only
@@ -184,6 +208,18 @@ unsafe fn text(pointer: *const c_char) -> Result<String, String> {
 /// `path` must be a valid NUL-terminated UTF-8 string, and `out` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cn_engine_open(path: *const c_char, out: *mut *mut Engine) -> Buffer {
+    unsafe { cn_engine_open_scoped(path, false, out) }
+}
+
+/// # Safety
+/// Same handle and string requirements as cn_engine_open.
+/// For a live profile, incorporate newly authorized standard folders before its first query.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cn_engine_open_scoped(
+    path: *const c_char,
+    update_personal_scope: bool,
+    out: *mut *mut Engine,
+) -> Buffer {
     guarded(|| {
         if out.is_null() {
             return Err("Missing engine output".into());
@@ -210,12 +246,15 @@ pub unsafe extern "C" fn cn_engine_open(path: *const c_char, out: *mut *mut Engi
         }
         let (storage, legacy) =
             read_cache_with_format(Path::new(&path)).map_err(|e| format!("{e:#}"))?;
-        let privacy_expanded = storage.privacy_expanded();
+        let mut privacy_expanded = storage.privacy_expanded();
         let root = storage.path.clone();
         let ignores = storage.ignore_paths.clone();
         let includes = storage.include_paths.clone();
         let patterns = storage.exclusion_patterns.clone();
-        let (cache, scope_changed) = SearchCache::restore_snapshot(storage, &STOP);
+        let (mut cache, scope_changed) = SearchCache::restore_snapshot(storage, &STOP);
+        if update_personal_scope && privacy_expanded && cache.add_new_personal_folders() {
+            privacy_expanded = false;
+        }
         let total = cache.get_total_files();
         let mut state = State::new(cache, root.clone());
         // Checkpointing an unchanged index would rewrite the same file; legacy
@@ -319,16 +358,21 @@ pub unsafe extern "C" fn cn_search_ex(
         if token.is_cancelled().is_none() {
             return Ok(json!({"status":"cancelled"}));
         }
-        let sort = state.sort.map(|sort| {
-            (
-                sort.key.into(),
+        let sort_key = state.sort.map(|sort| sort.key);
+        let sort = state.sort.and_then(|sort| {
+            Some((
+                sort.key.column()?,
                 matches!(sort.direction, sort::SortDirectionPayload::Desc),
-            )
+            ))
         });
+        let options = SearchOptions {
+            case_insensitive: !case_sensitive,
+        };
         let started = Instant::now();
+        let folders_only = category == "folder:";
         let literal = sort.is_none()
             && flags == 0
-            && category.is_empty()
+            && (category.is_empty() || folders_only)
             && directory.is_empty()
             && !query.is_empty()
             && query
@@ -340,23 +384,18 @@ pub unsafe extern "C" fn cn_search_ex(
             && state
                 .last_literal
                 .as_ref()
-                .is_some_and(|(previous, sensitive)| {
-                    *sensitive == case_sensitive
-                        && query.len() > previous.len()
-                        && query.starts_with(previous)
+                .is_some_and(|previous| {
+                    previous.case_sensitive == case_sensitive
+                        && previous.sort_key == sort_key
+                        && previous.folders_only == folders_only
+                        && query.len() > previous.query.len()
+                        && query.starts_with(&previous.query)
                 });
         let (nodes, highlights, search_ms) = match sort {
             _ if refine => {
                 let ids = state
                     .cache
-                    .refine_literal(
-                        &state.results,
-                        &query,
-                        SearchOptions {
-                            case_insensitive: !case_sensitive,
-                        },
-                        token,
-                    )
+                    .refine_literal(&state.results, &query, options, token)
                     .map_err(|e| format!("{e:#}"))?;
                 (
                     ids,
@@ -382,9 +421,7 @@ pub unsafe extern "C" fn cn_search_ex(
                         &directory,
                         &category,
                         flags,
-                        SearchOptions {
-                            case_insensitive: !case_sensitive,
-                        },
+                        options,
                         token,
                     )
                     .map_err(|e| format!("{e:#}"))?;
@@ -419,7 +456,20 @@ pub unsafe extern "C" fn cn_search_ex(
             }
             results.retain(|id| !excluded.contains(id));
         }
-        state.last_literal = literal.then_some((query, case_sensitive));
+        let ranked = match sort_key {
+            Some(sort::SortKeyPayload::Relevance) => state.cache.sort_relevant(&mut results, &query, flags, options, token),
+            Some(sort::SortKeyPayload::Automatic) => state.cache.promote_folders(&mut results, &query, flags, options, token),
+            _ => token.is_cancelled(),
+        };
+        if ranked.is_none() {
+            return Ok(json!({"status":"cancelled"}));
+        }
+        state.last_literal = literal.then_some(LiteralSearch {
+            query,
+            case_sensitive,
+            sort_key,
+            folders_only,
+        });
         state.results = results;
         state.generation = generation;
         let search_and_sort_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -428,6 +478,26 @@ pub unsafe extern "C" fn cn_search_ex(
             "search_ms":search_ms, "search_and_sort_ms":search_and_sort_ms, "highlights":highlights}),
         )
     })
+}
+
+#[derive(Serialize)]
+struct ResultRow {
+    index: usize,
+    id: usize,
+    path: String,
+    size: Option<Number>,
+    allocated_size: Option<i64>,
+    modified: Option<u32>,
+    created: Option<u32>,
+    metadata_loaded: bool,
+    is_directory: bool,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+enum ResultPage {
+    Ok { generation: u64, rows: Vec<ResultRow> },
+    Stale,
 }
 
 /// # Safety
@@ -439,42 +509,55 @@ pub unsafe extern "C" fn cn_rows(
     start: usize,
     count: usize,
 ) -> Buffer {
-    guarded(|| {
+    guarded_with(|| {
         let engine = unsafe { engine.as_ref() }.ok_or("No index loaded")?;
         let mut state = engine
             .0
             .lock()
             .map_err(|_| "Engine faulted; reopen index")?;
         if generation != state.generation {
-            return Ok(json!({"status":"stale"}));
+            return Ok(ResultPage::Stale);
         }
         let end = start
             .saturating_add(count.min(MAX_PAGE))
             .min(state.results.len());
         let start = start.min(end);
-        let ids = state.results[start..end].to_vec();
-        let nodes = state.cache.expand_cached_file_nodes(&ids);
+        let State { cache, results, .. } = &mut *state;
+        let ids = &results[start..end];
+        let nodes = cache.expand_cached_file_nodes(ids);
         let rows: Vec<_> = nodes
-            .iter()
-            .zip(ids)
+            .into_iter()
+            .zip(ids.iter().copied())
             .enumerate()
             .map(|(offset, (node, id))| {
                 let metadata = node.metadata.as_ref();
-                if let Some(row) = state.cache.catalog_entry(id) {
-                    return json!({"index":start+offset,"id":id.get(),"path":node.path.to_string_lossy(),
-                        "size":row.size,"allocated_size":null,"modified":metadata.as_ref().and_then(|m| m.mtime()).map(|v| v.get()),
-                        "created":metadata.as_ref().and_then(|m| m.ctime()).map(|v| v.get()),"metadata_loaded":true,"is_directory":row.directory});
+                let catalog = cache.catalog_entry(id);
+                let (size, allocated_size, is_directory) = match catalog {
+                    Some(row) => (row.size.map(Number::from), None, row.directory),
+                    None => (
+                        metadata.as_ref().map(|m| Number::from(m.size())),
+                        metadata.as_ref().map(|m| m.allocated_size()),
+                        node.metadata.file_type_hint() as u8 == 1,
+                    ),
+                };
+                ResultRow {
+                    index: start + offset,
+                    id: id.get(),
+                    path: node.path.into_os_string().into_string()
+                        .unwrap_or_else(|path| path.to_string_lossy().into_owned()),
+                    size,
+                    allocated_size,
+                    modified: metadata.as_ref().and_then(|m| m.mtime()).map(|v| v.get()),
+                    created: metadata.as_ref().and_then(|m| m.ctime()).map(|v| v.get()),
+                    metadata_loaded: catalog.is_some() || !node.metadata.is_none(),
+                    is_directory,
                 }
-                json!({"index":start+offset, "id":id.get(), "path":node.path.to_string_lossy(),
-                "size":metadata.as_ref().map(|m| m.size()),
-                "allocated_size":metadata.as_ref().map(|m| m.allocated_size()),
-                "modified":metadata.as_ref().and_then(|m| m.mtime()).map(|v| v.get()),
-                "created":metadata.as_ref().and_then(|m| m.ctime()).map(|v| v.get()),
-                "metadata_loaded":!node.metadata.is_none(),
-                "is_directory":node.metadata.file_type_hint() as u8 == 1})
             })
             .collect();
-        Ok(json!({"status":"ok", "generation":generation, "rows":rows}))
+        Ok(ResultPage::Ok { generation, rows })
+    }, |page| match serde_json::to_vec(&page) {
+        Ok(bytes) => buffer_bytes(bytes),
+        Err(error) => buffer(json!({"status":"error", "error":error.to_string()})),
     })
 }
 
@@ -671,7 +754,7 @@ mod tests {
             .cache
             .sort_results(
                 &mut ids,
-                sort::SortKeyPayload::Size.into(),
+                search_cache::SortColumn::AllocatedSize,
                 false,
                 CancellationToken::noop(),
             )
@@ -681,7 +764,7 @@ mod tests {
             .cache
             .sort_results(
                 &mut ids,
-                sort::SortKeyPayload::Size.into(),
+                search_cache::SortColumn::AllocatedSize,
                 true,
                 CancellationToken::noop(),
             )
@@ -894,6 +977,123 @@ mod tests {
                 assert_eq!(json!(paths), json!(expected));
             }
         }
+    }
+
+    #[test]
+    fn folder_filter_and_automatic_order_keep_case_insensitive_exact_matches() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for relative in ["a-precoding", "content/Coding", "z-coding-backup"] {
+            fs::create_dir_all(root.join(relative)).unwrap();
+        }
+        fs::write(root.join("CODING"), "").unwrap();
+        for index in 0..64 {
+            fs::write(root.join(format!("other-{index:03}.txt")), "").unwrap();
+        }
+        let mut engine = Engine(Arc::new(Mutex::new(State::new(
+            SearchCache::walk_fs(&root),
+            root.clone(),
+        ))));
+        let request = Request(CancellationToken::noop(), Arc::default());
+        unsafe {
+            let sort = c"{\"key\":\"automatic\",\"direction\":\"desc\"}";
+            assert_eq!(reply(live::cn_sort(&mut engine, sort.as_ptr()))["status"], "ok");
+            for (generation, query, category, expected_total) in [
+                (1, c"coding", c"", 4),
+                (2, c"cod", c"folder:", 3),
+                (3, c"coding", c"folder:", 3),
+                (4, c"codin", c"folder:", 3),
+                (5, c"coding", c"", 4),
+            ] {
+                let result = reply(cn_search_ex(
+                    &mut engine, &request, generation, query.as_ptr(), c"".as_ptr(),
+                    false, 0, category.as_ptr(),
+                ));
+                assert_eq!(result["total"], expected_total);
+                if query == c"coding" {
+                    let rows = reply(cn_rows(&mut engine, generation, 0, 16));
+                    assert_eq!(rows["rows"][0]["path"], json!(root.join("content/Coding")));
+                    assert_eq!(rows["rows"][0]["is_directory"], true);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn relevance_uses_the_current_query_and_preserves_the_matched_set() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("预算目录")).unwrap();
+        fs::create_dir(root.join("copies")).unwrap();
+        for name in [
+            "预算", "预算.xlsx", "预算-草稿.txt", "汇总 预算.txt", "旧预算表.txt",
+            "预算目录/无关.txt", "rep-2026-report.txt", "report", "report.xlsx",
+            "copies/report.xlsx", "annual report.txt", "report annual.txt",
+            "old annual report.txt", "xannualreport.txt", "résumé.pdf", "resume-final.pdf",
+        ] {
+            fs::write(root.join(name), "").unwrap();
+        }
+        // Keep the first literal selective enough for the incremental fast path.
+        for index in 0..120 {
+            fs::write(root.join(format!("item-{index:03}.bin")), "").unwrap();
+        }
+        let state = State::new(SearchCache::walk_fs(&root), root.clone());
+        let mut engine = Engine(Arc::new(Mutex::new(state)));
+        let request = Request(CancellationToken::noop(), Arc::default());
+        let mut generation = 0;
+        let mut search = |engine: &mut Engine, query: &str, flags: u8| {
+            generation += 1;
+            let query = CString::new(query).unwrap();
+            let result = unsafe {
+                reply(cn_search_ex(
+                    engine, &request, generation, query.as_ptr(), c"".as_ptr(), false, flags,
+                    c"".as_ptr(),
+                ))
+            };
+            assert_eq!(result["status"], "ok", "{result}");
+            let page = unsafe { reply(cn_rows(engine, generation, 0, 256)) };
+            page["rows"].as_array().unwrap().iter().map(|row| {
+                Path::new(row["path"].as_str().unwrap())
+                    .strip_prefix(&root).unwrap().to_str().unwrap().to_owned()
+            }).collect::<Vec<_>>()
+        };
+        let sort = |engine: &mut Engine, descriptor: &CStr| {
+            assert_eq!(unsafe { reply(live::cn_sort(engine, descriptor.as_ptr())) }["status"], "ok");
+        };
+        let relevance = c"{\"key\":\"relevance\",\"direction\":\"desc\"}";
+        sort(&mut engine, relevance);
+        assert_eq!(search(&mut engine, "rep", 0)[0], "rep-2026-report.txt");
+        let refined = search(&mut engine, "report", 0);
+        assert_eq!(&refined[..1], ["report"]);
+        assert_eq!(refined, search(&mut engine, "report", 0));
+        let chinese = search(&mut engine, "(年度|预算) !草稿", 0);
+        assert_eq!(chinese[..2], ["预算", "预算.xlsx"]);
+        assert!(chinese.iter().all(|path| !path.contains("草稿")));
+        assert_eq!(
+            search(&mut engine, "预算 ext:txt", 1),
+            ["预算-草稿.txt", "汇总 预算.txt", "旧预算表.txt", "预算目录/无关.txt"],
+        );
+        assert_eq!(
+            search(&mut engine, "annual report", 0),
+            ["annual report.txt", "old annual report.txt", "report annual.txt", "xannualreport.txt"],
+        );
+        let folded = search(&mut engine, "RESUME", 8);
+        assert_eq!(folded.len(), 2);
+        assert_eq!(folded[1], "resume-final.pdf");
+
+        sort(&mut engine, c"null");
+        let mut baseline = search(&mut engine, "report", 0);
+        let filters_only = search(&mut engine, "ext:txt", 0);
+        let unfiltered = search(&mut engine, "", 0);
+        let regex = search(&mut engine, "report", 4);
+        sort(&mut engine, relevance);
+        let mut ranked = refined;
+        baseline.sort_unstable();
+        ranked.sort_unstable();
+        assert_eq!(ranked, baseline);
+        assert_eq!(search(&mut engine, "ext:txt", 0), filters_only);
+        assert_eq!(search(&mut engine, "", 0), unfiltered);
+        assert_eq!(search(&mut engine, "report", 4), regex);
     }
 
     #[test]
@@ -2721,4 +2921,23 @@ mod tests {
 #[unsafe(no_mangle)]
 pub extern "C" fn cn_configure_local_folders(enabled: bool) -> Buffer {
     guarded(|| Ok(json!({ "status": "ok", "local_search": search_cache::configure_local_folders(enabled) })))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cn_configure_local_folders_with_grants(enabled: bool, grants: u8) -> Buffer {
+    guarded(|| Ok(json!({
+        "status": "ok",
+        "local_search": search_cache::configure_local_folders_with_grants(enabled, grants)
+    })))
+}
+
+/// Run only after the user selects a standard folder in the application.
+#[unsafe(no_mangle)]
+pub extern "C" fn cn_request_personal_folder(folder: u8) -> i32 {
+    catch_unwind(|| search_cache::request_personal_folder(folder)).unwrap_or(3)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cn_activate_personal_folder(folder: u8) -> i32 {
+    catch_unwind(|| search_cache::activate_personal_folder(folder)).unwrap_or(3)
 }

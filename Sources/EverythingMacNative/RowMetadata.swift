@@ -32,6 +32,7 @@ final class RowMetadataOperation: Operation, @unchecked Sendable {
   }
 }
 
+@available(macOS 14, *)
 extension Model {
   func cancelMetadata() {
     metadataQueue.cancelAllOperations()

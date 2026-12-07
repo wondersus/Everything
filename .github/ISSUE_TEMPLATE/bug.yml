@@ -1,0 +1,24 @@
+name: 问题反馈 / Bug report
+description: 描述可以复现的搜索、索引或界面问题。
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Everything 版本和 macOS 版本
+      placeholder: Everything 0.21.7，macOS 27.2.1，M2 Pro
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请附可复用的查询、涉及的目录范围和必要的设置。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际结果和预期结果
+      description: 如有截图或小型 EFU 样本，请用合成文件名或遮盖个人路径。
+    validations:
+      required: true

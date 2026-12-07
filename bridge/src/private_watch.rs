@@ -122,7 +122,7 @@ impl Observer {
             hot.push(home);
         }
         hot.extend(
-            fswalk::privacy::policy().personal().iter().chain(includes)
+            fswalk::privacy::policy().personal().chain(includes)
                 .filter(|p| p.starts_with(root)).cloned(),
         );
         if root == Path::new("/") {

@@ -4,7 +4,7 @@ import Quartz
 
 /// A file URL built from the string alone. `URL(fileURLWithPath:)` stats the path to
 /// learn whether it is a folder, which stalls the main thread for large selections.
-func fileURL(_ path: String) -> URL { URL(filePath: path, directoryHint: .inferFromPath) }
+func fileURL(_ path: String) -> URL { URL(fileURLWithPath: path) }
 
 final class PreviewController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
   /// Quick Look shows at most this many selected items.
@@ -63,6 +63,7 @@ final class PreviewResponder: NSResponder {
   }
 }
 
+@available(macOS 14, *)
 final class FileActions {
   weak var model: Model?
   let preview = PreviewController()

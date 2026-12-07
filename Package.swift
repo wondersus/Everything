@@ -2,7 +2,7 @@
 import PackageDescription
 let package = Package(
   name: "Everything",
-  platforms: [.macOS("27.0")],
+  platforms: [.macOS("12.0")],
   products: [.executable(name: "Everything", targets: ["Everything"])],
   targets: [
     .systemLibrary(name: "CNative"),

@@ -134,7 +134,8 @@ final class QueryInputView: NSView {
   override func mouseDown(with event: NSEvent) {
     guard editor.isEnabled, let window else { return }
     if !NSApp.isActive || !window.isKeyWindow {
-      NSApp.activate()
+      if #available(macOS 14, *) { NSApp.activate() }
+      else { NSApp.activate(ignoringOtherApps: true) }
       window.makeKeyAndOrderFront(nil)
     }
     window.makeFirstResponder(editor)
@@ -145,6 +146,7 @@ final class QueryInputView: NSView {
   }
 }
 
+@available(macOS 14, *)
 struct SearchField: NSViewRepresentable {
   @Binding var text: String
   let placeholder: String

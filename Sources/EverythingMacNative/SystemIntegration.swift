@@ -1,5 +1,6 @@
 import AppKit
 
+@available(macOS 14, *)
 extension AppDelegate {
   func application(_ application: NSApplication, open urls: [URL]) {
     guard let url = urls.first else { return }

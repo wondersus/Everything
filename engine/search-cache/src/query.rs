@@ -149,21 +149,26 @@ impl SearchCache {
         }
         let matchers = build_segment_matchers(&segments, options)
             .map_err(|err| anyhow!("Invalid regex pattern: {err}"))?;
+        Ok(self.match_scoped_segments(&matchers, base, token))
+    }
+
+    fn match_scoped_segments(
+        &self,
+        matchers: &[SegmentMatcher],
+        base: Option<&Vec<SlabIndex>>,
+        token: CancellationToken,
+    ) -> Option<Vec<SlabIndex>> {
         if let Some(base) = base
-            && let [SegmentMatcher::Concrete(matcher)] = matchers.as_slice()
+            && let [SegmentMatcher::Concrete(matcher)] = matchers
             && self.should_match_candidates(matcher, base)
         {
-            return Ok(self.match_candidates(matcher, base, token));
+            return self.match_candidates(matcher, base, token);
         }
-        let Some(mut nodes) = self.execute_matchers(&matchers, token) else {
-            return Ok(None);
-        };
-        if let Some(base) = base
-            && intersect_in_place(&mut nodes, base, token).is_none()
-        {
-            return Ok(None);
+        let mut nodes = self.execute_matchers(matchers, token)?;
+        if let Some(base) = base {
+            intersect_in_place(&mut nodes, base, token)?;
         }
-        Ok(Some(nodes))
+        Some(nodes)
     }
 
     fn should_match_candidates(
@@ -351,12 +356,9 @@ impl SearchCache {
                 },
                 token,
             ),
-            SegmentMatcherConcrete::RegexNormalized { raw, nfc } => index.matching_nodes(
+            SegmentMatcherConcrete::RegexNormalized { .. } | SegmentMatcherConcrete::FoldedRegex(_) => index.matching_nodes(
                 || {
-                    let matcher = SegmentMatcherConcrete::RegexNormalized {
-                        raw: raw.clone(),
-                        nfc: nfc.clone(),
-                    };
+                    let matcher = matcher.clone();
                     move |name: &str| matcher.matches(name)
                 },
                 token,
@@ -587,7 +589,7 @@ impl SearchCache {
         }
     }
 
-    fn evaluate_type_filter(
+    pub(crate) fn evaluate_type_filter(
         &self,
         file_type: NodeFileType,
         base: Option<Vec<SlabIndex>>,

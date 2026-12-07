@@ -4,6 +4,7 @@ import AppKit
 /// search window shown and then hidden, and what each Down Arrow in the results
 /// costs: `--idle-check REPORT INDEX`. Loads a copy of the index with the saved
 /// scope; preferences and the saved index are not changed.
+@available(macOS 14, *)
 final class IdleCheck {
   let model: Model
   weak var window: NSWindow?

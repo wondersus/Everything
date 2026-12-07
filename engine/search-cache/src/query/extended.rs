@@ -1,4 +1,5 @@
 use super::*;
+use crate::segment::build_modified_segment_matchers;
 use everything_mac_syntax::ExtendedFilter as Kind;
 use regex::{RegexBuilder, bytes};
 use std::collections::HashMap;
@@ -15,6 +16,15 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
+        let text = arg.map_or("", |a| a.raw.as_str());
+        if let Kind::SegmentedPath { whole_word, fold } = kind {
+            let segments = query_segmentation(text);
+            if segments.is_empty() {
+                bail!("Unprocessable term: {text:?}");
+            }
+            let matchers = build_modified_segment_matchers(&segments, options, whole_word, fold)?;
+            return Ok(self.match_scoped_segments(&matchers, base.as_ref(), token));
+        }
         if let Kind::Picture | Kind::Zip = kind {
             return self.evaluate_type_macro(
                 if kind == Kind::Picture {
@@ -39,7 +49,6 @@ impl SearchCache {
         {
             bail!("离线文件清单只保存元数据，无法读取文件内容");
         }
-        let text = arg.map_or("", |a| a.raw.as_str());
         match kind {
             Kind::Duplicate
             | Kind::SizeDuplicate

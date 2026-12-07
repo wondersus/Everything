@@ -19,7 +19,8 @@ with tempfile.TemporaryDirectory(prefix="wx-live-") as directory:
     (profile/"preferences.json").write_text(json.dumps({"root": str(source), "shortcutEnabled": False}))
     env = {**os.environ, "EVERYTHING_PROFILE": str(profile)}
     def launch():
-        return subprocess.Popen([exe, "--profile", str(profile)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return subprocess.Popen([exe, "--profile", str(profile), *sys.argv[2:]],
+                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     def stop(p):
         subprocess.run(["swift","-e","import AppKit; NSRunningApplication(processIdentifier: "+str(p.pid)+")?.terminate()"], stdout=subprocess.DEVNULL, check=True)
         p.wait(timeout=20)

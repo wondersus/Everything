@@ -212,12 +212,14 @@ pub fn read_cache_with_format(path: &Path) -> Result<(PersistentStorage, bool)> 
 
 impl PersistentStorage {
     pub fn privacy_changed(&self) -> bool {
-        self.local_folders.as_deref() != Some(fswalk::privacy::policy().personal())
+        self.local_folders.as_ref().is_none_or(|previous| {
+            !previous.iter().eq(fswalk::privacy::policy().personal())
+        })
     }
 
     pub fn privacy_expanded(&self) -> bool {
         let previous = self.local_folders.as_deref().unwrap_or_default();
-        fswalk::privacy::policy().personal().iter().any(|p| {
+        fswalk::privacy::policy().personal().any(|p| {
             (p.starts_with(&self.path) || self.path.starts_with(p)) && !previous.contains(p)
         })
     }
@@ -264,17 +266,13 @@ impl PersistentStorage {
         let slab = &self.slab;
         let root = slab.get(self.slab_root).context("the root is missing")?;
         ensure!(root.parent().is_none(), "the root has a parent");
+        ensure!(root.metadata.is_valid(), "the root has invalid metadata");
         let mut listed = NodeSet::default();
         listed.insert(self.slab_root);
         let mut reached = 1;
         let mut stack = vec![self.slab_root];
         while let Some(index) = stack.pop() {
             let node = &slab[index];
-            ensure!(
-                node.metadata.is_valid(),
-                "item {} has invalid metadata",
-                index.get()
-            );
             for &child in &node.children {
                 let child_node = slab.get(child).with_context(|| {
                     format!("item {} lists missing item {}", index.get(), child.get())
@@ -286,8 +284,11 @@ impl PersistentStorage {
                     index.get()
                 );
                 ensure!(listed.insert(child), "item {} is listed twice", child.get());
+                ensure!(child_node.metadata.is_valid(), "item {} has invalid metadata", child.get());
                 reached += 1;
-                stack.push(child);
+                if !child_node.children.is_empty() {
+                    stack.push(child);
+                }
             }
         }
         ensure!(

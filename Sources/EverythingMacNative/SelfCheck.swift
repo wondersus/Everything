@@ -3,6 +3,7 @@ import Darwin
 
 // Runs against the disposable fixture produced by bridge/examples/fixture.rs.
 // Uses the real Model, engine queue and rendered table; failures are recorded.
+@available(macOS 14, *)
 final class SelfCheck {
   let model: Model
   let output: String

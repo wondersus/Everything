@@ -1,8 +1,9 @@
 use super::*;
 
 impl SearchCache {
-    /// Previous IDs already have name/postings order. A longer simple substring can only
-    /// remove IDs. The caller establishes identical scope and a live, unsorted generation.
+    /// A longer simple substring can only remove IDs. Preserve the incoming order.
+    /// The caller establishes the same scope and index generation and reapplies any
+    /// query-dependent sort.
     pub fn refine_literal(
         &self,
         previous: &[SlabIndex],

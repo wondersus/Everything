@@ -1,5 +1,6 @@
 import SwiftUI
 
+@available(macOS 14, *)
 struct LifecycleStatus: View {
   let busy: Bool
   let hasError: Bool
@@ -30,6 +31,7 @@ struct LifecycleStatus: View {
 }
 
 /// Files/Events switcher whose width never follows the live counts.
+@available(macOS 14, *)
 struct ViewTabs: View {
   @Binding var selection: String
   let files: Int

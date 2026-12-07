@@ -10,11 +10,13 @@
 typedef struct Engine CNEngine;
 typedef struct Request CNRequest;
 typedef struct { uint8_t *data; size_t len; } CNBuffer;
+int cn_cli_main(void);
 // Engine messages for the app's log, with their level: 0 error, 1 warning, 2 info.
 // The handler is called on any thread. Only the first call installs a handler.
 typedef void (*CNLogHandler)(uint8_t level, const char *message);
 void cn_set_log_handler(CNLogHandler handler);
 CNBuffer cn_engine_open(const char *path, CNEngine **out);
+CNBuffer cn_engine_open_scoped(const char *path, bool update_personal_scope, CNEngine **out);
 void cn_engine_close(CNEngine *engine);
 CNRequest *cn_request_new(void);
 void cn_request_free(CNRequest *request);
@@ -61,6 +63,9 @@ CNBuffer cn_selection_top_paths(CNEngine *engine, size_t limit);
 CNBuffer cn_transfer_selection(CNEngine *from, CNEngine *to);
 CNBuffer cn_export_results(CNEngine *engine, uint64_t generation, const char *path, const char *format);
 CNBuffer cn_configure_local_folders(bool enabled);
+CNBuffer cn_configure_local_folders_with_grants(bool enabled, uint8_t grants);
+int32_t cn_request_personal_folder(uint8_t folder);
+int32_t cn_activate_personal_folder(uint8_t folder);
 CNBuffer cn_default_profile(const char *support);
 CNBuffer cn_ipc_start(const char *path);
 void cn_ipc_bind(CNEngine *engine);

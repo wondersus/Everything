@@ -35,6 +35,7 @@ private struct SearchLibraryDocument: Codable {
   var recent: [RecentSearch] = []
 }
 
+@available(macOS 14, *)
 @Observable final class SearchLibrary {
   private(set) var runs: [RunRecord] = []
   private(set) var omitted: [String] = []
@@ -160,6 +161,7 @@ private struct SearchLibraryDocument: Codable {
   func flush() throws { try queue.sync { if let error = writeFailure { throw error } } }
 }
 
+@available(macOS 14, *)
 extension Model {
   var currentSearchState: SearchState {
     SearchState(query: query, directory: directory, sensitive: sensitive, collectionID: collection == .all ? nil : collection.rawValue, flags: matchFlags == 0 ? nil : matchFlags)
@@ -213,6 +215,7 @@ extension Model {
   }
 }
 
+@available(macOS 14, *)
 struct SearchLibraryView: View {
   var model: Model
   var library: SearchLibrary
@@ -230,7 +233,7 @@ struct SearchLibraryView: View {
         Text("搜索与书签").tag(0); Text("运行记录").tag(1); Text("隐藏结果").tag(2)
       }.pickerStyle(.segmented).labelsHidden()
       if pane == 0 { searches } else { LibraryActivityView(model: model, pane: pane) }
-    }.buttonStyle(.glass).padding(16).frame(width: 460, height: 412)
+    }.everythingButtonStyle().padding(16).frame(width: 460, height: 412)
   }
   private var searches: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -322,7 +325,7 @@ struct SearchLibraryView: View {
           }
         }
       }
-    }.frame(maxHeight: .infinity, alignment: .top).buttonStyle(.glass)
+    }.frame(maxHeight: .infinity, alignment: .top).everythingButtonStyle()
   }
   private func entry(_ title: String, state: SearchState) -> some View {
     Button {

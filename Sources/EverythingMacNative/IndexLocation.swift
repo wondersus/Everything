@@ -1,4 +1,26 @@
 import Foundation
+import CNative
+
+enum AppProfile {
+  static func argument(_ name: String) -> String? {
+    let args = CommandLine.arguments
+    return args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+  }
+
+  static let directory: String = {
+    let profile = argument("--profile")
+      ?? ProcessInfo.processInfo.environment["EVERYTHING_PROFILE"]
+      ?? ProcessInfo.processInfo.environment["WANXUN_PROFILE"]
+    if let profile, !profile.isEmpty {
+      return URL(fileURLWithPath: (profile as NSString).expandingTildeInPath).standardizedFileURL.path
+    }
+    let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+    let result = try? decode(cn_default_profile(support.path))
+    return result?.root ?? support.appendingPathComponent("local.everything.finder").path
+  }()
+  static let index = directory + "/" + IndexLocation.filename
+  static let preferences = URL(fileURLWithPath: directory + "/preferences.json")
+}
 
 enum IndexLocation {
   static let filename = "everything-mac.db"

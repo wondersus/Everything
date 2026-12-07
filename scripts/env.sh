@@ -1,5 +1,5 @@
 # Sourced by the build and test entry points from the project root.
-export MACOSX_DEPLOYMENT_TARGET=27.0
+export MACOSX_DEPLOYMENT_TARGET=11.0
 # Keep the metadata sections of Rust procedural macro dylibs on Apple linkers.
 export CARGO_PROFILE_RELEASE_STRIP=none
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"

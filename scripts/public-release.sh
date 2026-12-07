@@ -14,7 +14,7 @@ mkdir -p "$base"
 checkout=$(python3 scripts/public_history.py)
 scratch=$(mktemp -d "$base/.stage-$version.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-git -C "$checkout" archive --format=tar --prefix="Everything-$version/" "v$version" | gzip -n > "$scratch/$source_name"
+git -C "$checkout" archive --format=tar --prefix="Everything-$version/" "v$version" | gzip -n -9 > "$scratch/$source_name"
 export EVERYTHING_BUILD_DIR="$scratch" EVERYTHING_BUNDLE_FONTS=0
 ./scripts/build.sh
 python3 Tests/interchange.py "$scratch/Everything.app/Contents/MacOS/wx"

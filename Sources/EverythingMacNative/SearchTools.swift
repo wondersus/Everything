@@ -2,6 +2,7 @@ import AppKit
 import QuickLookThumbnailing
 import SwiftUI
 
+@available(macOS 14, *)
 struct MatchOptions: View {
   @Bindable var model: Model
   private func flag(_ bit: UInt8) -> Binding<Bool> {
@@ -28,19 +29,20 @@ struct MatchOptions: View {
         } label: {
           Image(systemName: "folder")
         }
-        .buttonStyle(.glass).accessibilityLabel("选取搜索文件夹")
+        .everythingButtonStyle().accessibilityLabel("选取搜索文件夹")
       }
       Button("重置匹配选项") {
         model.sensitive = false
         model.matchFlags = 0
         model.directory = ""
       }
-      .buttonStyle(.glass).controlSize(.small)
+      .everythingButtonStyle().controlSize(.small)
       .disabled(!model.sensitive && model.matchFlags == 0 && model.directory.isEmpty)
     }.toggleStyle(.switch).controlSize(.small).padding(18).frame(width: 254)
   }
 }
 
+@available(macOS 14, *)
 extension Model {
   func chooseDirectory() {
     let panel = NSOpenPanel()
@@ -58,6 +60,7 @@ extension Model {
   }
 }
 
+@available(macOS 14, *)
 struct AdvancedSearch: View {
   var model: Model
   @Environment(\.dismiss) private var dismiss
@@ -114,7 +117,7 @@ struct AdvancedSearch: View {
                 if p.runModal() == .OK { inFolder = p.url?.path ?? "" }
               } label: {
                 Image(systemName: "folder")
-              }.buttonStyle(.glass).accessibilityLabel("选择文件夹")
+              }.everythingButtonStyle().accessibilityLabel("选择文件夹")
             }
           }
           GridRow {
@@ -135,12 +138,12 @@ struct AdvancedSearch: View {
         .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
       HStack {
         Spacer()
-        Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.glass)
+        Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).everythingButtonStyle()
         Button("搜索") {
           model.restoreSearch(
             SearchState(query: expression, directory: "", sensitive: model.sensitive))
           dismiss()
-        }.keyboardShortcut(.defaultAction).buttonStyle(.glassProminent).tint(BrandType.action)
+        }.keyboardShortcut(.defaultAction).everythingButtonStyle(prominent: true)
       }
     }.padding(24).frame(width: 470)
   }
@@ -152,6 +155,7 @@ struct AdvancedSearch: View {
   }
 }
 
+@available(macOS 14, *)
 struct FileInspector: View {
   let model: Model
   @ViewState private var thumbnail: NSImage?
@@ -199,7 +203,7 @@ struct FileInspector: View {
             model.actions.perform("preview")
           } label: {
             Label("快速查看", systemImage: "eye")
-          }.buttonStyle(.glass)
+          }.everythingButtonStyle()
         }
       } else {
         Spacer()
@@ -239,6 +243,7 @@ struct FileInspector: View {
 }
 
 final class InspectorAnchor: NSView {}
+@available(macOS 14, *)
 struct InspectorBounds: NSViewRepresentable {
   func makeNSView(context: Context) -> InspectorAnchor { InspectorAnchor() }
   func updateNSView(_ nsView: InspectorAnchor, context: Context) {}

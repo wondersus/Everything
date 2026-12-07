@@ -50,6 +50,7 @@ enum SearchHelp {
   }
 }
 
+@available(macOS 14, *)
 struct SearchHelpView: View {
   var prefs: Preferences
   let useExample: (String) -> Void
@@ -88,7 +89,6 @@ struct SearchHelpView: View {
           }
         }.padding(.trailing, 8)
       }
-    }.buttonStyle(.glass).padding(20).frame(minWidth: 580, minHeight: 430).background(
-      Color(nsColor: .windowBackgroundColor))
+    }.everythingButtonStyle().padding(20).frame(minWidth: 580, minHeight: 430)
   }
 }

@@ -5,6 +5,7 @@ import SwiftUI
 
 // End-to-end feature checks use only disposable files and isolated preferences.
 @MainActor
+@available(macOS 14, *)
 final class FeatureCheck {
   let model: Model
   let window: NSWindow
@@ -539,13 +540,14 @@ final class FeatureCheck {
     guard let appMenu = NSApp.mainMenu?.items.first?.submenu,
       let settingsIndex = appMenu.items.firstIndex(where: { $0.keyEquivalent == "," })
     else { throw messageError("SwiftUI Settings command is missing") }
-    model.settingsTab = "index"
+    model.settingsTab = "general"
     appMenu.performActionForItem(at: settingsIndex)
     try await Task.sleep(nanoseconds: 300_000_000)
     guard let settings = NSApp.windows.first(where: {
       $0.identifier?.rawValue == "EverythingMacSettings"
     }) else { throw messageError("SwiftUI Settings window is missing") }
     try check(settings.isVisible && window.attachedSheet == nil, "Settings opens in an independent SwiftUI window")
+    try await checkSettingsTabs(settings)
     try render(settings, suffix: "preferences")
     func rootField(in view: NSView?) -> NSTextField? {
       guard let view = view else { return nil }
@@ -640,6 +642,27 @@ final class FeatureCheck {
         "Standard Command-\(key) command is available for \(name)")
     }
   }
+  private func checkSettingsTabs(_ settings: NSWindow) async throws {
+    let start = settings.frame.size
+    let tabs = [("索引", "index"), ("共享", "sharing"), ("隐私", "privacy"), ("通用", "general"), ("索引", "index")]
+    for (label, id) in tabs + tabs {
+      guard let item = settings.toolbar?.items.first(where: { $0.label == label }),
+        let action = item.action, NSApp.sendAction(action, to: item.target, from: item)
+      else {
+        throw messageError("无法操作设置顶栏的\(label)标签")
+      }
+      try await waitFor { model.settingsTab == id }
+      for _ in 0..<8 {
+        try await Task.sleep(for: .milliseconds(36))
+        let size = settings.frame.size
+        guard abs(size.width - start.width) <= 1, abs(size.height - start.height) <= 1 else {
+          throw messageError("切换到\(label)时设置窗口从\(start)变为\(size)")
+        }
+      }
+    }
+    try check(settings.isVisible, "Native Settings toolbar switches all four panes at a stable window size")
+  }
+
   func render(_ window: NSWindow, suffix: String) throws {
     guard let view = window.contentView,
       let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)

@@ -13,9 +13,11 @@ pub struct SortStatePayload {
     pub direction: SortDirectionPayload,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SortKeyPayload {
+    Automatic,
+    Relevance,
     Filename,
     FullPath,
     Size,
@@ -31,16 +33,18 @@ pub enum SortDirectionPayload {
     Desc,
 }
 
-impl From<SortKeyPayload> for search_cache::SortColumn {
-    fn from(key: SortKeyPayload) -> Self {
-        match key {
-            SortKeyPayload::Filename => Self::Filename,
-            SortKeyPayload::FullPath => Self::FullPath,
-            SortKeyPayload::Size => Self::AllocatedSize,
-            SortKeyPayload::LogicalSize => Self::Size,
-            SortKeyPayload::Mtime => Self::Mtime,
-            SortKeyPayload::Ctime => Self::Ctime,
-        }
+impl SortKeyPayload {
+    pub fn column(self) -> Option<search_cache::SortColumn> {
+        use search_cache::SortColumn;
+        Some(match self {
+            Self::Automatic | Self::Relevance => return None,
+            Self::Filename => SortColumn::Filename,
+            Self::FullPath => SortColumn::FullPath,
+            Self::Size => SortColumn::AllocatedSize,
+            Self::LogicalSize => SortColumn::Size,
+            Self::Mtime => SortColumn::Mtime,
+            Self::Ctime => SortColumn::Ctime,
+        })
     }
 }
 
@@ -101,6 +105,7 @@ mod reference {
                 .map(|value| value.get() as i64)
                 .unwrap_or(i64::MIN),
             SortKeyPayload::FullPath | SortKeyPayload::Filename => 0,
+            SortKeyPayload::Automatic | SortKeyPayload::Relevance => unreachable!("query sort has no metadata column"),
         }
     }
 
@@ -112,6 +117,7 @@ mod reference {
 
     fn compare_entries(a: &SortEntry, b: &SortEntry, sort: &SortStatePayload) -> StdOrdering {
         let ordering = match sort.key {
+            SortKeyPayload::Automatic | SortKeyPayload::Relevance => unreachable!("query sort has no static comparator"),
             SortKeyPayload::FullPath => a
                 .path_key
                 .cmp(&b.path_key)
@@ -193,7 +199,7 @@ mod reference {
                         cache
                             .sort_results(
                                 &mut actual,
-                                key.into(),
+                                key.column().unwrap(),
                                 matches!(direction, SortDirectionPayload::Desc),
                                 search_cancel::CancellationToken::noop(),
                             )
@@ -206,7 +212,7 @@ mod reference {
                         if step == 1 {
                             let all_sorted = cache
                                 .search_empty_sorted(
-                                    key.into(),
+                                    key.column().unwrap(),
                                     matches!(direction, SortDirectionPayload::Desc),
                                     search_cancel::CancellationToken::noop(),
                                 )

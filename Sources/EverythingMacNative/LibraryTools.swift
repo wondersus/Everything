@@ -8,6 +8,7 @@ struct RunRecord: Identifiable, Codable {
   var id: String { path }
 }
 
+@available(macOS 14, *)
 extension SearchLibrary {
   /// Expand a complete macro token outside quotes. A visited set catches bookmark cycles.
   func expandedQuery(_ source: String) throws -> String {
@@ -57,6 +58,7 @@ extension SearchLibrary {
   }
 }
 
+@available(macOS 14, *)
 struct LibraryActivityView: View {
   let model: Model
   let pane: Int
@@ -112,6 +114,6 @@ struct LibraryActivityView: View {
           }
         }
       }
-    }.controlSize(.small).buttonStyle(.glass)
+    }.controlSize(.small).everythingButtonStyle()
   }
 }

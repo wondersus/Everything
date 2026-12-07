@@ -59,6 +59,7 @@ struct Usage {
   }
 }
 
+@available(macOS 14, *)
 extension Model {
   /// Logs every five minutes how much CPU time the app used and what it was doing,
   /// so that a busy app can be explained afterwards.

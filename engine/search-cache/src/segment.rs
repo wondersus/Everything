@@ -41,6 +41,7 @@ pub(crate) enum SegmentMatcherConcrete {
         raw: Regex,
         nfc: Regex,
     },
+    FoldedRegex(Regex),
 }
 
 pub(crate) fn is_normalization_inert(value: &str) -> bool {
@@ -93,6 +94,13 @@ impl SegmentMatcherConcrete {
                 false
             }
             SegmentMatcherConcrete::Regex { regex } => regex.is_match(candidate),
+            SegmentMatcherConcrete::FoldedRegex(regex) => {
+                if candidate.is_ascii() {
+                    regex.is_match(candidate)
+                } else {
+                    regex.is_match(&crate::cache::modes::fold(candidate))
+                }
+            }
             SegmentMatcherConcrete::RegexNormalized { raw, nfc } => {
                 if raw.is_match(candidate) {
                     return true;
@@ -161,6 +169,32 @@ pub(crate) fn build_segment_matchers(
             Segment::Concrete(concrete) => build_concrete_segment_matcher(concrete, options),
         })
         .collect()
+}
+
+pub(crate) fn build_modified_segment_matchers(
+    segments: &[Segment<'_>],
+    options: SearchOptions,
+    whole_word: bool,
+    fold: bool,
+) -> Result<Vec<SegmentMatcher>, regex::Error> {
+    segments.iter().map(|segment| {
+        let concrete = match segment {
+            Segment::GlobStar => return Ok(SegmentMatcher::GlobStar),
+            Segment::Star => return Ok(SegmentMatcher::Star),
+            Segment::Concrete(concrete) => concrete,
+        };
+        let value = concrete.as_value();
+        let value = if fold { Cow::Owned(crate::cache::modes::fold(value)) } else { Cow::Borrowed(value) };
+        let pattern = concrete_regex_pattern(segment_kind(concrete), &value, value.contains(['*', '?']));
+        let pattern = if whole_word { format!(r"\b(?:{pattern})\b") } else { pattern };
+        let matcher = if fold {
+            let regex = RegexBuilder::new(&pattern).case_insensitive(options.case_insensitive).build()?;
+            SegmentMatcherConcrete::FoldedRegex(regex)
+        } else {
+            build_regex_matcher(&pattern, options)?
+        };
+        Ok(SegmentMatcher::Concrete(matcher))
+    }).collect()
 }
 
 fn concrete_regex_pattern(kind: SegmentKind, value: &str, is_wildcard: bool) -> String {

@@ -83,7 +83,7 @@ pub fn finder_path(path: &Path) -> Cow<'_, Path> {
 
 pub struct Privacy {
     home: PathBuf,
-    personal: Vec<PathBuf>,
+    personal: [OnceLock<PathBuf>; PERSONAL_FOLDERS.len()],
     local_volumes: bool,
 }
 
@@ -93,7 +93,7 @@ pub fn policy() -> &'static Privacy {
     POLICY.get_or_init(|| Privacy::new(std::env::home_dir().unwrap_or_default(), Vec::new(), false))
 }
 
-/// Set once, before any index or watcher starts. A changed preference applies at relaunch.
+/// Set the account and initial scope before any index or watcher starts.
 pub fn configure(home: PathBuf, personal: Vec<PathBuf>, local_volumes: bool) {
     let _ = POLICY.set(Privacy::new(home, personal, local_volumes));
 }
@@ -120,11 +120,27 @@ fn library(name: &OsStr) -> bool {
 
 impl Privacy {
     fn new(home: PathBuf, personal: Vec<PathBuf>, local_volumes: bool) -> Self {
-        Self { home, personal, local_volumes }
+        let policy = Self { home, personal: Default::default(), local_volumes };
+        for path in personal {
+            policy.allow_personal(path);
+        }
+        policy
     }
 
-    pub fn personal(&self) -> &[PathBuf] {
-        &self.personal
+    pub fn personal(&self) -> impl Iterator<Item = &PathBuf> {
+        self.personal.iter().filter_map(OnceLock::get)
+    }
+
+    /// A live app may add one standard folder after macOS grants access.
+    pub fn allow_personal(&self, path: PathBuf) -> bool {
+        if !self.home.is_absolute() || path.parent() != Some(self.home.as_path()) {
+            return false;
+        }
+        let Some(slot) = path.file_name().and_then(|name| {
+            PERSONAL_FOLDERS.iter().position(|folder| same(name, folder))
+        }) else { return false };
+        self.personal[slot].get_or_init(|| path);
+        true
     }
 
     pub fn local_volumes(&self) -> bool {
@@ -170,7 +186,7 @@ impl Privacy {
         {
             return false;
         }
-        !self.personal.iter().any(|allowed| below(path, allowed))
+        !self.personal().any(|allowed| below(path, allowed))
     }
 
     /// A parent has already been admitted during traversal. Only check the entry itself.

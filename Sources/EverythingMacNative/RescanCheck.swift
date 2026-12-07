@@ -3,6 +3,7 @@ import AppKit
 /// Loads a copy of a saved index with the saved scope, rescans it, and measures
 /// searches and row loads while the rescan runs:
 /// `--rescan-check REPORT INDEX`. Preferences and the index copy stay isolated.
+@available(macOS 14, *)
 final class RescanCheck {
   enum Waiting { case typing, search, page }
   let model: Model

@@ -3,15 +3,24 @@ use everything_mac_syntax::{ArgumentKind, ExtendedFilter, FilterArgument};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 const PATH: u8 = 1;
-const WORD: u8 = 2;
-const REGEX: u8 = 4;
-const FOLD: u8 = 8;
+pub(super) const WORD: u8 = 2;
+pub(super) const REGEX: u8 = 4;
+pub(super) const FOLD: u8 = 8;
 
 pub(crate) fn fold(text: &str) -> String {
     text.nfd().filter(|c| !is_combining_mark(*c)).collect()
 }
 
 fn matching_term(text: &str, flags: u8, raw_regex: bool) -> Expr {
+    if !raw_regex && flags & PATH == 0 && text.contains('/') {
+        return Expr::Term(Term::Filter(Filter {
+            kind: FilterKind::Extended(ExtendedFilter::SegmentedPath {
+                whole_word: flags & WORD != 0,
+                fold: flags & FOLD != 0,
+            }),
+            argument: Some(FilterArgument { raw: text.to_owned(), kind: ArgumentKind::Bare }),
+        }));
+    }
     let value = if flags & FOLD != 0 {
         fold(text)
     } else {
@@ -67,6 +76,19 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<SearchOutcome> {
+        // A single filename predicate has the same meaning with or without a
+        // type filter. Reduce that candidate set before inspecting item types.
+        if category == "folder:" && flags & REGEX == 0
+            && parse_query(query).is_ok_and(|parsed| matches!(parsed.expr, Expr::Term(Term::Word(_))))
+        {
+            let mut outcome = self.configured_search(query, directory, "", flags, options, token)?;
+            if let Some(matches) = outcome.nodes.take() {
+                outcome.nodes = self.evaluate_type_filter(
+                    NodeFileType::Dir, Some(matches), None, options, token,
+                )?;
+            }
+            return Ok(outcome);
+        }
         if flags == 0 && category.is_empty() {
             return self.search_query_with_options(
                 SearchQuery {

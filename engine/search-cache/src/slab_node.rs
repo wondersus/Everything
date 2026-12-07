@@ -5,12 +5,14 @@ use serde::{
     de::{self, SeqAccess, Visitor},
     ser::SerializeTuple,
 };
-use std::{fmt, num::NonZeroU32};
+use std::{fmt, num::NonZeroU32, ptr::NonNull};
 use thin_vec::ThinVec;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct NameAndParent {
-    ptr: *const u8,
+    // Every interned name has a non-null address, including the empty name.
+    // Slab entries can use null to represent a vacant slot without another word.
+    ptr: NonNull<u8>,
     // Length of the filename should not be larger than 256 chars(macOS, Linux,
     // Window, BSD) should be enough.
     len: u32,
@@ -76,15 +78,16 @@ impl NameAndParent {
         parent: OptionSlabIndex,
     ) -> Result<Self, &'static str> {
         let len = len.try_into().map_err(|_| "filename length exceeds u32")?;
+        let ptr = NonNull::new(ptr.cast_mut()).ok_or("filename address is null")?;
         Ok(Self { ptr, len, parent })
     }
 
     pub(crate) fn raw_name(&self) -> (*const u8, usize) {
-        (self.ptr, self.len as usize)
+        (self.ptr.as_ptr(), self.len as usize)
     }
 
     pub(crate) fn as_str(&self) -> &'static str {
-        unsafe { std::str::from_raw_parts(self.ptr, self.len as usize) }
+        unsafe { std::str::from_raw_parts(self.ptr.as_ptr(), self.len as usize) }
     }
 
     pub(crate) fn parent(&self) -> Option<SlabIndex> {

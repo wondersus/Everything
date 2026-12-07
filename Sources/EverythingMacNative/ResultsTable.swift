@@ -120,6 +120,7 @@ final class ResultsView: NSTableView {
 
 }
 
+@available(macOS 14, *)
 struct ResultsTable: NSViewRepresentable {
   /// Column identifiers and default widths, in their initial display order.
   static let columns: [(name: String, width: CGFloat)] = [
@@ -127,6 +128,7 @@ struct ResultsTable: NSViewRepresentable {
   ]
   let model: Model
   let inlineInspector: Bool
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   func makeCoordinator() -> Coordinator { Coordinator(model) }
   func makeNSView(context: Context) -> NSScrollView {
     let scroll = NSScrollView()
@@ -222,6 +224,11 @@ struct ResultsTable: NSViewRepresentable {
     return scroll
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
+    if #available(macOS 26, *), let table = context.coordinator.table {
+      let background: NSColor = reduceTransparency ? .controlBackgroundColor : .clear
+      if table.backgroundColor != background { table.backgroundColor = background }
+      if scroll.drawsBackground != reduceTransparency { scroll.drawsBackground = reduceTransparency }
+    }
     context.coordinator.fitInspector(inlineInspector)
     context.coordinator.update()
   }
@@ -297,12 +304,14 @@ struct ResultsTable: NSViewRepresentable {
       if replaced && !model.backgroundResult { table.deselectAll(nil) }
       let oldCount = table.numberOfRows
       var redrawTable = !model.backgroundResult || oldCount != model.total
+      var reloaded = false
       if oldCount != model.total {
         // AppKit's row-count notification enumerates each removed index. A fresh binding
         // of one viewport costs less than millions of individual insertions or deletions.
         let viewportRows = max(1, table.rows(in: table.visibleRect).length)
         if abs(oldCount - model.total) > max(128, viewportRows * 4) {
           table.reloadData()
+          reloaded = true
         } else {
           NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
@@ -324,7 +333,16 @@ struct ResultsTable: NSViewRepresentable {
         }
         model.restoredSelection = nil
       }
-      let damage = updateCells(table, replaced: replaced, trackDamage: replaced && !redrawTable)
+      let damage: NSRect
+      if reloaded {
+        // After reloadData, AppKit asks for each visible cell with the new generation.
+        // Keep the viewport warm without binding the same cells a second time.
+        model.dirtyRows.removeAll()
+        visibleRowsChanged()
+        damage = .null
+      } else {
+        damage = updateCells(table, replaced: replaced, trackDamage: replaced && !redrawTable)
+      }
       guard replaced else { return }
       if redrawTable {
         table.needsDisplay = true
@@ -525,14 +543,15 @@ struct ResultsTable: NSViewRepresentable {
       let state = "\(model.sortKey):\(model.sortAscending)"
       guard displayedSort != state else { return }
       displayedSort = state
+      var sortedColumn: NSTableColumn?
       for column in table.tableColumns {
         let selected = Preferences.sortColumns[column.identifier.rawValue] == model.sortKey
         let image = selected ? NSImage(named: model.sortAscending
           ? "NSAscendingSortIndicator" : "NSDescendingSortIndicator") : nil
         table.setIndicatorImage(image, in: column)
-        if selected { table.highlightedTableColumn = column }
+        if selected { sortedColumn = column }
       }
-      if model.sortKey.isEmpty { table.highlightedTableColumn = nil }
+      table.highlightedTableColumn = sortedColumn
     }
     func tableViewColumnDidResize(_ notification: Notification) {
       guard !adjustingWidths, wideLayout == nil, let table else { return }

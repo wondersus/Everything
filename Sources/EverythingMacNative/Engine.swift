@@ -57,10 +57,12 @@ struct Reply: Decodable {
 
 enum OpenIndexError: LocalizedError {
   case checkpoint(Error)
+  case permission(Error)
   case open(Error)
   var errorDescription: String? {
     switch self {
     case .checkpoint(let error): return error.localizedDescription
+    case .permission(let error): return error.localizedDescription
     case .open(let error): return error.localizedDescription
     }
   }
@@ -83,10 +85,18 @@ final class Engine {
   let queue = DispatchQueue(label: "everything.mac.engine", qos: .userInitiated)
   // Scans build a separate index, so the current one stays searchable meanwhile.
   private let scanQueue = DispatchQueue(label: "everything.mac.scan", qos: .userInitiated)
-  private var handle: OpaquePointer? { didSet { cn_ipc_bind(handle) } }
-  func configureLocalSearch(_ enabled: Bool, completion: @escaping (LocalSearchAccess?) -> Void) {
+  private var appliedSort: String?
+  private var appliedOmissions: [String]?
+  private var handle: OpaquePointer? {
+    didSet {
+      appliedSort = nil
+      appliedOmissions = nil
+      cn_ipc_bind(handle)
+    }
+  }
+  func configureLocalSearch(_ enabled: Bool, granted: UInt8 = 0, completion: @escaping (LocalSearchAccess?) -> Void) {
     queue.async {
-      let access = (try? decode(cn_configure_local_folders(enabled)))?.local_search
+      let access = (try? decode(cn_configure_local_folders_with_grants(enabled, granted)))?.local_search
       DispatchQueue.main.async { completion(access) }
     }
   }
@@ -149,7 +159,8 @@ final class Engine {
   /// With `keepCurrent`, the loaded index is replaced only after `path` opens,
   /// so a failed save or open leaves it usable; `saveCurrent` checkpoints it first.
   func open(
-    _ path: String, keepCurrent: Bool = false, saveCurrent: Bool = false,
+    _ path: String, keepCurrent: Bool = false, saveCurrent: Bool = false, updatePersonalScope: Bool = false,
+    activatingFolder: PersonalFolder? = nil,
     completion: @escaping (Result<Reply, Error>) -> Void
   ) {
     cn_cancel()
@@ -162,12 +173,19 @@ final class Engine {
           return
         }
       }
+      if let folder = activatingFolder {
+        do { try PersonalFolderAccess.activate(folder) }
+        catch {
+          DispatchQueue.main.async { completion(.failure(OpenIndexError.permission(error))) }
+          return
+        }
+      }
       if !keepCurrent {
         cn_engine_close(self.handle)
         self.handle = nil
       }
       var replacement: OpaquePointer?
-      let result = Result { try path.withCString { try decode(cn_engine_open($0, &replacement)) } }
+      let result = Result { try path.withCString { try decode(cn_engine_open_scoped($0, updatePersonalScope, &replacement)) } }
         .mapError { OpenIndexError.open($0) as Error }
       if case .success = result {
         cn_engine_close(self.handle)
@@ -187,8 +205,14 @@ final class Engine {
     let request = SearchRequest()
     queue.async {
       let result = Result { () throws -> (Reply, [Row]) in
-        _ = try decode(cn_set_omissions(self.handle, jsonString(omitted)))
-        _ = try sort.withCString { try decode(cn_sort(self.handle, $0)) }
+        if self.appliedOmissions != omitted {
+          _ = try decode(cn_set_omissions(self.handle, jsonString(omitted)))
+          self.appliedOmissions = omitted
+        }
+        if self.appliedSort != sort {
+          _ = try sort.withCString { try decode(cn_sort(self.handle, $0)) }
+          self.appliedSort = sort
+        }
         let reply = try query.withCString { q in
           try directory.withCString { d in
             try category.withCString { try decode(cn_search_ex(self.handle, request.pointer, generation, q, d, sensitive, flags, $0)) }
@@ -248,6 +272,7 @@ struct Sample: Codable {
   let rows: Int
 }
 
+@available(macOS 14, *)
 @Observable final class Model {
   var query = ""
   var directory = ""
@@ -291,6 +316,8 @@ struct Sample: Codable {
   /// Selected Settings tab; kept on the model so it survives Settings sessions.
   var settingsTab = "general"
   var localSearchAccess: LocalSearchAccess?
+  var folderGrantPending = false
+  var folderAccessError: String?
   /// The results table has keyboard focus; gates file commands in the menu bar.
   var resultsFocused = false
   @ObservationIgnored var suppressedHistoryState: SearchState?
@@ -448,7 +475,7 @@ struct Sample: Codable {
     let automaticRescanPaused: Bool
   }
 
-  func load(restoringOnFailure previous: LoadedIndex? = nil) {
+  func load(restoringOnFailure previous: LoadedIndex? = nil, activatingFolder: PersonalFolder? = nil) {
     debounceWork?.cancel()
     debounceWork = nil
     indexEpoch &+= 1
@@ -479,12 +506,18 @@ struct Sample: Codable {
     snapshotDate = (attributes?[.modificationDate] as? Date)?.formatted() ?? "Unavailable"
     let saveCurrent = previous.map { !$0.snapshotOnly && !$0.rescanNeeded } ?? false
     engine.open(
-      path, keepCurrent: previous != nil, saveCurrent: saveCurrent
+      path, keepCurrent: previous != nil, saveCurrent: saveCurrent, updatePersonalScope: !snapshotOnly,
+      activatingFolder: activatingFolder
     ) { [weak self] result in
       guard let self = self, !self.closed, self.indexEpoch == epoch else { return }
       self.loading = false
       switch result {
       case .success(let reply):
+        if let folder = activatingFolder, let access = self.localSearchAccess {
+          var folders = access.folders
+          folders[folder.key] = .available
+          self.localSearchAccess = LocalSearchAccess(mode: .available, folders: folders)
+        }
         self.root = reply.root ?? self.prefs.root
         self.loadedIgnores = reply.ignores ?? []
         self.loadedIncludes = reply.includes ?? []
@@ -539,11 +572,18 @@ struct Sample: Codable {
           if case OpenIndexError.checkpoint(let saveError) = error {
             self.error =
               "Cannot save the current index before switching: \(saveError.localizedDescription). The current index is still loaded."
+          } else if case OpenIndexError.permission(let permissionError) = error {
+            self.folderAccessError = permissionError.localizedDescription
           } else {
             self.error =
               "Cannot open \((path as NSString).lastPathComponent): \(error.localizedDescription). The current index is still loaded."
           }
           self.showNotices()
+          return
+        }
+        if case OpenIndexError.permission(let permissionError) = error {
+          self.folderAccessError = permissionError.localizedDescription
+          self.status = "无法加入已选目录"
           return
         }
         if !self.snapshotOnly {
@@ -577,6 +617,10 @@ struct Sample: Codable {
     generation &+= 1  // reject replies immediately, including during debounce
     pendingDraw = nil
     cn_cancel()
+    if prefs.debounce == 0 {
+      submit()
+      return
+    }
     let work = DispatchWorkItem { [weak self] in self?.submit() }
     debounceWork = work
     DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(prefs.debounce), execute: work)
@@ -605,7 +649,8 @@ struct Sample: Codable {
       generation: ticket,
       firstRow: background ? (visibleStart / 128) * 128 : 0,
       sort: sortKey.isEmpty
-        ? "null" : jsonString(["key": sortKey, "direction": sortAscending ? "asc" : "desc"]),
+        ? #"{"key":"automatic","direction":"desc"}"#
+        : jsonString(["key": sortKey, "direction": sortAscending ? "asc" : "desc"]),
       flags: matchFlags, category: collection.query, omitted: library.omitted
     ) { [weak self] result in
       guard let self = self, !self.closed, self.generation == ticket else { return }
@@ -621,6 +666,7 @@ struct Sample: Codable {
       }
     }
   }
+
 
   // Keep the displayed rows and highlight together until remapping is complete.
   // A click while the search runs wins: reconcile after its queued selection write.
@@ -671,7 +717,7 @@ struct Sample: Codable {
     displayedGeneration = ticket
     cancelMetadata()
     metadataRevision &+= 1
-    self.rows = Dictionary(uniqueKeysWithValues: rows.map { ($0.index, $0) })
+    self.rows = Dictionary(uniqueKeysWithValues: rows.lazy.map { ($0.index, $0) })
     visibleRowsStale = false
     pendingPageRevision.removeAll()
     pendingDraw = ticket

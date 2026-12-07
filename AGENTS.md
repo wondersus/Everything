@@ -1,6 +1,6 @@
 # Everything 开发交接
 
-Everything 是独立的 macOS 本地搜索应用。用户界面为简体中文，系统框架是 macOS 27 SwiftUI / AppKit / CoreServices。活动窗口、`wx` 和远程服务共用 Rust 查询实现。先读 [README](README.md)、[功能差异](docs/COMPATIBILITY.md) 与[验收记录](docs/VALIDATION.md)、[液态玻璃指南](docs/LIQUID_GLASS_GUIDE.md)与[发行交接](CONTRIBUTING.md)。Windows 兼容结论按可重现行为逐项维护。
+Everything 是独立的 macOS 本地搜索应用，使用 macOS 27 SDK 构建，在 macOS 12 起运行。macOS 12 和 13 使用 AppKit 窗口，macOS 14 起使用 SwiftUI 完整工作区。活动窗口、`wx` 和远程服务共用 Rust 查询实现。先读 [README](README.md)、[功能差异](docs/COMPATIBILITY.md) 与[验收记录](docs/VALIDATION.md)、[液态玻璃指南](docs/LIQUID_GLASS_GUIDE.md)与[发行交接](CONTRIBUTING.md)。Windows 兼容结论按可重现行为逐项维护。
 
 ## 构建和定位
 
@@ -17,7 +17,7 @@ Everything 是独立的 macOS 本地搜索应用。用户界面为简体中文�
 
 | 要改什么 | 首选入口 |
 | --- | --- |
-| 原生窗口、键盘、系统服务 | Sources/EverythingMacNative/App.swift、SystemIntegration.swift、ActivationShortcut.swift |
+| 原生窗口、键盘、系统服务 | Sources/EverythingMacNative/App.swift、ClassicApplication.swift、NativeStyles.swift、SystemIntegration.swift |
 | 中文字排、字体注册、色彩、图标 | Typography.swift、WorkspaceView.swift、Resources/Fonts、Resources/AppIcon.icns；参见[品牌资料](docs/DESIGN.md) |
 | 搜索栏、详情、表格、选择和分页 | SearchField.swift、DisplayPath.swift、SearchTools.swift、ResultsTable.swift、Engine.swift、LiveModel.swift |
 | 搜索标签页、书签、宏和历史 | SearchTabs.swift、SearchLibrary.swift、LibraryTools.swift |
@@ -26,7 +26,7 @@ Everything 是独立的 macOS 本地搜索应用。用户界面为简体中文�
 | 语法、语义、结果集合和排序 | engine/everything-mac-syntax、engine/search-cache/src/query、sort_index.rs、bridge/src/sort.rs |
 | 文件清单和导出 | engine/search-cache/src/file_list.rs、bridge/src/export.rs、CatalogActions.swift |
 | C ABI 和本地查询接口 | Sources/CNative/include/everything_mac_native.h、bridge/src/lib.rs、bridge/src/ipc.rs |
-| CLI、后台服务、HTTP/ETP | bridge/src/bin/wx.rs、bin/monitor、bin/remote、bridge/src/service、SharingView.swift |
+| CLI、后台服务、HTTP/ETP | bridge/src/cli.rs、bin/monitor、bin/remote、bridge/src/service、SharingView.swift |
 
 表格中的简写 Swift 文件都在 Sources/EverythingMacNative 下，Rust 相对路径以相应 crate 根为准。模块沿用了上游部分文件名。产品名、Bundle ID、数据目录和发行包属于本项目。
 
@@ -38,6 +38,7 @@ Everything 是独立的 macOS 本地搜索应用。用户界面为简体中文�
 - 连续字面量优化只复用可证明为原结果子集的查询。新增运算符、大小写规则、类别、隐藏规则或排序后，同一夹具上比较完整搜索与优化路径的命中集合。空输入、取消、退格、大小写、同名跨目录和事件插入都值得覆盖。
 - 正文和哈希按需读取。文件类型从打开的句柄再次确认。对离线清单保留原始属性和路径，适配层的真实文件读取能力分开处理。网络下载目录用能力句柄限制，索引查询范围与可下载目录是两个设置。
 - 普通扫描、旧快照和后台目录观察共用 `fswalk::privacy`。目录名必须在读取属性、图标或子项之前分类。macOS 的递归 FSEvents 会在交付回调前检查路径，禁止对含隐私目录的整棵树订阅。目录通知与分批核对的回归入口是 `Tests/privacy_scope.py`。
+- `PersonalFolderAccess.swift` 只在用户选择一个标准目录时主动请求其系统授权。授权记录绑定当前应用签名。单次授权只允许扩展所选目录，补建时共用启动恢复的隐私策略和旧索引。生效前仍检查本地卷、重定向和云端标记。
 - 字体按进程从 Bundle 注册。修改字形时核对 PostScript 名称和实际 NSTextField / NSTableCellView 字体。主窗口使用系统玻璃材质，保留减少动态效果和降低透明度的分支。改搜索框时须从真实窗口比较占位、编辑和失焦三种字形的上下留白。截图测量入口为 SearchInkCheck.swift。
 - GUI 书签和配置的新增字段需要兼容旧 JSON。网络或快照的接口变更要同步更新使用手册。新语法通常同时影响高级搜索、CLI、IPC 和协议服务，避免为不同入口各写一套解释器。
 

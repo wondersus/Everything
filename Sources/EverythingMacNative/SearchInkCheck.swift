@@ -1,6 +1,7 @@
 import AppKit
 
 /// Read the composited pixels in window coordinates. Bitmap row zero is the top of the image.
+@available(macOS 14, *)
 @MainActor enum SearchInkCheck {
   struct Sample {
     let contrast: Double

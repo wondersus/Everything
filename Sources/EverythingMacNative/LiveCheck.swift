@@ -3,6 +3,7 @@ import CNative
 import Quartz
 
 // Real native window + Rust + FSEvents integration. Owns only disposable files.
+@available(macOS 14, *)
 final class LiveCheck {
   let model: Model
   let output: String

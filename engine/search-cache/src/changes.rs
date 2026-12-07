@@ -544,11 +544,7 @@ impl SearchCache {
             self.file_nodes.try_remove(id);
             self.sort_indexes.changed(id);
             // A later node in this slot must not match identities of this one.
-            let slot = id.get();
-            if slot >= self.slot_generations.len() {
-                self.slot_generations.resize(slot + 1, 0);
-            }
-            self.slot_generations[slot] = self.slot_generations[slot].wrapping_add(1);
+            self.slot_generations.removed(id);
         }
         // Free the names no node has any more only now that the removed nodes are
         // gone: finding their postings by path read the names of their folders.

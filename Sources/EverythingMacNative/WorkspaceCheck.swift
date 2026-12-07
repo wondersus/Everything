@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Exercises the live window on an isolated fixture. Only this application's window is captured.
 @MainActor
+@available(macOS 14, *)
 enum WorkspaceCheck {
   static func run(_ model: Model, _ window: NSWindow, _ output: URL) {
     Task {
@@ -22,6 +23,13 @@ enum WorkspaceCheck {
         guard let table = descendant(ResultsView.self, window.contentView),
           let field = descendant(QueryTextField.self, window.contentView)
         else { throw messageError("Missing native results table or search field") }
+        if #available(macOS 26, *) {
+          let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+          let background: NSColor = solid ? .controlBackgroundColor : .clear
+          guard table.backgroundColor == background, table.enclosingScrollView?.drawsBackground == solid
+          else { throw messageError("结果表的背景与当前透明度设置不符") }
+          checked.append("The native table uses the window material or the system solid background")
+        }
         guard
           field.font?.fontName == BrandType.native(17).fontName,
           let item = table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTableCellView,
@@ -138,16 +146,35 @@ enum WorkspaceCheck {
           throw messageError("清除后输入焦点异常")
         }
         checked.append("Real clear button empties the query, retains focus and restores results")
+        if #available(macOS 26, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+          try await checkFolderFilterSurface(inputView, model: model, window: window, output: output)
+          checked.append("The folder and match filters render as separate circular controls in every file category")
+        }
         model.collection = .documents
         try await wait { model.total > 0 && model.total < total && !model.searching }
         checked.append("Sidebar category narrows the complete result set")
         table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         try await wait { model.selectionCount == 1 && !model.selectedPaths.isEmpty }
-        model.inspectOpen = true
         NSApp.appearance = NSAppearance(named: .darkAqua)
-        try await wait {
-          (descendant(InspectorAnchor.self, window.contentView)?.visibleRect.width ?? 0) > 205
+        guard let content = window.contentView else { throw messageError("主窗口内容缺失") }
+        let trailingEdge = content.convert(content.bounds, to: nil).maxX
+        @MainActor func inspectorReveal() -> CGFloat {
+          guard let anchor = descendant(InspectorAnchor.self, content) else { return 0 }
+          return trailingEdge - anchor.convert(NSPoint.zero, to: nil).x
         }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        var sawSlide = false
+        model.inspectOpen = true
+        try await wait {
+          let revealed = inspectorReveal()
+          sawSlide = sawSlide || (8..<205).contains(revealed)
+          return revealed >= 220
+        }
+        guard sawSlide != reduceMotion else {
+          throw messageError(reduceMotion ? "减少动态效果时右栏仍然滑动" : "右栏未从右缘滑入")
+        }
+        checked.append(
+          reduceMotion ? "Inspector opens immediately with Reduce Motion" : "Inspector slides in from the trailing edge")
         model.focusSearch()
         try await wait { model.activeQueryEditor != nil }
         try await capture(window, output, "dark")
@@ -165,6 +192,12 @@ enum WorkspaceCheck {
         try checkInput("high-contrast-mixed", image: "high-contrast")
         NSApp.appearance = NSAppearance(named: .darkAqua)
         model.inspectOpen = false
+        try await wait { inspectorReveal() < 205 }
+        model.inspectOpen = true
+        try await wait { inspectorReveal() >= 220 }
+        model.inspectOpen = false
+        try await wait { descendant(InspectorAnchor.self, window.contentView) == nil }
+        checked.append("Inline inspector reopens mid-transition and clears when closed")
         model.collection = .all
         input("unlikely-to-exist-fixture-48613")
         try await wait { model.total == 0 && !model.searching }
@@ -298,6 +331,39 @@ enum WorkspaceCheck {
       }
     }
   }
+  @available(macOS 26, *)
+  private static func checkFolderFilterSurface(
+    _ input: QueryInputView, model: Model, window: NSWindow, output: URL
+  ) async throws {
+    let appearance = NSApp.appearance
+    defer {
+      NSApp.appearance = appearance
+      model.collection = .all
+    }
+    NSApp.appearance = NSAppearance(named: .darkAqua)
+    for collection in FileCollection.allCases {
+      model.collection = collection
+      let name = "folder-filter-" + collection.rawValue
+      try await capture(window, output, name)
+      let png = output.appendingPathComponent(name + ".png")
+      guard let image = NSBitmapImageRep(data: try Data(contentsOf: png)) else {
+        throw messageError("缺少文件夹按钮窗口截图")
+      }
+      let field = input.convert(input.bounds, to: nil)
+      let scale = CGFloat(image.pixelsWide) / window.frame.width
+      // Sample above the symbols across the gap, the folder circle, the second gap, and the match circle.
+      let y = image.pixelsHigh - Int(((field.midY + 10) * scale).rounded())
+      func brightness(at offset: CGFloat) -> CGFloat? {
+        let x = Int(((field.maxX + offset) * scale).rounded())
+        guard let rgb = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
+        return (rgb.redComponent + rgb.greenComponent + rgb.blueComponent) / 3
+      }
+      guard let leadingGap = brightness(at: 5), let folder = brightness(at: 27),
+        let middleGap = brightness(at: 54), let match = brightness(at: 74),
+        min(folder, match) - max(leadingGap, middleGap) >= 0.025
+      else { throw messageError("搜索框旁的两个筛选按钮未保持独立的圆形轮廓 \(collection.title)") }
+    }
+  }
   private static func checkEmptyComposition(
     _ host: QueryInputView, model: Model, window: NSWindow, output: URL
   ) async throws {
@@ -360,6 +426,14 @@ enum WorkspaceCheck {
     window.displayIfNeeded()
     try await Task.sleep(for: .milliseconds(460))
     let output = folder.appendingPathComponent(name + ".png")
+    guard #available(macOS 14.4, *) else {
+      guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+      else { throw messageError("找不到当前应用的可截图窗口") }
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+      guard let png = bitmap.representation(using: .png, properties: [:]) else { throw messageError("PNG 编码失败") }
+      try png.write(to: output)
+      return
+    }
     let content = try await SCShareableContent.currentProcess
     guard
       let owned = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) })

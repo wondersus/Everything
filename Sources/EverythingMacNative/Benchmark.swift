@@ -2,6 +2,7 @@ import AppKit
 import CNative
 
 // First draw and inter-draw intervals are proxies, not measured display scanout.
+@available(macOS 14, *)
 final class Benchmark {
   let model: Model
   weak var window: NSWindow?
@@ -23,6 +24,9 @@ final class Benchmark {
   }
   func start() {
     started = ProcessInfo.processInfo.systemUptime
+    // The synthetic immediate-submit phase changes the field and explicitly
+    // submits it ten milliseconds later. Keep its background debounce separate.
+    model.prefs.debounce = 35
     model.onDraw = { [weak self] sample in self?.advance(sample) }
     DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
       guard let self = self else { return }
@@ -144,7 +148,7 @@ enum Probe {
     let args = CommandLine.arguments
     let path =
       args.firstIndex(of: "--index").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
-      ?? Preferences.snapshotIndex
+      ?? IndexLocation.existingIndex(in: AppProfile.directory)
     var engine: OpaquePointer?
     do {
       let loaded = try path.withCString { try decode(cn_engine_open($0, &engine)) }

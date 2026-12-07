@@ -1,6 +1,7 @@
 import AppKit
 
 // Measures how long real visible cells retain Loading… after scrolling a saved index.
+@available(macOS 14, *)
 final class ScrollCheck {
   let model: Model
   weak var window: NSWindow?

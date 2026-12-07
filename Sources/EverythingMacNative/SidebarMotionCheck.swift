@@ -3,6 +3,7 @@ import QuartzCore
 import SwiftUI
 
 /// Only diagnostics install markers. Button clicks use the normal AppKit event queue.
+@available(macOS 14, *)
 struct SidebarProbeAnchor: NSViewRepresentable {
   let title: String
   func makeNSView(context: Context) -> NSView {
@@ -13,6 +14,7 @@ struct SidebarProbeAnchor: NSViewRepresentable {
   func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+@available(macOS 14, *)
 @MainActor final class SidebarMotionCheck: NSObject {
   nonisolated static let enabled = CommandLine.arguments.contains("--motion-check")
   private var previous: CFTimeInterval?

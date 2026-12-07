@@ -7,6 +7,7 @@ struct RenameItem: Identifiable {
   var id: String { source.path }
 }
 
+@available(macOS 14, *)
 enum FileBatch {
   static func plan(_ paths: [String], find: String, replacement: String, regex: Bool) throws
     -> [RenameItem]
@@ -90,6 +91,7 @@ enum FileBatch {
   }
 }
 
+@available(macOS 14, *)
 struct BatchRenameView: View {
   let model: Model
   @ViewState private var find = ""
@@ -127,17 +129,18 @@ struct BatchRenameView: View {
       }
       HStack {
         Spacer()
-        Button("取消") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
+        Button("取消") { dismiss() }.everythingButtonStyle().keyboardShortcut(.cancelAction)
         Button("应用重命名") {
           dismiss()
           model.actions.run { try FileBatch.apply(plan) }
-        }.buttonStyle(.glassProminent).tint(BrandType.action).keyboardShortcut(.defaultAction)
+        }.everythingButtonStyle(prominent: true).keyboardShortcut(.defaultAction)
           .disabled(plan.isEmpty)
       }
     }.padding(24).frame(minWidth: 530, minHeight: 430)
   }
 }
 
+@available(macOS 14, *)
 extension FileActions {
   func chooseTransfer(_ paths: [String], move: Bool) {
     let panel = NSOpenPanel()

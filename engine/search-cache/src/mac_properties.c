@@ -60,8 +60,8 @@ bool wx_is_login_home(const char *home) {
     return !strcasecmp(home, entry->pw_dir);
 }
 
-/* Called only for the standard folders under the permitted home.
-   The check uses directory attributes and a descriptor without enumerating children. */
+/* Inspect the standard directory itself before opening it or querying its index.
+   None of these checks visit its children. */
 int wx_personal_folder_status(const char *path) {
     struct stat st;
     struct statfs mount;

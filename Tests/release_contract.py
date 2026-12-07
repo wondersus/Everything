@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import pathlib
 import plistlib
+import re
 import subprocess
 import sys
 import tarfile
@@ -19,7 +20,7 @@ args = parser.parse_args()
 info = plistlib.loads((root / "Resources/Info.plist").read_bytes())
 original_icon = "d3c5f8081442c75faefc8ae267a817190ff05e7693111351ba8bcafa5c064328"
 screens = ["light", "dark", "compact", "advanced", "search-alignment"]
-resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "USER_GUIDE.md", "VALIDATION.md",
+resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "USER_GUIDE.md", "EXAMPLES.md", "VALIDATION.md",
              "COMPATIBILITY.md", "ORIGINS.md", "LIQUID_GLASS_GUIDE.md",
              "search-ui-iterations.json", "ui-measurements.json", "benchmarks.json",
              *(f"images/{name}.png" for name in screens)]
@@ -31,6 +32,7 @@ def verify_info(plist):
     assert plist["CFBundleIdentifier"] == "local.everything.finder"
     assert plist["CFBundleIconFile"] == "AppIcon"
     assert plist["CFBundleShortVersionString"] == info["CFBundleShortVersionString"]
+    assert plist["LSMinimumSystemVersion"] == info["LSMinimumSystemVersion"]
 
 
 def digest(path):
@@ -56,7 +58,7 @@ if args.source:
                 check_path(relative)
                 if entry.isfile():
                     paths.add(relative)
-    for name in ["LICENSE", "README.md", "CONTRIBUTING.md", "AGENTS.md",
+    for name in ["LICENSE", "README.md", "README.en.md", "CONTRIBUTING.md", "AGENTS.md",
                  "Resources/THIRD_PARTY_NOTICES.txt", ".github/workflows/checks.yml", *("docs/" + f for f in resources)]:
         assert name in paths, name
 elif args.public:
@@ -77,6 +79,13 @@ if args.app:
     assert digest(contents / "Resources/CONTRIBUTING.md") == digest(root / "CONTRIBUTING.md")
     cli = subprocess.check_output([contents / "MacOS/wx", "--version"], text=True).strip()
     assert cli == "wx " + actual["CFBundleShortVersionString"], cli
+    minimum = tuple(map(int, actual["LSMinimumSystemVersion"].split(".")))
+    for binary in ("MacOS/Everything", "MacOS/wx", "Frameworks/libeverything_native.dylib"):
+        build = subprocess.check_output(["xcrun", "vtool", "-show-build", contents / binary], text=True)
+        version = tuple(map(int, re.search(r"\bminos\s+([\d.]+)", build).group(1).split(".")))
+        assert version <= minimum, (binary, version, minimum)
+        deps = subprocess.check_output(["otool", "-L", contents / binary], text=True)
+        assert "@rpath/libeverything_native.dylib" in deps, binary
     if args.public:
         for entry in contents.rglob("*"):
             check_path(entry.relative_to(contents).as_posix())

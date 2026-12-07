@@ -1,4 +1,5 @@
 pub(crate) mod modes;
+mod relevance;
 use crate::{
     FileNodes, NameIndex, SearchOptions, SearchResultNode, SlabIndex, SlabNode,
     SlabNodeMetadataCompact, State, ThinSlab,
@@ -48,6 +49,30 @@ impl NodeIdentity {
     }
 }
 
+const GENERATION_PAGE: usize = 1024;
+
+/// A change near the end of a large index only needs its own generation page.
+#[derive(Default)]
+pub(crate) struct SlotGenerations(Vec<Option<Box<[u32; GENERATION_PAGE]>>>);
+
+impl SlotGenerations {
+    fn get(&self, id: SlabIndex) -> u32 {
+        self.0.get(id.get() / GENERATION_PAGE)
+            .and_then(Option::as_ref)
+            .map_or(0, |page| page[id.get() % GENERATION_PAGE])
+    }
+
+    pub(crate) fn removed(&mut self, id: SlabIndex) {
+        let page = id.get() / GENERATION_PAGE;
+        if self.0.len() <= page {
+            self.0.resize_with(page + 1, || None);
+        }
+        let values = self.0[page].get_or_insert_with(|| Box::new([0; GENERATION_PAGE]));
+        let counter = &mut values[id.get() % GENERATION_PAGE];
+        *counter = counter.wrapping_add(1);
+    }
+}
+
 pub struct SearchCache {
     indexed_local_folders: Vec<PathBuf>,
     pub(crate) catalog:
@@ -65,7 +90,7 @@ pub struct SearchCache {
     /// Set when a size or date filter read metadata; see `take_metadata_loaded`.
     pub(crate) metadata_loaded: bool,
     /// Per-slot counters bumped when a node is removed; in memory only.
-    pub(crate) slot_generations: Vec<u32>,
+    pub(crate) slot_generations: SlotGenerations,
     instance: u64,
     /// Structural ancestors above the configured monitor root (`file_nodes.path()`).
     /// Retained in `file_nodes` and `name_index` for path reconstruction, multi-segment
@@ -367,7 +392,7 @@ impl SearchCache {
         name_index.refresh_splits();
         let strict_ancestors = compute_strict_ancestors(&slab);
         Self {
-            indexed_local_folders: fswalk::privacy::policy().personal().to_vec(),
+            indexed_local_folders: fswalk::privacy::policy().personal().cloned().collect(),
             catalog: None,
             file_nodes: slab,
             last_event_id,
@@ -377,7 +402,7 @@ impl SearchCache {
             stop: cancel,
             metadata_changed: false,
             metadata_loaded: false,
-            slot_generations: Vec::new(),
+            slot_generations: SlotGenerations::default(),
             instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
             sort_indexes: Default::default(),
             strict_ancestors,
@@ -393,7 +418,7 @@ impl SearchCache {
         cancel: &'static AtomicBool,
     ) -> Self {
         Self {
-            indexed_local_folders: fswalk::privacy::policy().personal().to_vec(),
+            indexed_local_folders: fswalk::privacy::policy().personal().cloned().collect(),
             catalog: None,
             file_nodes: FileNodes::new(
                 path,
@@ -409,7 +434,7 @@ impl SearchCache {
             stop: cancel,
             metadata_changed: false,
             metadata_loaded: false,
-            slot_generations: Vec::new(),
+            slot_generations: SlotGenerations::default(),
             instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
             sort_indexes: Default::default(),
             strict_ancestors: Vec::new(),
@@ -968,7 +993,7 @@ impl SearchCache {
     /// The identity of an existing node; `None` if the slot is empty.
     pub fn node_identity(&self, index: SlabIndex) -> Option<NodeIdentity> {
         self.file_nodes.get(index)?;
-        let generation = self.slot_generations.get(index.get()).copied().unwrap_or(0);
+        let generation = self.slot_generations.get(index);
         Some(NodeIdentity { index, generation })
     }
 
@@ -1363,6 +1388,33 @@ impl SearchCache {
             max_event_id: None,
             config: self.scan_config(),
         })
+    }
+
+    /// Add standard folders whose access was granted since the snapshot was written.
+    /// A full-scope permission may also expose new volumes, which needs the normal rescan.
+    pub fn add_new_personal_folders(&mut self) -> bool {
+        let policy = fswalk::privacy::policy();
+        if policy.local_volumes() {
+            return false;
+        }
+        let root = self.file_nodes.path();
+        let paths: Vec<_> = policy.personal()
+            .filter(|path| !self.indexed_local_folders.contains(path))
+            .filter(|path| path.starts_with(root) || root.starts_with(path))
+            .cloned()
+            .collect();
+        // A configured root that itself gained access must be scanned as a root.
+        if paths.is_empty() || paths.iter().any(|path| root.starts_with(path)) {
+            return false;
+        }
+        let Ok(scan) = self.walk_again(paths, Vec::new()) else { return false };
+        let Some(read) = scan.scan(|| self.stop.load(Ordering::Relaxed)) else { return false };
+        if read.paths.iter().any(|item| matches!(item.outcome, ScanOutcome::Missing)) {
+            return false;
+        }
+        self.apply_fs_events(read);
+        self.indexed_local_folders = policy.personal().cloned().collect();
+        true
     }
 
     /// Applies what an `EventScan` read from disk. Returns whether indexed items changed.
@@ -1801,19 +1853,7 @@ fn path_depth(path: &Path) -> usize {
 }
 
 fn has_selected_ancestor(path: &Path, selected: &HashSet<PathBuf>) -> bool {
-    if selected.is_empty() {
-        return false;
-    }
-    if selected.contains(path) {
-        return true;
-    }
-    let mut ancestor = path.to_path_buf();
-    while ancestor.pop() {
-        if selected.contains(&ancestor) {
-            return true;
-        }
-    }
-    false
+    !selected.is_empty() && path.ancestors().any(|ancestor| selected.contains(ancestor))
 }
 
 /// Error type for `SearchCache::handle_fs_event`.

@@ -4,6 +4,7 @@ import Carbon
 import Darwin
 import SwiftUI
 
+@available(macOS 14, *)
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let model: Model
   var window: NSWindow?
@@ -126,7 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       registerShortcut()
     }
-    model.engine.configureLocalSearch(!isolated && prefs.localSearchEnabled) { [weak self] access in
+    let grants = isolated ? 0 : PersonalFolderAccess.confirmedMask()
+    model.engine.configureLocalSearch(!isolated && prefs.localSearchEnabled, granted: grants) { [weak self] access in
       guard let self, !self.model.closed else { return }
       self.model.localSearchAccess = access
       self.startIndex(in: window, args: args, migrationError: migrationError)
@@ -197,12 +199,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
       panel.title = "搜索语法与快捷键"
       panel.isReleasedWhenClosed = false
-      panel.contentView = NSHostingView(rootView: SearchHelpView(prefs: model.prefs) { [weak self] example in
+      let content = NSHostingView(rootView: SearchHelpView(prefs: model.prefs) { [weak self] example in
         guard let self = self else { return }
         self.helpWindow?.orderOut(nil)
         self.showWindow()
         self.model.restoreSearch(SearchState(query: example, directory: "", sensitive: self.model.sensitive))
       }.everythingTypography())
+      if #available(macOS 26, *) {
+        let backdrop = NSVisualEffectView()
+        backdrop.material = .popover
+        backdrop.blendingMode = .behindWindow
+        panel.contentView = backdrop
+        content.frame = backdrop.bounds
+        content.autoresizingMask = [.width, .height]
+        backdrop.addSubview(content)
+      } else {
+        panel.contentView = content
+      }
       panel.center(); helpWindow = panel
     }
     helpWindow?.makeKeyAndOrderFront(nil)
@@ -300,22 +313,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main struct Main {
-  static func main() {
-    if let index = CommandLine.arguments.firstIndex(of: "--sort-check"),
-      CommandLine.arguments.indices.contains(index + 1) {
-      SortCheck.run(output: CommandLine.arguments[index + 1])
-      return
-    }
+  @MainActor static func main() {
     if CommandLine.arguments.contains("--probe") {
       Probe.run()
       return
     }
     BrandType.register()
     Log.forwardEngineMessages()
-    EverythingMacApp.main()
+    if #available(macOS 14, *), !CommandLine.arguments.contains("--classic-ui"),
+      AppProfile.argument("--classic-check") == nil
+    {
+      if let output = AppProfile.argument("--sort-check") { SortCheck.run(output: output) }
+      else { EverythingMacApp.main() }
+    } else {
+      ClassicApplication.run()
+    }
   }
 }
 
+@available(macOS 14, *)
 struct EverythingMacApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @Environment(\.openWindow) private var openWindow
@@ -349,13 +365,13 @@ struct EverythingMacApp: App {
     Window("Everything", id: "search") {
       ContentView(model: delegate.model)
         .everythingTypography()
+        .modifier(WindowMaterial())
         .background(WindowReader { delegate.attachSearchWindow($0) })
         .onOpenURL { delegate.route($0) }
         .onChange(of: model.ready) { if model.ready, let url = delegate.pendingURL {
           delegate.pendingURL = nil; delegate.route(url)
         } }
     }
-    .defaultLaunchBehavior(.presented)
     .windowToolbarStyle(.unified)
     .defaultSize(width: 1140, height: 720)
     .commands {
@@ -408,6 +424,7 @@ struct EverythingMacApp: App {
           .keyboardShortcut(.tab, modifiers: [.control, .shift]).disabled(model.tabs.count < 2)
         Divider()
         Button("高级搜索…") { model.advancedOpen = true }.keyboardShortcut("f", modifiers: [.command,.shift])
+        Toggle("按相关性排序", isOn: Bindable(model).relevanceSorting).disabled(model.activeTab != "files")
         Button("搜索记录和书签") { model.libraryOpen = true }.keyboardShortcut("d", modifiers: [.command,.shift])
         Button("文件信息") { model.inspectOpen.toggle() }.keyboardShortcut("i", modifiers: [.command,.option])
       }
@@ -435,6 +452,7 @@ struct EverythingMacApp: App {
     }
     Settings {
       SettingsContent(model: delegate.model).everythingTypography()
+        .modifier(WindowMaterial())
     }
     MenuBarExtra("Everything", systemImage: "magnifyingglass", isInserted: showsMenuBarIcon) {
       Button("打开Everything") { delegate.showWindow() }

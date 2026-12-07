@@ -5,25 +5,16 @@ import SwiftUI
 import ServiceManagement
 import UniformTypeIdentifiers
 
+@available(macOS 14, *)
 @Observable final class Preferences {
-  static let directory: String = {
-    let args = CommandLine.arguments
-    let profile = args.firstIndex(of: "--profile").flatMap { i in args.indices.contains(i + 1) ? args[i + 1] : nil }
-      ?? ProcessInfo.processInfo.environment["EVERYTHING_PROFILE"]
-      ?? ProcessInfo.processInfo.environment["WANXUN_PROFILE"]
-    if let profile, !profile.isEmpty {
-      return URL(fileURLWithPath: (profile as NSString).expandingTildeInPath).standardizedFileURL.path
-    }
-    let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
-    let result = try? decode(cn_default_profile(support.path))
-    return result?.root ?? support.appendingPathComponent("local.everything.finder").path
-  }()
-  static let index = directory + "/" + IndexLocation.filename
+  static let directory = AppProfile.directory
+  static let index = AppProfile.index
   static var snapshotIndex: String { IndexLocation.existingIndex(in: directory) }
-  static let file = directory + "/preferences.json"
+  static let file = AppProfile.preferences.path
   static let sortColumns = [
     "Name": "filename", "Path": "fullPath", "Size": "logicalSize", "Modified": "mtime", "Created": "ctime",
   ]
+  static let relevanceSortKey = "relevance"
   var localSearchEnabled = true
   var compactRows = false
   var hiddenColumns = ["Created"]
@@ -40,7 +31,7 @@ import UniformTypeIdentifiers
   var tray = false
   var terminal = ""
   /// Search-as-you-type delay in milliseconds.
-  var debounce = 35
+  var debounce = 0
   var terminalApplication: String {
     let path = terminal.trimmingCharacters(in: .whitespacesAndNewlines)
     return path.isEmpty ? "/System/Applications/Utilities/Terminal.app" : path
@@ -117,8 +108,13 @@ import UniformTypeIdentifiers
     terminal = v["terminal"] as? String ?? terminal
     if let delay = v["debounce"] as? Int, [0, 35, 100, 300].contains(delay) { debounce = delay }
     let savedSort = v["sortKey"] as? String ?? ""
-    sortKey = savedSort == "size" ? "logicalSize" : (Self.sortColumns.values.contains(savedSort) ? savedSort : "")
-    sortAscending = v["sortAscending"] as? Bool ?? true
+    switch savedSort {
+    case "size": sortKey = "logicalSize"
+    case Self.relevanceSortKey: sortKey = savedSort
+    case _ where Self.sortColumns.values.contains(savedSort): sortKey = savedSort
+    default: sortKey = ""
+    }
+    sortAscending = sortKey != Self.relevanceSortKey && (v["sortAscending"] as? Bool ?? true)
     compactRows = v["compactRows"] as? Bool ?? false
     hiddenColumns = (v["hiddenColumns"] as? [String] ?? ["Created"]).filter { $0 != "Name" && Self.sortColumns[$0] != nil }
     tableColumns = v["columns"] as? [String: Double] ?? [:]
@@ -208,7 +204,7 @@ import UniformTypeIdentifiers
     theme = "system"
     tray = false
     terminal = ""
-    debounce = 35
+    debounce = 0
   }
   static func expand(_ value: String) -> String {
     NSString(string: value.trimmingCharacters(in: .whitespacesAndNewlines)).expandingTildeInPath
@@ -251,6 +247,7 @@ func messageError(_ message: String) -> NSError {
   NSError(domain: "EverythingMacNative", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
 
+@available(macOS 14, *)
 struct PreferencesView: View {
   var prefs: Preferences
   @Bindable var model: Model
@@ -273,7 +270,8 @@ struct PreferencesView: View {
       SharingView(model: model).tabItem { Label("共享", systemImage: "network") }.tag("sharing")
       privacy.tabItem { Label("隐私", systemImage: "hand.raised") }.tag("privacy")
     }
-    .frame(width: 560)
+    // One scroll viewport across the panes keeps the native toolbar in place.
+    .frame(width: 560, height: min(720, max(340, (NSScreen.main?.visibleFrame.height ?? 800) - 130)))
     .onAppear { draft.apply(prefs.values) }
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
       if (note.object as? NSWindow)?.identifier?.rawValue == "EverythingMacSettings" { draft.apply(prefs.values) }
@@ -349,7 +347,7 @@ struct PreferencesView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-    .formStyle(.grouped).toggleStyle(.switch).buttonStyle(.glass)
+    .formStyle(.grouped).toggleStyle(.switch).everythingButtonStyle()
   }
 
   private func chooseRoot() {
@@ -446,8 +444,7 @@ struct PreferencesView: View {
         }
       } footer: { errorFooter.frame(maxWidth: .infinity, alignment: .leading) }
     }
-    .formStyle(.grouped).toggleStyle(.switch).buttonStyle(.glass)
-    .frame(height: min(720, max(340, (NSScreen.main?.visibleFrame.height ?? 800) - 130)))
+    .formStyle(.grouped).toggleStyle(.switch).everythingButtonStyle()
   }
 
   private var privacy: some View {
@@ -458,15 +455,26 @@ struct PreferencesView: View {
           Button("打开完全磁盘访问设置…") { FileActions.openPrivacySettings() }
         }
       } footer: {
-        Text("在系统设置中允许应用程序里的 Everything，再退出并重新打开。应用会自动补齐获准的本机目录，授权前继续搜索普通本地文件。")
+        Text("单独授权的目录会直接加入本机索引。完全磁盘访问也可加入访达可见的本地磁盘，重新打开后生效。")
           .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
       Section {
         Toggle("自动索引本机个人文件夹与已挂载磁盘", isOn: setting(\.localSearchEnabled))
         if let access = model.localSearchAccess {
-          LabeledContent("桌面", value: folderStatus(access.folders["Desktop"]))
-          LabeledContent("文稿", value: folderStatus(access.folders["Documents"]))
-          LabeledContent("下载", value: folderStatus(access.folders["Downloads"]))
+          ForEach(PersonalFolder.allCases) { folder in
+            LabeledContent(folder.title) {
+              HStack(spacing: 8) {
+                Text(folderStatus(access.folders[folder.key]))
+                if prefs.localSearchEnabled && model.folderNeedsAccess(folder) {
+                  Button("授权\(folder.title)…") { model.requestFolderAccess(folder) }
+                    .disabled(!model.canRequestFolderAccess)
+                }
+              }
+            }
+          }
+        }
+        if let failure = model.folderAccessError {
+          Text(failure).foregroundStyle(.secondary)
         }
         errorFooter
       } footer: {
@@ -477,7 +485,7 @@ struct PreferencesView: View {
         Text("音乐、图片、影片、用户资源库、云盘目录及媒体图库始终排除。普通目录中的音频、图片和视频文件可以搜索。")
       } header: { Text("始终排除") }
     }
-    .formStyle(.grouped).toggleStyle(.switch).buttonStyle(.glass)
+    .formStyle(.grouped).toggleStyle(.switch).everythingButtonStyle()
   }
 
   private var localSearchStatus: String {
@@ -502,4 +510,5 @@ struct PreferencesView: View {
     case nil: "正在确认"
     }
   }
+
 }

@@ -1,0 +1,17 @@
+name: 功能建议 / Feature request
+description: 描述希望更顺手的本机搜索场景。
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 你的使用场景
+      description: 你在找什么文件或目录？目前走了哪些步骤？
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 你希望怎样完成
+      description: 可以附示例查询、目录结构、键盘操作或预期结果。
+    validations:
+      required: true

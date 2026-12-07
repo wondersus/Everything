@@ -9,6 +9,7 @@ native="$app/Contents/MacOS"
 python3 Tests/interchange.py "$native/wx"
 python3 Tests/watch.py "$native/wx"
 python3 Tests/privacy_scope.py "$native/wx"
+python3 Tests/personal_scope_open.py "$app"
 python3 Tests/live_profile.py "$app"
 work=$(mktemp -d -t everything-window-check)
 python3 Tests/make_fixture.py "$work/样本资料库" --visual
@@ -37,6 +38,24 @@ report=json.load(open(sys.argv[1]))
 if report["error"]: raise SystemExit(report["error"])
 print("PASS •",len(report["checks"]),"native feature checks")
 PY
+mkdir -p "$work/classic/Coding" "$work/classic/older-coding" "$work/classic/coding-draft"
+"$native/wx" --index "$work/classic.db" scan "$work/classic"
+open -n -W "$app" --args --index "$work/classic.db" --classic-check "$work/classic.json"
+cat > "$work/classic.efu" <<'EOF'
+Filename,Size,Date Modified,Date Created,Attributes
+C:\Fixture\Coding,,,,16
+C:\Fixture\older-coding,,,,16
+C:\Fixture\coding-draft,,,,16
+EOF
+open -n -W "$app" --args --index "$work/classic.efu" --classic-check "$work/classic-catalog.json"
+python3 - "$work/classic.json" "$work/classic-catalog.json" <<'PY'
+import json,sys
+for path in sys.argv[1:]:
+    with open(path) as file:
+        report=json.load(file)
+    assert report["error"] is None and report["rows"] == 3, report
+print("PASS • AppKit window, native and Windows directory ordering, and offline file action guard")
+PY
 xcrun vtool -show-build "$native/Everything"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 python3 Tests/release_contract.py --app "$app"

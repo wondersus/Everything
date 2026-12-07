@@ -1,6 +1,7 @@
 import AppKit
 
 // Observe the real selection between frames, throughout actual filesystem updates.
+@available(macOS 14, *)
 final class SelectionCheck {
   let model: Model
   weak var window: NSWindow?
