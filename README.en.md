@@ -1,77 +1,108 @@
 <p align="center">
-  <img src="Resources/Brand-64.png" width="76" height="76" alt="Everything app icon">
+  <img src="Resources/Brand-64.png" width="64" height="64" alt="Everything app icon">
 </p>
 <h1 align="center">Everything</h1>
-<p align="center"><strong>Local file and folder search for Apple Silicon Macs</strong></p>
+<p align="center"><strong>Find local files and folders quickly on Apple Silicon Macs</strong></p>
 <p align="center">
-  <a href="https://github.com/wondersus/Everything/releases/latest"><strong>Download the latest DMG</strong></a>
+  <a href="https://github.com/wondersus/Everything/releases/download/v0.21.9/Everything-0.21.9-arm64.dmg"><strong>Download 0.21.9 DMG</strong></a>
   · <a href="#get-started">Get started</a>
   · <a href="#search-recipes">Search recipes</a>
   · <a href="README.md">简体中文</a>
 </p>
+<p align="center">About 4.25 MiB · Apple Silicon · macOS 12 or later · MIT license</p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
-    <img src="docs/images/light.png" alt="Everything on macOS showing files, paths, sizes and modification dates" width="1080">
+    <img src="docs/images/light.png" alt="The native Everything search window with file type filters and columns for names, paths, sizes and modification dates" width="1080">
   </picture>
 </p>
 
-Everything keeps a searchable index of files on your Mac. Type a fragment of a name, narrow the location or file type, and jump to the matching file in Finder. Use the same engine from the native app or the bundled `wx` command. The app interface is in Simplified Chinese.
+If a location slips your mind, type any part of the name. Everything puts relevant file names and exact folder matches near the top. Press Space to preview a result or ⌘R to find it in Finder. The app interface is in Simplified Chinese.
 
 ## Get started
 
-1. Download the Apple Silicon DMG from [Releases](https://github.com/wondersus/Everything/releases/latest), then drag Everything to Applications.
-2. Launch Everything to index your local files. Search by name or use the folder button beside the field to look for directories.
-3. To search Desktop, Documents or Downloads, authorize the folder under **Settings → Privacy** (设置 → 隐私). The current results remain searchable while the app adds that folder to the index.
+1. Download `Everything-<version>-arm64.dmg` from the latest release. Open the disk image and drag Everything to Applications. [Download the latest release](https://github.com/wondersus/Everything/releases/latest)
+2. Open Everything. When the initial index is ready, type part of a file name or use the folder button beside the search field to find directories.
+3. To search Desktop, Documents or Downloads, authorize the folder under **Settings → Privacy** (设置 → 隐私). On macOS 12 and 13, use **Search Scope** (搜索范围…) at the bottom of the window. [Permissions guide](docs/USER_GUIDE.md)
 
-Use **⌘F** to return to search, **↓** to enter the result list, **Space** for Quick Look, and **⌘R** to show a result in Finder. Change the global shortcut in General settings. [Installation, checksums and upgrades](docs/RELEASE.md)
-
-## What makes it useful
-
-- **Find the folder you meant.** Exact directory names rank first. Switch to relevance for multiword queries, or sort the entire result set by name, path, size or date.
-- **Keep the scope visible.** Combine sidebar categories with search terms, file types and paths. Tabs, bookmarks and history save frequently used queries along with their filters.
-- **Work directly from the list.** Browse in a native, keyboard-friendly table. Quick Look, the inspector, drag and drop to Finder, path copying and batch rename previews are available alongside the results.
-- **Search your local index.** The app follows changes to authorized directories and reuses a saved snapshot at launch. It can also open Windows Everything EFU catalogs. Explicitly configured HTTP and ETP sharing are available for workflows that need them.
-- **Reuse queries in scripts.** The SwiftUI/AppKit workspace and `wx` share a Rust engine. Pull JSON results from the running app, search portable EFU lists or export filtered results.
+The public build uses an ad-hoc signature. The release guide covers SHA-256 checksums, first launch and upgrades. [Installation guide](docs/RELEASE.md)
 
 ## Search recipes
 
-| Query | Result |
+| Find | Paste into the search box |
 | --- | --- |
-| `folder: exact:Coding` | Folders named exactly Coding |
-| `ext:swift;rs dm:pastweek` | Swift and Rust files changed in the past week |
-| `parent:"~/Downloads" ext:pdf` | PDF files directly inside Downloads |
-| `infolder:"~/Documents/Projects" ext:md` | Markdown in Projects and its descendants |
-| `ext:txt;md content:"meeting notes"` | Plain text files containing the phrase |
-| `file: dupe:sha256` | Regular files with matching content hashes |
+| Folders named exactly Coding | `folder: exact:Coding` |
+| Images inside Projects and its subfolders | `infolder:"~/Documents/Projects" pic:` |
+| Swift and Rust files changed in the past week | `ext:swift;rs dm:pastweek` |
+| PDFs directly inside Downloads | `parent:"~/Downloads" ext:pdf` |
+| Text files containing a phrase | `ext:txt;md content:"meeting notes"` |
+| Regular files with the same contents | `file: dupe:sha256` |
 
-[More recipes and example workflows](docs/EXAMPLES.md)
+The native app and the bundled `wx` command share a Rust search engine. This command gets JSON results from a running instance. [More recipes and scripts](docs/EXAMPLES.md)
 
 ```sh
-/Applications/Everything.app/Contents/MacOS/wx live 'ext:swift' --limit 10
+/Applications/Everything.app/Contents/MacOS/wx live 'folder: exact:Coding' --limit 10
 ```
+
+## Work directly from the results
+
+- **Find and organize.** Combine file types, dates and paths in one query. Keep related searches in tabs or save a query and its filters as a bookmark. Click a column header to sort the full result set by name, path, size or date.
+- **Preview and act.** The native table supports keyboard navigation, multiple selection and adjustable columns. Open files, copy paths, drag items to Finder or preview a batch rename.
+- **Keep the index current.** Everything follows file creation, renames, moves and deletions within the indexed scope. It can reuse a saved index when it launches.
+- **Take searches with you.** Open Windows Everything EFU catalogs and export EFU, CSV, JSON, plain text or playlists. Enable HTTP or ETP when you need to query from another device. [User guide](docs/USER_GUIDE.md)
+
+<details>
+<summary>See the compact window, advanced search and keyboard shortcuts</summary>
+
+<p align="center">
+  <img src="docs/images/compact.png" alt="A compact search window with a file result list" width="480">
+  <img src="docs/images/advanced.png" alt="An advanced search form with path, date, size and content filters" width="480">
+</p>
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘F | Focus search |
+| ↓ | Move from search to the result list |
+| Space | Preview the selected files |
+| ⌘R | Show the selection in Finder |
+| ⌥⌘I | Toggle the file inspector |
+| ⇧⌘F | Open Advanced Search |
+
+</details>
+
+## Performance and download size in 0.21.9
+
+| Measurement | 0.21.8 | 0.21.9 |
+| --- | ---: | ---: |
+| Exact file name search with one match, p95 | 7.85 ms | **9.54 µs** |
+| Relevance search for `entry` with 482,758 matches, p95 | 21.80 ms | **12.43 ms** |
+| Portable DMG | 5.79 MiB | **about 4.25 MiB** |
+
+The baseline was a local build of 0.21.8. Both versions used the same 508,561-item synthetic index on an M2 Pro running macOS 27.2.1. Search timings cover the engine response. Time to draw the first screen is measured separately. Every result page matched across 36 query and sort combinations. [Benchmark method and validation](docs/VALIDATION.md)
 
 ## System requirements and privacy
 
-Everything runs on Apple Silicon Macs with **macOS 12 or later**. macOS 12 and 13 use the AppKit search window. The full workspace starts on macOS 14, with system Liquid Glass on macOS 26 and later.
+| System | Interface |
+| --- | --- |
+| macOS 26 or later | Full workspace with system Liquid Glass |
+| macOS 14–15 | Full workspace with system materials |
+| macOS 12–13 | AppKit search window with local indexing, query syntax and EFU |
 
-The public app uses the Mac system fonts and also recognizes installed Smartisan Compact CNS faces. The main window, result inspector and settings use system materials and follow the macOS appearance and accessibility options.
+Indexing and search run on the Mac by default. Desktop, Documents and Downloads have separate permissions. Indexing follows privacy rules for Music, Photos libraries, system-managed cloud paths and the private user Library. The public build recognizes installed Smartisan Compact CNS faces and falls back to system fonts. [Index scope and privacy](docs/USER_GUIDE.md)
 
-The index and searches stay on your Mac by default. Desktop, Documents and Downloads are separately authorized. Indexing skips system-managed cloud paths, the private user Library and protected media libraries. [Index scope, permissions and sharing](docs/USER_GUIDE.md)
+Everything is an independent macOS implementation. The compatibility matrix covers Windows-style queries, EFU and network protocols, with platform-specific behavior listed for each feature. [Windows compatibility](docs/COMPATIBILITY.md)
 
-Everything is an independent macOS implementation. The compatibility matrix documents Windows-style queries, EFU support and the platform-specific behavior of each feature. [Compatibility matrix](docs/COMPATIBILITY.md)
+## Build from source
 
-## Build and verify
-
-Use an Apple Silicon Mac with the macOS 27 SDK and a network connection to obtain locked dependencies on the first build.
+Use an Apple Silicon Mac with the macOS 27 SDK and a network connection to fetch Rust dependencies for the first build.
 
 ```sh
 ./scripts/bootstrap-rust.sh
 ./scripts/build.sh
-./scripts/verify.sh
+open 'build/Everything.app'
 ```
 
-On a 108,561-item fixture, the p95 time to return a 128-row JSON page fell from 247 µs to 72 µs. The validation notes include the workload and timing boundaries. The UI guide explains the system materials, AppKit rendering and input method integration. [Validation](docs/VALIDATION.md) · [UI guide](docs/LIQUID_GLASS_GUIDE.md) · [Contributing](CONTRIBUTING.md)
+Run `./scripts/verify.sh` in a logged-in graphical session to verify the engine, native windows, live indexing and bundle signature. [Developer handoff](AGENTS.md) · [Contributing and releases](CONTRIBUTING.md)
 
-[Download Everything](https://github.com/wondersus/Everything/releases/latest) · [Report a problem](https://github.com/wondersus/Everything/issues/new/choose) · [MIT license](LICENSE) · [Third-party notices](Resources/THIRD_PARTY_NOTICES.txt)
+[Liquid Glass guide](docs/LIQUID_GLASS_GUIDE.md) · [Resource index](docs/RESOURCES.md) · [Report a problem](https://github.com/wondersus/Everything/issues/new/choose) · [MIT license](LICENSE) · [Third-party notices](Resources/THIRD_PARTY_NOTICES.txt)

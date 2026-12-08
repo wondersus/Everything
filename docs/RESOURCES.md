@@ -14,12 +14,12 @@ shasum -a 256 -c SHA256SUMS
 
 | 资源 | 用途 |
 | --- | --- |
-| [原版橙色准星 ICNS](../Resources/AppIcon.icns) · [64 像素图](../Resources/Brand-64.png) · [绘制脚本](../scripts/draw-icon.swift) | 应用包与窗口共用 ICNS，内置 HTTP 页使用小图 |
+| [橙色准星 ICNS](../Resources/AppIcon.icns) · [64 像素图](../Resources/Brand-64.png) · [绘制脚本](../scripts/draw-icon.swift) · [无损压缩脚本](../scripts/compact-icon.py) | 系统读取 ICNS，侧栏和 HTTP 页共用同源的透明小图 |
 | [浅色主窗口](images/light.png) · [深色与详情](images/dark.png) | 检查主窗口、结果表和详情的层级 |
 | [窄窗口](images/compact.png) · [高级搜索](images/advanced.png) | 检查内容压缩和表单布局 |
 | [搜索框字形对照](images/search-alignment.png) | 通过原生窗口截取的中文笔画与中心标线核对上下留白 |
 
-截图使用测试资料库生成。复现方法和采样条件见[验收记录](VALIDATION.md)。材质与控件的实现细节见[液态玻璃指南](LIQUID_GLASS_GUIDE.md)。
+首页的浅色、深色、窄窗和高级搜索图来自 0.21.9 实窗，使用 `Tests/make_fixture.py --visual` 生成合成文件。搜索对齐图保留字形验收时的测量标线。复现方法和采样条件见[验收记录](VALIDATION.md)。材质与控件的实现细节见[液态玻璃指南](LIQUID_GLASS_GUIDE.md)。
 
 ## 性能与开发资料
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::segment::build_modified_segment_matchers;
+use crate::{name_index::supports_exact_lookup, segment::build_modified_segment_matchers};
 use everything_mac_syntax::ExtendedFilter as Kind;
 use regex::{RegexBuilder, bytes};
 use std::collections::HashMap;
@@ -37,6 +37,13 @@ impl SearchCache {
                 options,
                 token,
             );
+        }
+        if kind == Kind::Exact && base.is_none() && supports_exact_lookup(text) {
+            let mut nodes = self.name_index.exact_nodes(text, options.case_insensitive, token)?;
+            if let Some(nodes) = &mut nodes {
+                self.exclude_strict_ancestors(nodes);
+            }
+            return Ok(nodes);
         }
         let Some(nodes) = self.nodes_from_base(base, token) else {
             return Ok(None);

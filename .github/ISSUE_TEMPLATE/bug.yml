@@ -5,20 +5,20 @@ body:
     id: version
     attributes:
       label: Everything 版本和 macOS 版本
-      placeholder: Everything 0.21.7，macOS 27.2.1，M2 Pro
+      placeholder: Everything 0.21.9，macOS 27.2.1，M2 Pro
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: 复现步骤
-      description: 请附可复用的查询、涉及的目录范围和必要的设置。
+      description: 请附可复用的查询、目录范围和相关设置。搜索问题请写明类别、排序与匹配选项。
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
       label: 实际结果和预期结果
-      description: 如有截图或小型 EFU 样本，请用合成文件名或遮盖个人路径。
+      description: 如有截图或小型 EFU 样本，请用合成文件名或遮盖个人路径。性能问题请附索引项目数，说明是查询慢、首屏慢还是滚动卡顿。
     validations:
       required: true

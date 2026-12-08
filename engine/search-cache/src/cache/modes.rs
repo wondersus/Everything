@@ -1,4 +1,5 @@
 use super::*;
+use crate::name_index::supports_exact_lookup;
 use everything_mac_syntax::{ArgumentKind, ExtendedFilter, FilterArgument};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
@@ -78,8 +79,16 @@ impl SearchCache {
     ) -> Result<SearchOutcome> {
         // A single filename predicate has the same meaning with or without a
         // type filter. Reduce that candidate set before inspecting item types.
-        if category == "folder:" && flags & REGEX == 0
-            && parse_query(query).is_ok_and(|parsed| matches!(parsed.expr, Expr::Term(Term::Word(_))))
+        if category == "folder:"
+            && flags & REGEX == 0
+            && parse_query(query).is_ok_and(|parsed| match parsed.expr {
+                Expr::Term(Term::Word(_)) => true,
+                Expr::Term(Term::Filter(Filter {
+                    kind: FilterKind::Extended(ExtendedFilter::Exact),
+                    argument: Some(argument),
+                })) => supports_exact_lookup(&argument.raw),
+                _ => false,
+            })
         {
             let mut outcome = self.configured_search(query, directory, "", flags, options, token)?;
             if let Some(matches) = outcome.nodes.take() {

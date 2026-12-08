@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// The AppKit window for macOS before SwiftUI Observation. Engine ownership,
 /// cancellation, snapshots and profile paths are shared with the newer window.
 final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDelegate,
-  NSTableViewDataSource, NSTableViewDelegate
+  NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation
 {
   private let engine = Engine()
   private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 850, height: 530),
@@ -33,6 +33,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private var pending: Set<Int> = []
   private var searchWork: DispatchWorkItem?
   private var checkOutput: String? { AppProfile.argument("--classic-check") }
+  private var sortKey: String { SavedSearchSort.key(in: preferences) }
+  private var relevanceSorting: Bool { sortKey == SavedSearchSort.relevance }
 
   @MainActor static func run() {
     let application = NSApplication.shared
@@ -184,8 +186,13 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       ("拷贝路径", #selector(copyPath), ""), ("打开索引或 EFU…", #selector(chooseIndex), "O"),
       ("返回本机索引", #selector(openLocalIndex), ""), ("重新扫描", #selector(rescan), "")])
     addMenu("搜索", [("定位搜索框", #selector(focusSearch), "f"),
-      ("切换文件夹筛选", #selector(toggleFolders), ""), ("切换相关性排序", #selector(toggleRelevance), "")])
+      ("切换文件夹筛选", #selector(toggleFolders), ""), ("按相关性排序", #selector(toggleRelevance), "")])
     NSApp.mainMenu = menu
+  }
+
+  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    if menuItem.action == #selector(toggleRelevance) { menuItem.state = relevanceSorting ? .on : .off }
+    return true
   }
 
   private func showWindow() {
@@ -201,8 +208,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
   @objc private func searchNow() { submit() }
   @objc private func toggleRelevance() {
-    preferences["sortKey"] = preferences["sortKey"] as? String == "relevance" ? "" : "relevance"
-    preferences["sortAscending"] = preferences["sortKey"] as? String != "relevance"
+    let enabled = !relevanceSorting
+    preferences["sortKey"] = enabled ? SavedSearchSort.relevance : ""
+    preferences["sortAscending"] = !enabled
     if checkOutput == nil && preferencesWritable {
       do {
         try JSONSerialization.data(withJSONObject: preferences, options: [.prettyPrinted, .sortedKeys])
@@ -356,10 +364,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     guard ready && !quitting else { return }
     generation &+= 1
     let ticket = generation
-    let key = preferences["sortKey"] as? String ?? ""
-    let validKeys = ["filename", "fullPath", "size", "logicalSize", "mtime", "ctime", "relevance"]
-    let sort = jsonString(["key": validKeys.contains(key) ? key : "automatic",
-      "direction": key == "relevance" || preferences["sortAscending"] as? Bool == false ? "desc" : "asc"])
+    let key = sortKey
+    let sort = jsonString(["key": key.isEmpty ? "automatic" : key,
+      "direction": key == SavedSearchSort.relevance || preferences["sortAscending"] as? Bool == false ? "desc" : "asc"])
     engine.search(query: field.stringValue, directory: "", sensitive: false, generation: ticket,
       sort: sort, category: folders.state == .on ? "folder:" : "", omitted: hidden) { [weak self] result in
       guard let self, !self.quitting, ticket == self.generation else { return }
@@ -374,6 +381,10 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
         if self.total > 0 { self.table.scrollRowToVisible(0) }
         self.status.stringValue = "\(self.total) 个结果"
         if self.checkOutput != nil {
+          guard key == SavedSearchSort.relevance else {
+            self.finishCheck(error: "The AppKit window did not default to relevance sorting")
+            return
+          }
           let first = rows.first
           let exact = first?.is_directory == true && first.map {
             DisplayPath.parts($0.path, offline: self.offlineCatalog).name

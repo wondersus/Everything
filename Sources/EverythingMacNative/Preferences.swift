@@ -5,16 +5,29 @@ import SwiftUI
 import ServiceManagement
 import UniformTypeIdentifiers
 
+// The classic AppKit window uses the same saved keys without SwiftUI Observation.
+enum SavedSearchSort {
+  static let columns = [
+    "Name": "filename", "Path": "fullPath", "Size": "logicalSize", "Modified": "mtime", "Created": "ctime",
+  ]
+  static let relevance = "relevance"
+
+  static func key(in values: [String: Any]) -> String {
+    guard let key = values["sortKey"] as? String else { return relevance }
+    // An empty key is an explicit choice to use automatic order.
+    if key.isEmpty || key == relevance || key == "size" || columns.values.contains(key) { return key }
+    return relevance
+  }
+}
+
 @available(macOS 14, *)
 @Observable final class Preferences {
   static let directory = AppProfile.directory
   static let index = AppProfile.index
   static var snapshotIndex: String { IndexLocation.existingIndex(in: directory) }
   static let file = AppProfile.preferences.path
-  static let sortColumns = [
-    "Name": "filename", "Path": "fullPath", "Size": "logicalSize", "Modified": "mtime", "Created": "ctime",
-  ]
-  static let relevanceSortKey = "relevance"
+  static let sortColumns = SavedSearchSort.columns
+  static let relevanceSortKey = SavedSearchSort.relevance
   var localSearchEnabled = true
   var compactRows = false
   var hiddenColumns = ["Created"]
@@ -36,8 +49,8 @@ import UniformTypeIdentifiers
     let path = terminal.trimmingCharacters(in: .whitespacesAndNewlines)
     return path.isEmpty ? "/System/Applications/Utilities/Terminal.app" : path
   }
-  @ObservationIgnored var sortKey = ""
-  @ObservationIgnored var sortAscending = true
+  @ObservationIgnored var sortKey = SavedSearchSort.relevance
+  @ObservationIgnored var sortAscending = false
   @ObservationIgnored var tableColumns: [String: Double] = [:]
   let isolated: Bool
   let storageURL: URL
@@ -107,13 +120,8 @@ import UniformTypeIdentifiers
     tray = v["tray"] as? Bool ?? tray
     terminal = v["terminal"] as? String ?? terminal
     if let delay = v["debounce"] as? Int, [0, 35, 100, 300].contains(delay) { debounce = delay }
-    let savedSort = v["sortKey"] as? String ?? ""
-    switch savedSort {
-    case "size": sortKey = "logicalSize"
-    case Self.relevanceSortKey: sortKey = savedSort
-    case _ where Self.sortColumns.values.contains(savedSort): sortKey = savedSort
-    default: sortKey = ""
-    }
+    let savedSort = SavedSearchSort.key(in: v)
+    sortKey = savedSort == "size" ? "logicalSize" : savedSort
     sortAscending = sortKey != Self.relevanceSortKey && (v["sortAscending"] as? Bool ?? true)
     compactRows = v["compactRows"] as? Bool ?? false
     hiddenColumns = (v["hiddenColumns"] as? [String] ?? ["Created"]).filter { $0 != "Name" && Self.sortColumns[$0] != nil }

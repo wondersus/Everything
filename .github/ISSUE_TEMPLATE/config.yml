@@ -1,0 +1,7 @@
+contact_links:
+  - name: 安装与升级 / Installation and upgrades
+    url: https://github.com/wondersus/Everything/blob/main/docs/RELEASE.md#安装字体和升级
+    about: 查看支持的 Mac、安装步骤、字体与 SHA-256 校验。
+  - name: 搜索示例 / Search recipes
+    url: https://github.com/wondersus/Everything/blob/main/docs/EXAMPLES.md
+    about: 查找可直接复制的名称、路径、时间和文件类型表达式。

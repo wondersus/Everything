@@ -1,6 +1,21 @@
-# Everything 0.21.7
+# Everything 0.21.9
 
-Everything 是 Apple Silicon Mac 的独立本地文件搜索工具，使用 SwiftUI、AppKit 与 Rust。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 0.21.9 精确名称、相关性和安装盘
+
+- **精确名称搜索更快。** 在 508,561 项样本上，`exact:entry-0000137.md` 的引擎 p95 从 7.85 毫秒降至 9.54 微秒。`exact:` 直接使用已有索引，旧版快照仍可打开。
+- **宽查询更快返回。** 命中 482,758 项的 `entry` 相关性查询，引擎 p95 从 21.80 毫秒降至 12.43 毫秒。单词评分和日期排序使用更紧凑的暂存结构，同分顺序沿用原有规则。
+- **安装盘约 4.25 MiB。** 使用 LZMA 压缩，橙色准星图标也进行了无损压缩。
+- **打开即可按相关性搜索。** 全新设置默认相关性从高到低。侧栏展开与收起沿用系统动效，文件夹筛选入口只显示图标。
+
+耗时对照基于 M2 Pro 和本地 0.21.8，覆盖查询及排序。验收记录同时列出键入到首屏的端到端数据。 [验收记录](VALIDATION.md) · [设计资料](DESIGN.md)
+
+**For English readers** — 0.21.9 speeds up exact-name queries and broad relevance-ranked searches, defaults new profiles to relevance order, and ships in an approximately 4.25 MiB DMG. Requires Apple Silicon and macOS 12 or later. [Search recipes](EXAMPLES.md) · [Validation](VALIDATION.md)
+
+## 0.21.8 系统图标与侧栏
+
+- 统一启动台和 Dock 的橙色图标主体尺寸。主窗口侧栏使用同源的小图，透明边缘与背景干净衔接。 [图标规格](DESIGN.md)
 
 ## 0.21.7 稳定的设置顶栏与更轻的结果加载
 
@@ -59,4 +74,4 @@ Everything 是 Apple Silicon Mac 的独立本地文件搜索工具，使用 Swif
 
 原配置目录空闲时会迁移至 `~/Library/Application Support/local.everything.finder`。运行旧实例时先正常退出以保存索引。使用独立配置时，`--profile` 和 `EVERYTHING_PROFILE` 均可指定位置。macOS 可能要求为新包标识重新授予完全磁盘访问或重新启用登录启动。服务端用户名为 `everything`。
 
-下载同一版本的源码、DMG 与 SHA256SUMS，在下载目录运行 `shasum -a 256 -c SHA256SUMS`。源代码和依赖声明随公开仓库分发，Windows 对照范围见兼容性清单。[功能差异](COMPATIBILITY.md) · [使用手册](USER_GUIDE.md) · [界面验收](VALIDATION.md)
+安装只需 DMG。要核对发行文件，可将同一版本的 DMG、源码归档与 `SHA256SUMS` 下载到同一目录，再运行 `shasum -a 256 -c SHA256SUMS`。源码归档对应公开版本标签，Windows 对照范围见兼容性清单。[功能差异](COMPATIBILITY.md) · [使用手册](USER_GUIDE.md) · [界面验收](VALIDATION.md)

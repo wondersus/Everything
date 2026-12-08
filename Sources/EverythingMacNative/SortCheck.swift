@@ -23,6 +23,11 @@ enum SortCheck {
     var checks: [String] = []
     var failure: String?
     do {
+      let fresh = Model(prefs: Preferences(fileURL: file))
+      guard fresh.relevanceSorting, !fresh.sortAscending else {
+        throw messageError("Fresh preferences must default to highest-first relevance")
+      }
+      checks.append("New preferences default to highest-first relevance")
       for (column, key) in Preferences.sortColumns.sorted(by: { $0.key < $1.key }) {
         let model = Model(prefs: Preferences(fileURL: file))
         model.total = 25_001 // Header sorting must work above the former cap.
@@ -56,9 +61,10 @@ enum SortCheck {
       }
       try Data("{\"sortLimit\":1234}".utf8).write(to: file, options: .atomic)
       let legacy = Model(prefs: Preferences(fileURL: file))
-      guard legacy.sortKey.isEmpty, legacy.sortAscending else {
-        throw messageError("Existing preferences without sort fields did not retain defaults")
+      guard legacy.relevanceSorting, !legacy.sortAscending else {
+        throw messageError("Existing preferences without sort fields did not use default relevance")
       }
+      checks.append("Legacy preferences without a saved sort start in relevance mode")
       legacy.total = 25_001
       legacy.sort(by: "mtime")
       guard legacy.error == nil, legacy.sortKey == "mtime" else {
@@ -70,10 +76,10 @@ enum SortCheck {
       }
       checks.append("Obsolete sorting limit is ignored and removed on save")
       try Data("{\"sortKey\":\"invalid\"}".utf8).write(to: file, options: .atomic)
-      guard Model(prefs: Preferences(fileURL: file)).sortKey.isEmpty else {
+      guard Model(prefs: Preferences(fileURL: file)).relevanceSorting else {
         throw messageError("Invalid saved sort column was accepted")
       }
-      checks.append("Existing and invalid preferences fall back to unsorted")
+      checks.append("Invalid sort preferences fall back to relevance")
       let model = Model(prefs: Preferences(fileURL: file))
       let (table, coordinator) = self.table(for: model)
       model.sort(by: "filename")
@@ -92,9 +98,9 @@ enum SortCheck {
       checks.append("Relevance preference reopens highest-first")
       reopened.relevanceSorting = false
       guard Model(prefs: Preferences(fileURL: file)).sortKey.isEmpty else {
-        throw messageError("Turning relevance off did not restore default order")
+        throw messageError("Turning relevance off did not preserve automatic order on reopen")
       }
-      checks.append("Turning relevance off restores the default order")
+      checks.append("Turning relevance off preserves automatic order on reopen")
     } catch { failure = error.localizedDescription }
     do {
       try JSONSerialization.data(withJSONObject: ["checks": checks, "error": failure as Any? ?? NSNull()],

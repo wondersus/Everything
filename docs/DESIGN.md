@@ -20,7 +20,17 @@ Apple 中国 Mac 网页的正文样式采用 17 px，中文正文和导航的字
 
 ## 原版橙色准星
 
-Dock、访达、关于窗口与侧栏共用 Resources/AppIcon.icns。该文件恢复自 v5，绘制源文件为 scripts/draw-icon.swift。HTTP 页面使用从同一份 ICNS 导出的 64 像素图。ICNS 的 SHA-256 为 d3c5f8081442c75faefc8ae267a817190ff05e7693111351ba8bcafa5c064328。原图包含透明留白和阴影，侧栏按完整图像等比绘制。
+启动台、Dock、访达和关于窗口使用 `Resources/AppIcon.icns`。原有橙色准星居中绘制在 1024 px 画布的 824 px 圆角主体内，四周各留 100 px 透明空间。系统负责应用图标的外部材质。侧栏的 32 pt 图标位与 HTTP 页面共用同源的 `Resources/Brand-64.png`，透明边缘直接融合到窗口材质。 [Apple 的 macOS 图标说明](https://developer.apple.com/videos/play/wwdc2025/220/?time=140)
+
+更新图标时运行绘制脚本，用 `iconutil` 生成 ICNS，再重压缩两份资源的 PNG 数据。各尺寸、像素、透明度与色彩配置保持一致。同步更新 `Tests/release_contract.py` 中两个资源的 SHA-256。
+
+```sh
+work=$(mktemp -d -t everything-icons)
+swift scripts/draw-icon.swift "$work/Everything.iconset"
+iconutil -c icns -o "$work/Everything.icns" "$work/Everything.iconset"
+python3 scripts/compact-icon.py "$work/Everything.icns" Resources/AppIcon.icns
+python3 scripts/compact-icon.py "$work/Everything.iconset/icon_32x32@2x.png" Resources/Brand-64.png
+```
 
 ## 素材记录
 

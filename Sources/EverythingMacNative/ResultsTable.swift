@@ -554,10 +554,14 @@ struct ResultsTable: NSViewRepresentable {
       table.highlightedTableColumn = sortedColumn
     }
     func tableViewColumnDidResize(_ notification: Notification) {
-      guard !adjustingWidths, wideLayout == nil, let table else { return }
-      for column in table.tableColumns {
-        model.prefs.tableColumns[column.identifier.rawValue] = column.width
-      }
+      // As the sidebar slides, AppKit continually resizes the trailing fill column.
+      // Only edits made through the header should become saved column widths.
+      guard !adjustingWidths, wideLayout == nil, let table,
+        let index = table.headerView?.resizedColumn, table.tableColumns.indices.contains(index)
+      else { return }
+      let column = table.tableColumns[index]
+      guard model.prefs.tableColumns[column.identifier.rawValue] != column.width else { return }
+      model.prefs.tableColumns[column.identifier.rawValue] = column.width
       saveTablePreferences()
     }
     private func saveTablePreferences() {
@@ -610,10 +614,14 @@ struct ResultsTable: NSViewRepresentable {
         table.rowHeight = compact ? 23 : 32; sender.state = compact ? .on : .off
         model.prefs.compactRows = compact
         saveTablePreferences()
-      } else if action == "columns" {
+      } else if action == "columns", let table {
         // Match by identifier: the display order changes when columns are dragged.
         for (name, width) in ResultsTable.columns {
-          table?.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(name))?.width = width
+          table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(name))?.width = width
+        }
+        if wideLayout == nil {
+          model.prefs.tableColumns.removeAll()
+          saveTablePreferences()
         }
       } else {
         actions.perform(action)

@@ -22,6 +22,10 @@ struct SidebarSelection: NSViewRepresentable {
 
 final class SelectionLayerView: NSView {
   private let marker = CALayer()
+  var selectionSample: (modelFrame: CGRect, presentedFrame: CGRect?, isMoving: Bool)? {
+    guard !marker.isHidden else { return nil }
+    return (marker.frame, marker.presentation()?.frame, marker.animation(forKey: "selection") != nil)
+  }
   override var isFlipped: Bool { true }
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -36,13 +40,9 @@ final class SelectionLayerView: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
   func show(_ rect: CGRect?, color: NSColor, reduceMotion: Bool) {
+    // The sidebar always has a selected row. SwiftUI can briefly omit its anchor during a pane switch.
     guard let rect, !rect.isEmpty else {
-      guard !marker.isHidden else { return }
-      CATransaction.begin()
-      CATransaction.setDisableActions(true)
-      marker.isHidden = true
-      marker.removeAllAnimations()
-      CATransaction.commit()
+      if reduceMotion { marker.removeAnimation(forKey: "selection") }
       return
     }
     let destination = convertToLayer(backingAlignedRect(rect, options: .alignAllEdgesNearest))

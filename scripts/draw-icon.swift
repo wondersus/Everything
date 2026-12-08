@@ -13,10 +13,9 @@ for points in [16, 32, 128, 256, 512] {
     let c = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space,
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     c.scaleBy(x: CGFloat(pixels)/1024, y: CGFloat(pixels)/1024)
-    let tile = CGRect(x: 78, y: 78, width: 868, height: 868)
-    let squircle = CGPath(roundedRect: tile, cornerWidth: 206, cornerHeight: 206, transform: nil)
-    c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: -13), blur: 28, color: rgb(0.20,0.09,0.03,0.30))
-    c.setFillColor(rgb(0.87,0.45,0.11)); c.addPath(squircle); c.fillPath(); c.restoreGState()
+    // Center the 824-pixel body on the macOS canvas. The padding stays transparent.
+    let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
+    let squircle = CGPath(roundedRect: tile, cornerWidth: 185.4, cornerHeight: 185.4, transform: nil)
     c.addPath(squircle); c.clip()
     let bg = CGGradient(colorsSpace: space, colors: [rgb(1,0.83,0.39),rgb(0.98,0.55,0.16),rgb(0.70,0.26,0.075)] as CFArray,
       locations: [0,0.52,1])!

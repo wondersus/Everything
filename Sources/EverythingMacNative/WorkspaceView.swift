@@ -52,7 +52,7 @@ enum FileCollection: String, CaseIterable, Identifiable {
 @available(macOS 14, *)
 struct BrandMark: View {
   let size: CGFloat
-  static let artwork = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap(
+  static let artwork = Bundle.main.url(forResource: "Brand-64", withExtension: "png").flatMap(
     NSImage.init(contentsOf:))
   var body: some View {
     Group {
@@ -245,6 +245,7 @@ struct ContentView: View {
             model.libraryOpen.toggle()
           } label: {
             Label("搜索记录和书签", systemImage: "clock.arrow.circlepath")
+              .foregroundStyle(.primary)
           }
           .popover(isPresented: $model.libraryOpen) {
             SearchLibraryView(model: model, library: model.library)
@@ -253,7 +254,8 @@ struct ContentView: View {
           Button {
             model.inspectOpen.toggle()
           } label: {
-            Label("文件信息", systemImage: "sidebar.right")
+            Label("文件信息", systemImage: "sidebar.trailing")
+              .foregroundStyle(.primary)
           }.help("文件信息").accessibilityValue(model.inspectOpen ? "已展开" : "已收起")
             .popover(
               isPresented: Binding(
@@ -273,8 +275,9 @@ struct ContentView: View {
             Divider()
             Button("设置…") { openSettings() }
           } label: {
-            Label("更多操作", systemImage: "ellipsis.circle")
-          }.help("更多操作")
+            Label("更多操作", systemImage: "ellipsis")
+              .foregroundStyle(.primary)
+          }.menuIndicator(.hidden).help("更多操作")
         }
       }
     }

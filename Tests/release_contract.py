@@ -18,7 +18,10 @@ parser.add_argument("--public", action="store_true")
 parser.add_argument("--source", type=pathlib.Path)
 args = parser.parse_args()
 info = plistlib.loads((root / "Resources/Info.plist").read_bytes())
-original_icon = "d3c5f8081442c75faefc8ae267a817190ff05e7693111351ba8bcafa5c064328"
+icon_digests = {
+    "AppIcon.icns": "dc825972115fd71579b999c591ae02e59eda59f5ab6736b81a0397f713d7b46c",
+    "Brand-64.png": "83a6745a0d3904cfe8730b593d8ed67ed86dd7e86501ce2d79cf736225b6817d",
+}
 screens = ["light", "dark", "compact", "advanced", "search-alignment"]
 resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "USER_GUIDE.md", "EXAMPLES.md", "VALIDATION.md",
              "COMPATIBILITY.md", "ORIGINS.md", "LIQUID_GLASS_GUIDE.md",
@@ -40,7 +43,8 @@ def digest(path):
 
 
 verify_info(info)
-assert digest(root / "Resources/AppIcon.icns") == original_icon
+for name, expected in icon_digests.items():
+    assert digest(root / "Resources" / name) == expected, name
 for asset in resources:
     assert (root / "docs" / asset).is_file(), asset
 for name in screens:
@@ -59,7 +63,8 @@ if args.source:
                 if entry.isfile():
                     paths.add(relative)
     for name in ["LICENSE", "README.md", "README.en.md", "CONTRIBUTING.md", "AGENTS.md",
-                 "Resources/THIRD_PARTY_NOTICES.txt", ".github/workflows/checks.yml", *("docs/" + f for f in resources)]:
+                 "Resources/THIRD_PARTY_NOTICES.txt", ".github/workflows/checks.yml",
+                 "scripts/draw-icon.swift", "scripts/compact-icon.py", *("docs/" + f for f in resources)]:
         assert name in paths, name
 elif args.public:
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
@@ -71,8 +76,8 @@ if args.app:
     contents = app / "Contents"
     actual = plistlib.loads((contents / "Info.plist").read_bytes())
     verify_info(actual)
-    assert digest(contents / "Resources/AppIcon.icns") == original_icon
-    assert (contents / "Resources/Brand-64.png").read_bytes() == (root / "Resources/Brand-64.png").read_bytes()
+    for name, expected in icon_digests.items():
+        assert digest(contents / "Resources" / name) == expected, name
     assert (contents / "Resources/THIRD_PARTY_NOTICES.txt").is_file()
     for asset in resources:
         assert digest(contents / "Resources" / asset) == digest(root / "docs" / asset), asset

@@ -15,12 +15,16 @@ work=$(mktemp -d -t everything-window-check)
 python3 Tests/make_fixture.py "$work/样本资料库" --visual
 "$native/wx" --index "$work/visual.db" scan "$work/样本资料库"
 # Use the normal LaunchServices activation path for keyboard and window checks.
+open -n -W "$app" --args --icon-check "$work/icon.json"
 open -n -W "$app" --args --index "$work/visual.db" --ui-check "$work/window"
 python3 - "$work/window" <<'PY'
 from pathlib import Path
 import json,sys
 path=Path(sys.argv[1]);error=path/"error.txt"
 if error.exists():raise SystemExit(error.read_text())
+icon=json.loads((path.parent/"icon.json").read_text())
+assert icon["error"] is None and len(icon["checks"]) == 2, icon
+print("PASS • Native app icon matches the system-rendered bundle icon")
 checks=json.loads((path/"ui-check.json").read_text())
 states={item["state"]: item for item in json.loads((path/"field-geometry.json").read_text())}
 required={"light-empty", "focused-Chinese", "unfocused-Chinese", "dark-inspector-focused",

@@ -13,6 +13,9 @@ use std::{borrow::Cow, cmp::Reverse};
 use unicode_normalization::char::is_combining_mark;
 
 const PARALLEL_CHUNK: usize = 16 * 1024;
+const FOLDER_SCORES: usize = fswalk::privacy::PERSONAL_FOLDERS.len() + 2;
+const LITERAL_SCORES: usize = 8 * FOLDER_SCORES;
+const _: () = assert!(LITERAL_SCORES <= 256);
 
 #[derive(Clone, Copy, Default, Eq, Ord, PartialEq, PartialOrd)]
 struct Score {
@@ -45,6 +48,12 @@ impl SearchCache {
         collect_terms(&expr, flags, options.case_insensitive, &mut terms);
         if terms.is_empty() {
             return Some(());
+        }
+        if let Some(needle) = simple_name(&expr)
+            && needle.is_ascii()
+            && flags & WORD == 0
+        {
+            return self.rank_ascii_literal(results, needle, &terms[0], flags, options, token);
         }
         let phrase = query_phrase(&expr, flags, options.case_insensitive);
         let prefer_folder = simple_name(&expr).is_some();
@@ -93,6 +102,54 @@ impl SearchCache {
             *id = ranked_id;
         }
         token.is_cancelled()
+    }
+
+    fn rank_ascii_literal(
+        &self,
+        results: &mut [SlabIndex],
+        needle: &str,
+        pattern: &Regex,
+        flags: u8,
+        options: SearchOptions,
+        token: CancellationToken,
+    ) -> Option<()> {
+        let local_parents = self.preferred_folder_parents();
+        let fill = |ids: &[SlabIndex], ranks: &mut [u8], pattern: &Regex| {
+            let mut previous: Option<&str> = None;
+            let mut strength = 0;
+            for (offset, (&id, rank)) in ids.iter().zip(ranks).enumerate() {
+                token.is_cancelled_sparse(offset)?;
+                let name = self.file_nodes[id].name();
+                if previous.is_none_or(|last| !std::ptr::eq(last, name)) {
+                    strength = ascii_prefix_strength(name, needle, options.case_insensitive)
+                        .unwrap_or_else(|| {
+                            score_name(name, std::slice::from_ref(pattern), None, flags).strength
+                                as u8
+                        });
+                    previous = Some(name);
+                }
+                let folder = if strength == 7 {
+                    self.exact_folder_priority(id, &local_parents)
+                } else {
+                    0
+                };
+                *rank = (usize::from(strength) * FOLDER_SCORES + usize::from(folder)) as u8;
+            }
+            Some(())
+        };
+        let mut ranks = vec![0; results.len()];
+        if results.len() <= PARALLEL_CHUNK {
+            fill(results, &mut ranks, pattern)?;
+        } else {
+            results
+                .par_chunks(PARALLEL_CHUNK)
+                .zip(ranks.par_chunks_mut(PARALLEL_CHUNK))
+                .try_for_each_init(
+                    || pattern.clone(),
+                    |pattern, (ids, ranks)| fill(ids, ranks, pattern),
+                )?;
+        }
+        order_literal_results(results, ranks, token)
     }
 
     /// Keep the natural order of ordinary results and move exact folders to the front.
@@ -162,6 +219,70 @@ impl SearchCache {
             .position(|&parent| Some(parent) == node.parent())
             .map_or(1, |position| (local_parents.len() + 1 - position) as u8)
     }
+}
+
+/// The best possible prefix placements need no regular-expression iteration.
+/// An unbounded word prefix can still be outranked by a later whole-word hit.
+fn ascii_prefix_strength(name: &str, needle: &str, insensitive: bool) -> Option<u8> {
+    if !name.is_ascii() {
+        return None;
+    }
+    let end = needle.len();
+    let prefix = name.get(..end)?;
+    if !(if insensitive {
+        prefix.eq_ignore_ascii_case(needle)
+    } else {
+        prefix == needle
+    }) {
+        return None;
+    }
+    match name.as_bytes().get(end) {
+        None => Some(7),
+        Some(b'.') if !name[end + 1..].contains('.') => Some(6),
+        Some(byte) if !byte.is_ascii_alphanumeric() => Some(5),
+        _ => None,
+    }
+}
+
+/// A single term orders by strength, exact-folder priority, then slab ID.
+/// Place IDs in score ranges, so sorting ties needs only the compact IDs.
+fn order_literal_results(
+    results: &mut [SlabIndex],
+    ranks: Vec<u8>,
+    token: CancellationToken,
+) -> Option<()> {
+    let mut ends = [0; LITERAL_SCORES];
+    for (i, &rank) in ranks.iter().enumerate() {
+        token.is_cancelled_sparse(i)?;
+        ends[usize::from(rank)] += 1;
+    }
+    let mut current = 0;
+    for count in ends.iter_mut().rev() {
+        let start = current;
+        current += *count;
+        *count = start;
+    }
+    let mut ordered = vec![results[0]; results.len()];
+    for (i, (&id, rank)) in results.iter().zip(ranks).enumerate() {
+        token.is_cancelled_sparse(i)?;
+        let end = &mut ends[usize::from(rank)];
+        ordered[*end] = id;
+        *end += 1;
+    }
+    let mut start = 0;
+    for end in ends.into_iter().rev() {
+        token.is_cancelled()?;
+        let tied = &mut ordered[start..end];
+        if tied.len() <= PARALLEL_CHUNK {
+            tied.sort_unstable();
+        } else {
+            tied.par_sort_unstable();
+        }
+        start = end;
+    }
+    token.is_cancelled()?;
+    results.copy_from_slice(&ordered);
+    Some(())
 }
 
 fn score_name(name: &str, terms: &[Regex], phrase: Option<&Regex>, flags: u8) -> Score {
@@ -314,4 +435,75 @@ fn match_strength(pattern: &Regex, name: &str, stem_end: usize) -> u8 {
         }
     }
     best
+}
+
+#[cfg(test)]
+mod literal_ranking_tests {
+    use super::*;
+
+    #[test]
+    fn direct_ascii_prefix_scores_match_the_regex_scores() {
+        for insensitive in [false, true] {
+            for needle in ["report", "Report", "log.r", "k", "a"] {
+                let pattern = matcher(needle, 0, insensitive, None).unwrap();
+                for name in [
+                    "report",
+                    "report.txt",
+                    "report.txt.zip",
+                    "Report-2026",
+                    "report_2026",
+                    "report.é",
+                    "reports report.txt",
+                    "old report",
+                    "log.r.zip",
+                    "K",
+                    "k.meta",
+                    "abcdef.a",
+                    "A-1",
+                ] {
+                    if let Some(fast) = ascii_prefix_strength(name, needle, insensitive) {
+                        assert_eq!(
+                            u32::from(fast),
+                            score_name(name, std::slice::from_ref(&pattern), None, 0).strength
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            ascii_prefix_strength("reports report.txt", "report", true),
+            None
+        );
+        assert_eq!(ascii_prefix_strength("K", "k", true), None);
+    }
+
+    #[test]
+    fn counting_scores_keeps_the_full_relevance_order_including_ties() {
+        let mut results: Vec<_> = (0..PARALLEL_CHUNK + 300)
+            .rev()
+            .map(SlabIndex::new)
+            .collect();
+        let ranks: Vec<_> = results
+            .iter()
+            .map(|id| ((id.get() / 7) % LITERAL_SCORES) as u8)
+            .collect();
+        let mut expected: Vec<_> = ranks
+            .iter()
+            .copied()
+            .map(Reverse)
+            .zip(results.iter().copied())
+            .collect();
+        expected.sort_unstable();
+        order_literal_results(&mut results, ranks, CancellationToken::noop()).unwrap();
+        assert!(
+            results
+                .into_iter()
+                .eq(expected.into_iter().map(|(_, id)| id))
+        );
+
+        let mut tied: Vec<_> = (0..PARALLEL_CHUNK + 30).rev().map(SlabIndex::new).collect();
+        let ranks = vec![1; tied.len()];
+        order_literal_results(&mut tied, ranks, CancellationToken::noop()).unwrap();
+        assert!(tied.windows(2).all(|pair| pair[0] < pair[1]));
+    }
 }

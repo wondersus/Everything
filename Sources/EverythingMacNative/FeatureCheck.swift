@@ -260,6 +260,7 @@ final class FeatureCheck {
     }
     let flexible = table.tableColumns.last(where: { !$0.isHidden })?.identifier.rawValue
     let before = widths()
+    let savedBeforeResize = model.prefs.tableColumns
     let size = window.contentView?.bounds.size ?? .zero
     let visible = scroll.frame.width
     // Wider than the columns: autoresizing would make the last column take up the
@@ -270,6 +271,8 @@ final class FeatureCheck {
     try await Task.sleep(nanoseconds: 100_000_000)
     let widened = scroll.frame.width
     let wide = widths()
+    try check(model.prefs.tableColumns == savedBeforeResize,
+      "A passive window resize does not change saved column widths")
     let edge = NSPoint(x: header.headerRect(ofColumn: 0).maxX - 1, y: header.bounds.midY)
     let start = header.convert(edge, to: nil)
     func mouse(_ type: NSEvent.EventType, dx: CGFloat) -> NSEvent? {
@@ -285,6 +288,7 @@ final class FeatureCheck {
     window.postEvent(up, atStart: false)
     header.mouseDown(with: down)
     let dragged = widths()
+    try check(model.prefs.tableColumns["Name"] == Double(dragged["Name"]!), "A header drag updates the saved column width")
     try check(
       dragged["Name"]! > wide["Name"]!
         && dragged.allSatisfy { $0.key == "Name" || $0.key == flexible || $0.value == wide[$0.key] },
@@ -297,6 +301,7 @@ final class FeatureCheck {
       "Only the trailing visible column absorbs window width changes")
     guard let reset = resetMenu.items.firstIndex(where: { $0.representedObject as? String == "columns" }) else { throw messageError("Missing column reset menu") }
     resetMenu.performActionForItem(at: reset)
+    try check(model.prefs.tableColumns.isEmpty, "Reset Column Widths clears saved overrides")
     try check(
       ResultsTable.columns.allSatisfy { ($0.name == flexible || widths()[$0.name] == $0.width) },
       "Reset Column Widths restores the default widths")

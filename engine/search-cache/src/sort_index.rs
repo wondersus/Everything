@@ -95,29 +95,47 @@ impl Order {
             }
         }
         removed.sort_unstable();
-        let first = self.remove_positions(&removed);
-        if changed.is_empty() {
-            self.rank_from(first);
-            while self.ranks.last() == Some(&u32::MAX) {
-                self.ranks.pop();
+        let mut first = self.remove_positions(&removed);
+        if let Some(max_id) = changed.iter().map(SlabIndex::get).max() {
+            if max_id >= self.ranks.len() {
+                self.ranks.resize(max_id + 1, u32::MAX);
             }
-            return;
+            changed.sort_unstable_by(|a, b| compare(nodes, *a, *b, column));
+            first = first.min(self.insert_changed(nodes, column, &changed));
         }
+        self.rank_from(first);
+        while self.ranks.last() == Some(&u32::MAX) {
+            self.ranks.pop();
+        }
+    }
 
-        changed.sort_unstable_by(|a, b| compare(nodes, *a, *b, column));
-        let mut merged = Vec::with_capacity(self.ids.len() + changed.len());
-        let mut start = 0;
-        // Locate changed entries with binary searches, then copy intact spans.
-        for id in changed {
-            let end = start
-                + self.ids[start..].partition_point(|old| compare(nodes, *old, id, column).is_lt());
-            merged.extend_from_slice(&self.ids[start..end]);
-            merged.push(id);
-            start = end;
+    // Merge backwards into the remaining capacity. Backfilled metadata and
+    // same-count replacements reuse the old order's buffer.
+    fn insert_changed(
+        &mut self,
+        nodes: &FileNodes,
+        column: SortColumn,
+        changed: &[SlabIndex],
+    ) -> usize {
+        let mut read = self.ids.len();
+        let mut write = read + changed.len();
+        self.ids.reserve_exact(changed.len());
+        self.ids.resize(write, changed[0]);
+        for &id in changed.iter().rev() {
+            let unchanged = &self.ids[..read];
+            let comes_before = |old: &SlabIndex| compare(nodes, *old, id, column).is_lt();
+            let insertion = if unchanged.last().is_some_and(comes_before) {
+                read
+            } else {
+                unchanged.partition_point(comes_before)
+            };
+            write -= read - insertion;
+            self.ids.copy_within(insertion..read, write);
+            write -= 1;
+            self.ids[write] = id;
+            read = insertion;
         }
-        merged.extend_from_slice(&self.ids[start..]);
-        self.ids = merged;
-        self.rank();
+        write
     }
 }
 impl SortIndexes {
@@ -324,24 +342,56 @@ impl SearchCache {
             }
             _ => {
                 self.ensure_sort_index(SortColumn::Filename);
-                let names = self.sort_indexes.orders[SortColumn::Filename as usize]
+                let by_name = &self.sort_indexes.orders[SortColumn::Filename as usize]
                     .as_ref()
-                    .unwrap();
-                let mut keys: Vec<_> = names
-                    .ids
-                    .iter()
-                    .enumerate()
-                    .map(|(rank, id)| (numeric(&self.file_nodes[*id], column), rank as u32, *id))
-                    .collect();
-                if keys.len() >= 32_768 {
-                    keys.par_sort_unstable_by_key(|&(value, rank, _)| (value, rank));
+                    .unwrap()
+                    .ids;
+                if matches!(column, SortColumn::Mtime | SortColumn::Ctime) {
+                    // Stored timestamps and filename ranks both fit in 32 bits.
+                    self.metadata_order(
+                        by_name,
+                        column,
+                        |time, rank| (time as u64) << 32 | u64::from(rank),
+                        |key| key as u32,
+                    )
                 } else {
-                    keys.sort_unstable_by_key(|&(value, rank, _)| (value, rank));
+                    self.metadata_order(
+                        by_name,
+                        column,
+                        |size, rank| (size, rank),
+                        |(_, rank)| rank,
+                    )
                 }
-                keys.into_iter().map(|(_, _, id)| id).collect()
             }
         };
         self.sort_indexes.orders[column as usize] = Some(Order::new(ids));
+    }
+
+    fn metadata_order<K: Ord + Send>(
+        &self,
+        by_name: &[SlabIndex],
+        column: SortColumn,
+        key: impl Fn(i64, u32) -> K,
+        rank: impl Fn(K) -> u32,
+    ) -> Vec<SlabIndex> {
+        let mut ids = Vec::with_capacity(by_name.len());
+        let mut keys = Vec::with_capacity(by_name.len());
+        for (name_rank, &id) in by_name.iter().enumerate() {
+            let value = numeric(&self.file_nodes[id], column);
+            if value == i64::MIN {
+                // Unknown values already appear in their final tie-break order.
+                ids.push(id);
+            } else {
+                keys.push(key(value, name_rank as u32));
+            }
+        }
+        if keys.len() >= 32_768 {
+            keys.par_sort_unstable();
+        } else {
+            keys.sort_unstable();
+        }
+        ids.extend(keys.into_iter().map(|key| by_name[rank(key) as usize]));
+        ids
     }
 }
 
@@ -523,6 +573,62 @@ mod tests {
         notify(&mut cache, EventFlag::ItemCreated);
         let maintained = order_ids(&mut cache, column);
         assert!(maintained.contains(&cache.node_index_for_path(&path).unwrap()));
+        assert_eq!(maintained, rebuilt_ids(&mut cache, column));
+    }
+
+    #[test]
+    fn metadata_moves_reuse_the_order_buffer_and_keep_unsigned_date_order() {
+        let temp = tempdir::TempDir::new("sort-packed-dates").unwrap();
+        let root = temp.path();
+        for name in ["unknown", "early", "large", "later", "soon"] {
+            fs::write(root.join(name), []).unwrap();
+        }
+        let mut cache = SearchCache::walk_fs(root);
+        let [unknown, early, large, later, soon] = ["unknown", "early", "large", "later", "soon"]
+            .map(|name| cache.node_index_for_path(&root.join(name)).unwrap());
+        let store_date = |cache: &mut SearchCache, id, seconds| {
+            let identity = cache.node_identity(id).unwrap();
+            let metadata = SlabNodeMetadataCompact::some(NodeMetadata {
+                r#type: NodeFileType::File,
+                size: 0,
+                allocated_size: 0,
+                ctime: None,
+                mtime: std::num::NonZeroU64::new(seconds),
+            });
+            assert!(cache.store_indexed_metadata(&[(identity, metadata)]));
+        };
+        store_date(&mut cache, early, 1);
+        store_date(&mut cache, large, 1 << 31);
+
+        let column = SortColumn::Mtime;
+        let selected = [unknown, early, large, later, soon];
+        let initial: Vec<_> = order_ids(&mut cache, column)
+            .into_iter()
+            .filter(|id| selected.contains(id))
+            .collect();
+        assert_eq!(initial, [later, soon, unknown, early, large]);
+        let buffer = cache.sort_indexes.orders[column as usize]
+            .as_ref()
+            .unwrap()
+            .ids
+            .as_ptr();
+
+        store_date(&mut cache, soon, 1);
+        store_date(&mut cache, later, u64::from(u32::MAX));
+        let maintained = order_ids(&mut cache, column);
+        let order = cache.sort_indexes.orders[column as usize].as_ref().unwrap();
+        assert_eq!(order.ids.as_ptr(), buffer);
+        assert_eq!(
+            maintained
+                .iter()
+                .copied()
+                .filter(|id| selected.contains(id))
+                .collect::<Vec<_>>(),
+            [unknown, early, soon, large, later]
+        );
+        for (rank, id) in maintained.iter().enumerate() {
+            assert_eq!(order.ranks[id.get()], rank as u32);
+        }
         assert_eq!(maintained, rebuilt_ids(&mut cache, column));
     }
 

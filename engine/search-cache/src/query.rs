@@ -1614,7 +1614,10 @@ mod candidate_matching_tests {
     use everything_mac_sdk::{EventFlag, FsEvent};
     use regex::RegexBuilder;
     use std::fs;
+    use std::sync::atomic::AtomicBool;
     use tempdir::TempDir;
+
+    static NEVER_STOPPED: AtomicBool = AtomicBool::new(false);
 
     #[test]
     fn filter_nodes_keeps_order_across_parallel_chunks() {
@@ -1765,6 +1768,109 @@ mod candidate_matching_tests {
     fn scoped_results_preserve_global_order_and_semantics() {
         let (_dir, mut cache) = fixture();
         verify(&mut cache);
+    }
+
+    #[test]
+    fn exact_lookup_preserves_scopes_and_snapshot_updates() {
+        let dir = TempDir::new("exact_lookup").unwrap();
+        let root = dir
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join("outside-parent/files");
+        let folder = root.join("media/Report.txt");
+        let file = root.join("documents/REPORT.txt");
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, b"").unwrap();
+        let mut cache = SearchCache::walk_fs(&root);
+        let token = CancellationToken::noop();
+        let insensitive = SearchOptions {
+            case_insensitive: true,
+        };
+        let ids = cache
+            .search_with_options("exact:report.txt", insensitive, token)
+            .unwrap()
+            .nodes
+            .unwrap();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(cache.node_path(ids[0]).unwrap(), file);
+        assert_eq!(cache.node_path(ids[1]).unwrap(), folder);
+        assert!(cache.search("exact:outside-parent").unwrap().is_empty());
+        assert_eq!(
+            cache.configured_search("exact:report.txt", "", "folder:", 0, insensitive, token)
+                .unwrap()
+                .nodes,
+            Some(vec![ids[1]])
+        );
+        assert_eq!(
+            cache.configured_search("exact:rep*.txt", "documents", "", 0, insensitive, token)
+                .unwrap()
+                .nodes,
+            Some(vec![ids[0]])
+        );
+
+        let snapshot = dir.path().join("existing.db");
+        cache.flush_snapshot_to_file(&snapshot).unwrap();
+        let mut reopened = SearchCache::from_persistent_storage(
+            crate::read_cache_from_file(&snapshot).unwrap(),
+            &NEVER_STOPPED,
+        );
+        let original_matches = reopened
+            .search_with_options("exact:REPORT.txt", insensitive, token)
+            .unwrap()
+            .nodes
+            .unwrap();
+        assert_eq!(original_matches.len(), 2);
+        let renamed = file.with_file_name("Renamed.txt");
+        fs::rename(&file, &renamed).unwrap();
+        reopened
+            .handle_fs_events(vec![
+                FsEvent {
+                    path: file,
+                    flag: EventFlag::ItemRenamed,
+                    id: 1,
+                },
+                FsEvent {
+                    path: renamed.clone(),
+                    flag: EventFlag::ItemRenamed,
+                    id: 2,
+                },
+            ])
+            .unwrap();
+        let renamed_ids = reopened.search("exact:Renamed.txt").unwrap();
+        assert_eq!(renamed_ids.len(), 1);
+        assert_eq!(reopened.node_path(renamed_ids[0]).unwrap(), renamed);
+        let old_ids = reopened
+            .search_with_options("exact:REPORT.txt", insensitive, token)
+            .unwrap()
+            .nodes
+            .unwrap();
+        assert_eq!(old_ids.len(), 1);
+        assert_eq!(reopened.node_path(old_ids[0]).unwrap(), folder);
+    }
+
+    #[test]
+    fn exact_lookup_filters_virtual_catalog_ancestors() {
+        let dir = TempDir::new("exact_catalog").unwrap();
+        let catalog = dir.path().join("sample.efu");
+        fs::write(
+            &catalog,
+            "Filename,Size\nC:\\virtual-book\\A.txt,1\nD:\\other\\A.txt,2\n",
+        )
+        .unwrap();
+        let mut cache = SearchCache::open_catalog(&catalog, &NEVER_STOPPED).unwrap();
+        assert!(cache.search("exact:virtual-book").unwrap().is_empty());
+        let matches = cache.search("exact:A.txt").unwrap();
+        assert_eq!(matches.len(), 2);
+        assert_eq!(
+            cache.catalog_entry(matches[0]).unwrap().filename,
+            "C:\\virtual-book\\A.txt"
+        );
+        assert_eq!(
+            cache.catalog_entry(matches[1]).unwrap().filename,
+            "D:\\other\\A.txt"
+        );
     }
 
     #[test]

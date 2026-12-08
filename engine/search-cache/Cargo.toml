@@ -27,6 +27,7 @@ enumn = "0.1"
 thin-vec = { version = "0.2.14", features = ["serde"] }
 hashbrown = { version = "0.16.0", features = ["serde"] }
 regex = "1"
+regex-syntax = { version = "0.8", default-features = false, features = ["unicode-case"] }
 jiff = "0.2"
 rayon = "1.9"
 slab-mmap = { path = "../slab-mmap" }

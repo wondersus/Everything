@@ -33,7 +33,7 @@ enum IconCheck {
   static func run(output: String) {
     var failure: String?
     if let file = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
-      Bundle.main.url(forResource: file, withExtension: nil) != nil {
+      Bundle.main.url(forResource: file, withExtension: "icns") != nil {
       let expected = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
       // Native Dock and Finder rendering have slightly different insets and
       // antialiasing. Allow those differences, while rejecting old artwork or
