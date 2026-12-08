@@ -48,6 +48,8 @@ final class SelectionCheck {
       model.prefs.includes = ""
       model.query = ".txt"
       model.sortKey = "filename"
+      // Keep middle.txt in the first viewport even when new profiles default to relevance descending.
+      model.sortAscending = true
       selectedPath = model.prefs.root + "/middle.txt"
       model.scan(reason: "the selection check")
       timer = Timer(timeInterval: 0.001, repeats: true) { [weak self] _ in self?.tick() }
@@ -194,7 +196,8 @@ final class SelectionCheck {
     do {
       generation = model.displayedGeneration
       stage = 2
-      deadline = ProcessInfo.processInfo.systemUptime + 15
+      // A content-only edit can wait for the watcher's 35-second attribute sweep.
+      deadline = ProcessInfo.processInfo.systemUptime + (cycle == 1 ? 50 : 15)
       let added = URL(fileURLWithPath: model.root + "/aaa-added.txt", isDirectory: false)
       if cycle == 0 {
         try Data().write(to: added)

@@ -389,17 +389,21 @@ fn encode_storage<W: Write>(output: W, storage: &impl Serialize) -> Result<W> {
 mod tests {
     use super::*;
     use crate::SearchCache;
-    use std::os::unix::fs::MetadataExt;
+    use std::{os::unix::fs::MetadataExt, sync::atomic::AtomicBool};
 
     #[test]
     fn reads_v7_without_rewriting_and_upgrades_on_checkpoint() {
+        static NEVER_STOPPED: AtomicBool = AtomicBool::new(false);
         let temp = tempdir::TempDir::new("v7-migration").unwrap();
+        fs::write(temp.path().join("alpha.txt"), "data").unwrap();
         fs::write(temp.path().join("kept.txt"), "data").unwrap();
         let path = temp.path().join("legacy.db");
-        SearchCache::walk_fs(temp.path())
-            .flush_snapshot_to_file(&path)
-            .unwrap();
-        let current = read_cache_from_file(&path).unwrap();
+        let cache = SearchCache::walk_fs(temp.path());
+        let folder = cache.find_exact_path(cache.file_nodes.path()).unwrap();
+        cache.flush_snapshot_to_file(&path).unwrap();
+        let mut current = read_cache_from_file(&path).unwrap();
+        // Legacy inserts could leave a directory in a nonlexicographic order.
+        current.slab[folder].children.reverse();
         let old = LegacyStorage {
             version: Num,
             path: current.path,
@@ -421,6 +425,14 @@ mod tests {
         write_cache_to_file(&path, &current).unwrap();
         assert!(decode_storage::<PersistentStorage>(&path).is_ok());
         assert!(!read_cache_with_format(&path).unwrap().1);
+        let reopened = SearchCache::from_persistent_storage(current, &NEVER_STOPPED);
+        let names: Vec<_> = reopened.file_nodes[folder]
+            .children
+            .iter()
+            .map(|&child| reopened.file_nodes[child].name())
+            .collect();
+        assert_eq!(names, ["alpha.txt", "kept.txt"]);
+        reopened.assert_whole();
     }
 
     #[test]

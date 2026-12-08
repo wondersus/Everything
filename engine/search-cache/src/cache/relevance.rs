@@ -22,7 +22,6 @@ struct Score {
     matched_terms: u32,
     phrase: u8,
     strength: u32,
-    folder: u8,
 }
 
 impl SearchCache {
@@ -49,15 +48,18 @@ impl SearchCache {
         if terms.is_empty() {
             return Some(());
         }
-        if let Some(needle) = simple_name(&expr)
-            && needle.is_ascii()
-            && flags & WORD == 0
-        {
-            return self.rank_ascii_literal(results, needle, &terms[0], flags, options, token);
+        if let Some(needle) = simple_name(&expr) {
+            let ascii_prefix = (needle.is_ascii() && flags & WORD == 0).then_some(needle);
+            return self.rank_single_literal(
+                results,
+                ascii_prefix,
+                &terms[0],
+                flags,
+                options,
+                token,
+            );
         }
         let phrase = query_phrase(&expr, flags, options.case_insensitive);
-        let prefer_folder = simple_name(&expr).is_some();
-        let local_parents = self.preferred_folder_parents();
         let score_batch = |ids: &[SlabIndex],
                            ranked: &mut [(Reverse<Score>, SlabIndex)],
                            terms: &[Regex],
@@ -73,11 +75,7 @@ impl SearchCache {
                     previous = Some(name);
                 }
                 // Index IDs break ties consistently after an incremental search.
-                let mut row_score = score;
-                if prefer_folder && score.strength == 7 {
-                    row_score.folder = self.exact_folder_priority(id, &local_parents);
-                }
-                *rank = (Reverse(row_score), id);
+                *rank = (Reverse(score), id);
             }
             Some(())
         };
@@ -104,10 +102,10 @@ impl SearchCache {
         token.is_cancelled()
     }
 
-    fn rank_ascii_literal(
+    fn rank_single_literal(
         &self,
         results: &mut [SlabIndex],
-        needle: &str,
+        ascii_prefix: Option<&str>,
         pattern: &Regex,
         flags: u8,
         options: SearchOptions,
@@ -121,7 +119,10 @@ impl SearchCache {
                 token.is_cancelled_sparse(offset)?;
                 let name = self.file_nodes[id].name();
                 if previous.is_none_or(|last| !std::ptr::eq(last, name)) {
-                    strength = ascii_prefix_strength(name, needle, options.case_insensitive)
+                    strength = ascii_prefix
+                        .and_then(|needle| {
+                            ascii_prefix_strength(name, needle, options.case_insensitive)
+                        })
                         .unwrap_or_else(|| {
                             score_name(name, std::slice::from_ref(pattern), None, flags).strength
                                 as u8
@@ -440,6 +441,64 @@ fn match_strength(pattern: &Regex, name: &str, stem_end: usize) -> u8 {
 #[cfg(test)]
 mod literal_ranking_tests {
     use super::*;
+
+    #[test]
+    fn compact_literal_ranking_keeps_unicode_and_whole_word_scores() {
+        let temp = tempdir::TempDir::new("literal_relevance").unwrap();
+        for name in ["海岸", "Café", "report"] {
+            std::fs::create_dir(temp.path().join(name)).unwrap();
+        }
+        for name in [
+            "海岸.txt",
+            "海岸 2026",
+            "编辑·海岸.md",
+            "旧海岸",
+            "海岸线 海岸",
+            "Log Cafe\u{301} 2026",
+            "cafe.txt",
+            "cafe Café.txt",
+            "report.txt",
+            "reports report.txt",
+            "old report",
+        ] {
+            std::fs::write(temp.path().join(name), b"").unwrap();
+        }
+        let cache = SearchCache::walk_fs(temp.path());
+        let token = CancellationToken::noop();
+        let options = SearchOptions {
+            case_insensitive: true,
+        };
+        let parents = cache.preferred_folder_parents();
+        for (query, flags) in [
+            ("海岸", 0),
+            ("海岸", WORD),
+            ("Café", FOLD),
+            ("report", WORD),
+        ] {
+            let mut ids = cache.search_empty(token).unwrap();
+            ids.reverse();
+            let mut expected = ids.clone();
+            let pattern = matcher(query, flags, options.case_insensitive, None).unwrap();
+            expected.sort_unstable_by_key(|&id| {
+                let score = score_name(
+                    cache.file_nodes[id].name(),
+                    std::slice::from_ref(&pattern),
+                    None,
+                    flags,
+                );
+                let folder = if score.strength == 7 {
+                    cache.exact_folder_priority(id, &parents)
+                } else {
+                    0
+                };
+                (Reverse(score), Reverse(folder), id)
+            });
+            cache
+                .sort_relevant(&mut ids, query, flags, options, token)
+                .unwrap();
+            assert_eq!(ids, expected, "{query} flags={flags}");
+        }
+    }
 
     #[test]
     fn direct_ascii_prefix_scores_match_the_regex_scores() {

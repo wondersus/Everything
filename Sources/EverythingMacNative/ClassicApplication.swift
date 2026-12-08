@@ -410,10 +410,13 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     label.font = BrandType.native(13)
     label.lineBreakMode = .byTruncatingMiddle
     if let entry = rowAt(row) {
-      let path = DisplayPath.parts(entry.path, offline: offlineCatalog)
-      label.stringValue = column.identifier.rawValue == "name"
-        ? (entry.is_directory ? "▸  " : "") + path.name
-        : DisplayPath.readable(path.parent, root: "/", offline: offlineCatalog)
+      if column.identifier.rawValue == "name" {
+        let name = DisplayPath.name(entry.path, offline: offlineCatalog)
+        label.stringValue = (entry.is_directory ? "▸  " : "") + name
+      } else {
+        let parent = DisplayPath.parent(entry.path, offline: offlineCatalog)
+        label.stringValue = DisplayPath.readable(parent, root: "/", offline: offlineCatalog)
+      }
     } else {
       label.stringValue = ""
       loadPage(row / 128 * 128)

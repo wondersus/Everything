@@ -4,12 +4,12 @@
 <h1 align="center">Everything</h1>
 <p align="center"><strong>Find local files and folders quickly on Apple Silicon Macs</strong></p>
 <p align="center">
-  <a href="https://github.com/wondersus/Everything/releases/download/v0.21.9/Everything-0.21.9-arm64.dmg"><strong>Download 0.21.9 DMG</strong></a>
+  <a href="https://github.com/wondersus/Everything/releases/download/v0.21.10/Everything-0.21.10-arm64.dmg"><strong>Download 0.21.10 DMG</strong></a>
   · <a href="#get-started">Get started</a>
   · <a href="#search-recipes">Search recipes</a>
   · <a href="README.md">简体中文</a>
 </p>
-<p align="center">About 4.25 MiB · Apple Silicon · macOS 12 or later · MIT license</p>
+<p align="center">About 4 MiB · Apple Silicon · macOS 12 or later · MIT license</p>
 
 <p align="center">
   <picture>
@@ -19,6 +19,8 @@
 </p>
 
 If a location slips your mind, type any part of the name. Everything puts relevant file names and exact folder matches near the top. Press Space to preview a result or ⌘R to find it in Finder. The app interface is in Simplified Chinese.
+
+**0.21.10** speeds up exact-name queries filtered by file or folder type and does less work when opening a saved index. Longer searches show a brief progress hint. [Release notes](docs/RELEASE.md)
 
 ## Get started
 
@@ -71,15 +73,15 @@ The native app and the bundled `wx` command share a Rust search engine. This com
 
 </details>
 
-## Performance and download size in 0.21.9
+## Performance in 0.21.10
 
-| Measurement | 0.21.8 | 0.21.9 |
-| --- | ---: | ---: |
-| Exact file name search with one match, p95 | 7.85 ms | **9.54 µs** |
-| Relevance search for `entry` with 482,758 matches, p95 | 21.80 ms | **12.43 ms** |
-| Portable DMG | 5.79 MiB | **about 4.25 MiB** |
+| Query | Matches | 0.21.9 p95 | 0.21.10 p95 |
+| --- | ---: | ---: | ---: |
+| `folder: exact:Coding` | 72 | 0.922 ms | **0.030 ms** |
+| `file: exact:Coding` | 24 | 1.232 ms | **0.024 ms** |
+| `海岸` (sorted by relevance) | 73,800 | 3.823 ms | **3.487 ms** |
 
-The baseline was a local build of 0.21.8. Both versions used the same 508,561-item synthetic index on an M2 Pro running macOS 27.2.1. Search timings cover the engine response. Time to draw the first screen is measured separately. Every result page matched across 36 query and sort combinations. [Benchmark method and validation](docs/VALIDATION.md)
+The table measures engine response on the same 148,465-item synthetic index, using an M2 Pro running macOS 27.2.1. First draw is measured separately. Every result page matched across 192 query and sort combinations for local snapshots and Windows EFU catalogs. Chinese and whole-word relevance sorting now uses 5 bytes of temporary storage per match, down from 16. [Benchmark method, UI results and validation](docs/VALIDATION.md)
 
 ## System requirements and privacy
 

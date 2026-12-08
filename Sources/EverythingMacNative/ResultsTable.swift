@@ -14,7 +14,7 @@ fileprivate enum ResultCellContent: Equatable {
     case "Name":
       self = .name(path: item.path, directory: item.is_directory, highlights: highlights, sensitive: sensitive)
     case "Path":
-      let parent = DisplayPath.parts(item.path, offline: offline).parent
+      let parent = DisplayPath.parent(item.path, offline: offline)
       self = .path(parent, highlights: highlights, sensitive: sensitive)
     case "Size": self = .size(item.is_directory ? nil : item.size)
     case "Created": self = .date(item.created)
@@ -412,7 +412,7 @@ struct ResultsTable: NSViewRepresentable {
         label.stringValue = column.rawValue == "Name" ? "正在载入…" : ""
       case let .name(path, _, highlights, sensitive):
         label.toolTip = path
-        setText(label, DisplayPath.parts(path, offline: model.offlineCatalog).name, highlights: highlights, sensitive: sensitive)
+        setText(label, DisplayPath.name(path, offline: model.offlineCatalog), highlights: highlights, sensitive: sensitive)
       case let .path(parent, highlights, sensitive):
         let display = DisplayPath.readable(parent, root: model.root, offline: model.offlineCatalog)
         label.toolTip = parent

@@ -12,7 +12,7 @@ final class FileIcons {
   init() { cache.countLimit = 512 }
 
   func image(_ row: Row, offline: Bool, completion: @escaping () -> Void) -> NSImage? {
-    let ext = (DisplayPath.parts(row.path, offline: offline).name as NSString).pathExtension.lowercased()
+    let ext = (DisplayPath.name(row.path, offline: offline) as NSString).pathExtension.lowercased()
     // Only installed application artwork and the disk icon need a path. Asking
     // IconServices about arbitrary files can resolve an alias or a cloud badge.
     let pathIcon = !offline && (row.path == "/" || (row.is_directory && ext == "app"))

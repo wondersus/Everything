@@ -442,7 +442,9 @@ struct Sample: Codable {
     return queue
   }()
   @ObservationIgnored var pendingMetadata: [Int: RowMetadataOperation] = [:]
-  @ObservationIgnored var debounceWork: DispatchWorkItem?
+  // The results view also shows the wait before the engine starts a query.
+  var debounceWork: DispatchWorkItem?
+  var searchPending: Bool { searching || debounceWork != nil }
   @ObservationIgnored var onDraw: ((Sample) -> Void)?
   @ObservationIgnored var loadedMS = 0.0
   @ObservationIgnored var closed = false

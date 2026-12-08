@@ -1,6 +1,18 @@
-# Everything 0.21.9
+# Everything 0.21.10
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 0.21.10 精确名称组合、索引恢复和结果表
+
+- **等结果时有明确提示。** 结果区尚无可显示的文件时会显示「正在搜索…」。查询完成并返回零条结果后显示「没有匹配的文件」。
+- **精确名称与类型组合更快。** 148,465 项样本中，`folder: exact:Coding` 的查询 p95 从 0.922 ms 降至 0.030 ms。`file: exact:Coding` 从 1.232 ms 降至 0.024 ms。
+- **减少排序和恢复开销。** 中文及全词相关性排序使用紧凑评分。恢复快照时只检查含多个子项的目录顺序，连续填满的索引槽跳过空闲槽扫描。旧快照仍按原格式读写。
+- **结果表减少重复路径处理。** 原生结果表和兼容窗口按单元格需要读取文件名或父目录。本机与离线 EFU 的路径格式沿用原有规则。[完整实测与兼容性验收](VALIDATION.md)
+
+**English summary** — Exact file and folder searches are faster, relevance ranking uses less temporary space, and the result pane shows “Searching…” while a new query is pending. [Search recipes](EXAMPLES.md) · [Validation](VALIDATION.md)
+
+<details>
+<summary>以前版本 / Previous releases</summary>
 
 ## 0.21.9 精确名称、相关性和安装盘
 
@@ -35,9 +47,6 @@ Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、�
 ## 0.21.5 相关性排序
 
 - 「搜索」菜单和工具栏「更多操作」可以启用相关性排序。完整文件名、多个关键词在文件名内命中和连续词组会优先显示。该设置可跨重启保留，也支持本地命令行的 `--sort relevance`。[使用手册](USER_GUIDE.md)
-
-<details>
-<summary>更早版本的发行历史</summary>
 
 ## 0.21.4 本机搜索范围
 

@@ -5,12 +5,14 @@ mod refinement;
 use crate::{
     SearchCache, SearchOptions, SegmentKind, SegmentMatcher, SegmentMatcherConcrete, SlabIndex,
     SlabNodeMetadataCompact, build_segment_matchers,
+    name_index::supports_exact_lookup,
     node_set::{NodeSet, dedup_in_place},
     packages::is_package_extension,
 };
 use anyhow::{Result, anyhow, bail};
 use everything_mac_syntax::{
-    ArgumentKind, ComparisonOp, Expr, Filter, FilterArgument, FilterKind, RangeSeparator, Term,
+    ArgumentKind, ComparisonOp, Expr, ExtendedFilter, Filter, FilterArgument, FilterKind,
+    RangeSeparator, Term,
 };
 use fswalk::NodeFileType;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -43,6 +45,26 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
+        // Both filters take their unscoped order from the name index. Start
+        // with the exact postings instead of materializing all files or folders.
+        if base.is_none()
+            && let [
+                Expr::Term(Term::Filter(kind)),
+                Expr::Term(Term::Filter(exact)),
+            ] = parts
+            && matches!(kind.kind, FilterKind::File | FilterKind::Folder)
+            && kind.argument.is_none()
+            && exact.kind == FilterKind::Extended(ExtendedFilter::Exact)
+            && exact
+                .argument
+                .as_ref()
+                .is_some_and(|arg| supports_exact_lookup(&arg.raw))
+        {
+            let Some(ids) = self.evaluate_filter(exact, None, options, token)? else {
+                return Ok(None);
+            };
+            return self.evaluate_filter(kind, Some(ids), options, token);
+        }
         let mut current: Option<Vec<SlabIndex>> = base;
         for part in parts {
             match part {
@@ -1652,6 +1674,44 @@ mod candidate_matching_tests {
         }
         let cache = SearchCache::walk_fs(dir.path());
         (dir, cache)
+    }
+
+    #[test]
+    fn literal_and_type_keep_the_unscoped_filter_order() {
+        let (_temp, mut cache) = fixture();
+        let token = CancellationToken::noop();
+        for case_insensitive in [false, true] {
+            let options = SearchOptions { case_insensitive };
+            for query in [
+                "folder: exact:scope",
+                "folder: exact:SCOPE",
+                "file: exact:scope",
+                "file: exact:report.txt",
+                "folder: exact:report.txt",
+                "file: exact:café.txt",
+                "file: exact:missing",
+            ] {
+                let parsed = everything_mac_syntax::parse_query(query).unwrap();
+                let expr = everything_mac_syntax::optimize_query(parsed).expr;
+                let Expr::And(parts) = &expr else {
+                    panic!("expected a pair of filters");
+                };
+                let [
+                    Expr::Term(Term::Filter(kind)),
+                    Expr::Term(Term::Filter(exact)),
+                ] = parts.as_slice()
+                else {
+                    panic!("expected a type and literal filter");
+                };
+                let base = cache.evaluate_filter(kind, None, options, token).unwrap();
+                let expected = cache.evaluate_filter(exact, base, options, token).unwrap();
+                assert_eq!(
+                    cache.evaluate_expr(&expr, None, options, token).unwrap(),
+                    expected,
+                    "{query}, insensitive={case_insensitive}"
+                );
+            }
+        }
     }
 
     fn verify(cache: &mut SearchCache) {

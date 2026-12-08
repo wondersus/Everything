@@ -449,12 +449,20 @@ private struct WorkspaceResults: View {
   var body: some View {
     ResultsTable(model: model, inlineInspector: inlineInspector)
       .overlay {
-        if model.ready && !model.searching && model.total == 0 && model.error == nil {
+        if model.ready && model.total == 0 && model.error == nil
+          && (model.debounceWork != nil || model.searching && !model.searchIsBackground)
+        {
+          ProgressView("正在搜索…")
+            .controlSize(.small).font(BrandType.body).foregroundStyle(.secondary)
+            .accessibilityIdentifier("search-pending")
+            .allowsHitTesting(false)
+        } else if model.ready && !model.searchPending && model.total == 0 && model.error == nil {
           ContentUnavailableView {
             if let folder = requestedFolder {
               Label("\(folder.title)未加入索引", systemImage: "folder.badge.questionmark")
             } else {
               Label("没有匹配的文件", systemImage: "magnifyingglass")
+                .accessibilityIdentifier("search-empty")
             }
           } description: {
             if let folder = requestedFolder {
@@ -482,7 +490,7 @@ private struct WorkspaceResults: View {
         }
       }
       .overlay(alignment: .topTrailing) {
-        if slowQuery && model.searching && !model.searchIsBackground {
+        if slowQuery && model.searching && !model.searchIsBackground && model.total > 0 {
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
             Text("正在搜索").font(BrandType.caption)
@@ -547,7 +555,7 @@ private struct WorkspaceStatus: View {
       if model.selectionCount > 0 && isFiles {
         Text("已选 \(model.selectionCount.formatted()) 项").help("当前选中的文件和文件夹")
       }
-      if model.ready {
+      if model.ready && !(isFiles && count == 0 && model.searchPending) {
         Text("\(count.formatted()) 个结果").layoutPriority(1)
         if isFiles {
           ViewThatFits(in: .horizontal) {

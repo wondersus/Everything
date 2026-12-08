@@ -149,8 +149,13 @@ fn by_name(mut nodes: Vec<Node>) -> Vec<Node> {
 /// Puts each folder's children in name order where an index saved before 0.1.75
 /// left items added by live updates at the end.
 pub(crate) fn sort_children(slab: &mut ThinSlab<SlabNode>) {
-    let ids: Vec<SlabIndex> = slab.iter().map(|(index, _)| index).collect();
-    let unsorted: Vec<SlabIndex> = ids
+    // Leaves and single-child folders cannot be out of order. Collect only
+    // candidates so opening a snapshot needs no array of all its node IDs.
+    let folders: Vec<_> = slab
+        .iter()
+        .filter_map(|(index, node)| (node.children.len() > 1).then_some(index))
+        .collect();
+    let unsorted: Vec<SlabIndex> = folders
         .into_par_iter()
         .filter(|&index| {
             !slab[index]

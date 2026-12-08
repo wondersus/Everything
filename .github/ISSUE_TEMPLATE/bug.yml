@@ -5,7 +5,7 @@ body:
     id: version
     attributes:
       label: Everything 版本和 macOS 版本
-      placeholder: Everything 0.21.9，macOS 27.2.1，M2 Pro
+      placeholder: Everything 0.21.10，macOS 27.2.1，M2 Pro
     validations:
       required: true
   - type: textarea

@@ -4,12 +4,12 @@
 <h1 align="center">Everything</h1>
 <p align="center"><strong>在 Apple Silicon Mac 上快速定位本地文件与文件夹</strong></p>
 <p align="center">
-  <a href="https://github.com/wondersus/Everything/releases/download/v0.21.9/Everything-0.21.9-arm64.dmg"><strong>下载 0.21.9 DMG</strong></a>
+  <a href="https://github.com/wondersus/Everything/releases/download/v0.21.10/Everything-0.21.10-arm64.dmg"><strong>下载 0.21.10 DMG</strong></a>
   · <a href="#快速上手">快速上手</a>
   · <a href="#搜索示例">搜索示例</a>
   · <a href="README.en.md">English</a>
 </p>
-<p align="center">约 4.25 MiB · Apple Silicon · macOS 12 或更新版本 · MIT 开源</p>
+<p align="center">约 4 MiB · Apple Silicon · macOS 12 或更新版本 · MIT 开源</p>
 
 <p align="center">
   <picture>
@@ -19,6 +19,8 @@
 </p>
 
 忘了文件放在哪，输入名称的一部分就能缩小范围。Everything 默认把更相关的文件名和同名文件夹排在前面。选中结果，按空格预览，或用 ⌘R 直接跳到访达中的位置。
+
+**0.21.10** 加快了结合类型的精确名称搜索，减少了打开已有索引时的工作。耗时较长的搜索会显示简短的进行中提示。[查看版本说明](docs/RELEASE.md)
 
 ## 快速上手
 
@@ -71,15 +73,15 @@
 
 </details>
 
-## 0.21.9 的速度与体积
+## 0.21.10 性能实测
 
-| 实测项目 | 0.21.8 | 0.21.9 |
-| --- | ---: | ---: |
-| `exact:` 找到 1 个同名文件，查询 p95 | 7.85 ms | **9.54 µs** |
-| `entry` 相关性排序，482,758 个命中，查询 p95 | 21.80 ms | **12.43 ms** |
-| 便携 DMG | 5.79 MiB | **约 4.25 MiB** |
+| 查询 | 命中数 | 0.21.9 p95 | 0.21.10 p95 |
+| --- | ---: | ---: | ---: |
+| `folder: exact:Coding` | 72 | 0.922 ms | **0.030 ms** |
+| `file: exact:Coding` | 24 | 1.232 ms | **0.024 ms** |
+| `海岸`（按相关性排序） | 73,800 | 3.823 ms | **3.487 ms** |
 
-基线为 0.21.8 本机构建。两个版本在 M2 Pro、macOS 27.2.1 上使用同一份 508,561 项合成索引，查询计时到引擎返回结果数为止，界面首屏另行测量。36 组查询和排序组合逐页对照一致。[样本、计时边界与完整验证](docs/VALIDATION.md)
+上表是 M2 Pro、macOS 27.2.1 上同一份 148,465 项合成索引的引擎耗时。界面首屏另行测量。192 组本机快照和 Windows EFU 查询与排序组合逐页一致。中文及全词相关性排序的临时空间由每个命中项 16 字节降至 5 字节。[样本、界面数据与完整验证](docs/VALIDATION.md)
 
 ## 系统与权限
 

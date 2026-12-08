@@ -97,7 +97,7 @@ mod tests {
         let entries = vec![(0usize, 10u32), (3usize, 30u32), (7usize, 70u32)];
         let map = MapDeserializer::<_, ValueError>::new(entries.clone().into_iter());
 
-        let slab = visitor
+        let mut slab = visitor
             .visit_map(map)
             .expect("visit_map should rebuild slab from entries");
 
@@ -105,5 +105,20 @@ mod tests {
         for (index, value) in entries {
             assert_eq!(slab.get(index), Some(&value));
         }
+        assert_eq!(slab.insert(90).unwrap(), 1);
+        assert_eq!(slab.insert(91).unwrap(), 2);
+        assert_eq!(slab.insert(92).unwrap(), 4);
+    }
+
+    #[test]
+    fn visitor_appends_after_a_dense_slab_even_when_entries_arrive_out_of_order() {
+        let visitor = SlabVisitor::<u32>(PhantomData);
+        let map = MapDeserializer::<_, ValueError>::new([(2, 20), (0, 0), (1, 10)].into_iter());
+        let mut slab = visitor.visit_map(map).unwrap();
+        assert_eq!(slab.insert(30).unwrap(), 3);
+        assert_eq!(
+            slab.iter().map(|(slot, _)| slot).collect::<Vec<_>>(),
+            [0, 1, 2, 3]
+        );
     }
 }

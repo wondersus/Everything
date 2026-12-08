@@ -2,6 +2,16 @@ import Foundation
 
 /// Keep foreign EFU spelling intact. A backslash is a valid character in a local Mac filename.
 enum DisplayPath {
+  static func name(_ path: String, offline: Bool) -> String {
+    if offline { return parts(path, offline: true).name }
+    return path == "/" ? "/" : (path as NSString).lastPathComponent
+  }
+
+  static func parent(_ path: String, offline: Bool) -> String {
+    if offline { return parts(path, offline: true).parent }
+    return path == "/" ? "/" : (path as NSString).deletingLastPathComponent
+  }
+
   static func parts(_ path: String, offline: Bool) -> (name: String, parent: String) {
     if offline, path.hasPrefix(#"\\"#) || path.dropFirst().hasPrefix(#":\"#),
       let slash = path.lastIndex(of: "\\")
@@ -10,10 +20,7 @@ enum DisplayPath {
       let prefix = String(path[..<slash])
       return (name.isEmpty ? path : name, prefix.hasSuffix(":") ? prefix + "\\" : prefix)
     }
-    return (
-      path == "/" ? "/" : (path as NSString).lastPathComponent,
-      path == "/" ? "/" : (path as NSString).deletingLastPathComponent
-    )
+    return (name(path, offline: false), parent(path, offline: false))
   }
 
   static func readable(_ parent: String, root: String, offline: Bool) -> String {
