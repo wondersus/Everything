@@ -19,7 +19,18 @@ shasum -a 256 -c SHA256SUMS
 | [窄窗口](images/compact.png) · [高级搜索](images/advanced.png) | 检查内容压缩和表单布局 |
 | [搜索框字形对照](images/search-alignment.png) | 通过原生窗口截取的中文笔画与中心标线核对上下留白 |
 
-首页的四张截图取自 0.21.16（构建 44）公开版的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。首页图片统一缩放至 1120 像素宽，以 PNG 保存。四图无损压缩后合计 946,269 字节，逐像素核对 RGBA，并验证透明度、颜色配置和所有非 IDAT 数据块。搜索框字形对照图单独保留原验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
+随包手册的四张截图取自 0.21.16（构建 44）公开版的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。手册图片统一缩放至 1120 像素宽，以 PNG 保存。四图无损压缩后合计 946,269 字节，逐像素核对 RGBA，并验证透明度、颜色配置和所有非 IDAT 数据块。搜索框字形对照图单独保留原验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
+
+## GitHub 界面导览
+
+仓库首页和[界面导览](https://wondersus.github.io/Everything/)使用 0.21.16 公开版的真实窗口与合成文件。浅色、深色头图把窗口置于原创背景上，控件特写直接裁自实窗。演示只捕获独立测试窗口，输入 `atlas` 后从六条结果中选中 PDF，再展开、收起文件信息。视频为 6.67 秒 H.264，无音轨，封面来自同一段录屏。展示资源只用于仓库和 GitHub Pages。
+
+| 资源 | 用途 |
+| --- | --- |
+| [浅色头图](showcase/hero-light.jpg) · [深色头图](showcase/hero-dark.jpg) | 1536 × 768，README 跟随读者的外观；导览页可手动切换。深色图亦用于仓库链接的分享预览 |
+| [搜索框近景](showcase/detail-search.png) · [侧栏近景](showcase/detail-navigation.png) | 1016 × 458，点图可查看原尺寸 |
+| [实机演示](showcase/workspace.mp4) · [录屏封面](showcase/poster.jpg) | 1440 × 910，使用原生播放器，按需播放 |
+| [导览页](index.html) · [排版](showcase/tour.css) · [外观与语言切换](showcase/tour.js) | GitHub Pages 从公开 `main` 的 `/docs` 发布静态文件 |
 
 ## 性能与开发资料
 

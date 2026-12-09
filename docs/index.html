@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Everything — Liquid Glass 文件搜索</title>
+  <meta name="description" content="在真实的 Mac 窗口里，体验 Everything 的 Liquid Glass 搜索框、侧栏和文件详情。适用于 Apple Silicon Mac。">
+  <meta property="og:title" content="Everything — Liquid Glass file search for Mac">
+  <meta property="og:description" content="Explore the native Mac workspace in light and dark, then watch a search from the first keystroke to the file inspector.">
+  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-dark.jpg">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://wondersus.github.io/Everything/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="showcase/brand.png" type="image/png">
+  <link rel="stylesheet" href="showcase/tour.css">
+  <script src="showcase/tour.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-en="Skip to the tour">跳至界面导览</a>
+  <header class="pagebar">
+    <a class="brand" href="#main"><img src="showcase/brand.png" alt="" width="36" height="36">Everything</a>
+    <nav aria-label="导航" data-en-aria="Navigation">
+      <a href="#demo" data-en="Film">实机演示</a>
+      <a href="https://github.com/wondersus/Everything">GitHub ↗</a>
+      <a id="language" href="?lang=en" lang="en" hreflang="en">English</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <h1 id="title"><span class="glass-word">Liquid Glass</span><br><span data-en="File search for Mac">Mac 文件搜索</span></h1>
+      </div>
+      <div class="primary">
+        <p data-en="Open Everything and start typing. Narrow results in the sidebar and open a file’s details in the same window.">打开 Everything 就能在玻璃搜索框里直接键入。沿侧栏缩小范围，选中结果就在原处查看文件详情。</p>
+        <a class="download" href="https://github.com/wondersus/Everything/releases/download/v1.0.0/Everything-1.0.0-arm64.dmg"><span aria-hidden="true">↓</span> <span data-en="Download for Mac">下载 Mac 版</span></a>
+        <small data-en="Version 1.0.0 · Apple Silicon">1.0.0 正式版 · Apple Silicon</small>
+      </div>
+    </section>
+
+    <section class="workspace" aria-label="工作区外观" data-en-aria="Workspace appearance">
+      <figure class="stage">
+        <picture>
+          <source id="dark-source" media="(prefers-color-scheme: dark)" srcset="showcase/hero-dark.jpg">
+          <img id="hero" fetchpriority="high" width="1536" height="768" src="showcase/hero-light.jpg" alt="Everything 原生工作区、胶囊搜索框和文件列表" data-en-alt="The Everything workspace with its capsule search field and file list">
+        </picture>
+        <figcaption>
+          <div><strong data-en="The workspace">搜索工作区</strong><span class="caption-system" data-en="macOS 27 · native window">macOS 27 · 原生实窗</span></div>
+          <fieldset id="appearance" hidden>
+            <legend class="sr-only" data-en="Preview appearance">预览外观</legend>
+            <label><input type="radio" name="appearance" value="light"><span data-en="Light">浅色</span></label>
+            <label><input type="radio" name="appearance" value="dark"><span data-en="Dark">深色</span></label>
+          </fieldset>
+          <noscript><a href="showcase/hero-dark.jpg">深色实窗 / Dark appearance</a></noscript>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section id="demo" class="film-section" aria-labelledby="film-title">
+      <div class="section-copy">
+        <h2 id="film-title" data-en="From search to file info">从搜索到文件详情</h2>
+        <p data-en="Watch the list narrow as you type “atlas”, then open the file inspector on the right to see the PDF cover.">看输入框里的 atlas 如何把列表收窄到六条结果，再看右侧文件详情滑入，显示选中 PDF 的封面。</p>
+        <span class="metadata" data-en="7-second recording · no audio">7 秒实机录屏 · 无声</span>
+      </div>
+      <video width="1440" height="910" controls playsinline preload="none" poster="showcase/poster.jpg" aria-label="实机演示：输入 atlas、选中 PDF、展开与收起文件详情" data-en-aria="Demo of typing atlas, selecting a PDF, and opening and closing its inspector">
+        <source src="showcase/workspace.mp4" type="video/mp4">
+        <a href="showcase/workspace.mp4" data-en="Open the recording">打开实机录屏</a>
+      </video>
+    </section>
+
+    <section class="details" aria-labelledby="details-title">
+      <h2 id="details-title" data-en="The search field and sidebar">搜索框与侧栏</h2>
+      <div class="pair">
+        <figure>
+          <a href="showcase/detail-search.png"><img loading="lazy" width="1016" height="458" src="showcase/detail-search.png" alt="浅色玻璃搜索框内为「海岸」，下方唯一结果是「海岸田野笔记.md」" data-en-alt="The light glass field contains 海岸 and the single matching Markdown file appears below"></a>
+          <figcaption><h3 data-en="A search field for Chinese input">在玻璃搜索框里打拼音</h3><p data-en="Start composing as soon as the window opens. The hint clears with the first marked character. The insertion point, magnifier and clear button each have their own space.">窗口打开就能直接输入拼音。第一个字母进入组字时，占位文字就会消失。插入点、放大镜和清除按钮各有自己的位置。</p></figcaption>
+        </figure>
+        <figure>
+          <a href="showcase/detail-navigation.png"><img loading="lazy" width="1016" height="458" src="showcase/detail-navigation.png" alt="深色侧栏中选中的「全部文件」及上方工具栏的控件" data-en-alt="Dark sidebar with All Files selected and the native toolbar controls above"></a>
+          <figcaption><h3 data-en="A sidebar that follows your selection">跟着选区移动的侧栏</h3><p data-en="Switch from All Files to Documents and the highlight moves with you. Reduce Motion places it directly on the selected category. Reduce Transparency gives the search field a solid background.">从「全部文件」切到「文稿」，高亮随选择移动。开启「减少动态效果」后选区直接落位，「降低透明度」则为搜索区换上实色底。</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <aside class="install">
+      <h2 data-en="Install on your Mac">安装与系统要求</h2>
+      <div><p data-en="Requires Apple Silicon and macOS 12 or later. System Liquid Glass is available on macOS 26 and later. macOS 14–15 uses standard materials, and macOS 12–13 opens the classic AppKit window. The app’s interface is in Simplified Chinese.">适用于 Apple Silicon 和 macOS 12 及以上。macOS 26 起使用系统 Liquid Glass；macOS 14–15 使用标准材质，macOS 12–13 提供 AppKit 经典窗口。应用界面为简体中文。</p>
+      <p data-en="Drag Everything from the DMG into Applications. The public build is ad-hoc signed and has not been notarized by Apple.">打开 DMG，将 Everything 拖入「应用程序」。公开版采用 ad-hoc 签名，尚未经 Apple 公证。</p>
+      <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.0" data-en="Release notes and checksums ↗">发行说明与文件校验 ↗</a></div>
+    </aside>
+  </main>
+  <footer><b>Everything</b><div><a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md" data-en="User guide (Chinese)">使用手册</a><a href="https://github.com/wondersus/Everything/issues/new/choose" data-en="Feedback">反馈问题</a><a href="https://github.com/wondersus/Everything/blob/main/LICENSE">MIT</a></div></footer>
+</body>
+</html>

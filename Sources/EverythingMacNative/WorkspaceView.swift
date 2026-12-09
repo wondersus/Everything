@@ -314,7 +314,6 @@ struct ContentView: View {
       BatchRenameView(model: model)
     }
     .sheet(isPresented: $model.advancedOpen) { AdvancedSearch(model: model) }
-    .onAppear { model.focusSearch() }
     .background { SearchChangeObserver(model: model) }
     .onChange(of: model.activeTab) {
       model.restoredSelection = nil

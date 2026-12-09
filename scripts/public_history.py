@@ -59,12 +59,15 @@ def prepare():
     if not version_number(tag):
         raise SystemExit(f"Unexpected bundle version: {version}")
     tags = git(ROOT, "tag", "--merged", "HEAD", "--list", "v*").splitlines()
+    if git(ROOT, "tag", "--list", tag) and tag not in tags:
+        raise SystemExit(f"{tag} already exists on a different history.")
+    release_ref = tag if tag in tags else "HEAD"
     previous = sorted((t for t in tags if (0, 16, 0) <= version_number(t) < version_number(tag)),
                       key=version_number)
-    releases = [(t, t) for t in previous] + [(tag, "HEAD")]
+    releases = [(t, t) for t in previous] + [(tag, release_ref)]
     base = ROOT / "build/github"
     base.mkdir(parents=True, exist_ok=True)
-    destination = base / (version + "-" + git(ROOT, "rev-parse", "--short=12", "HEAD"))
+    destination = base / (version + "-" + git(ROOT, "rev-parse", "--short=12", release_ref + "^{commit}"))
     with tempfile.TemporaryDirectory(dir=base) as scratch:
         checkout = Path(scratch) / "public"
         git(base, "init", "--quiet", "-b", "main", checkout)

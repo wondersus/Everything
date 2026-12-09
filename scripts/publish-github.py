@@ -34,14 +34,14 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def check_disk_image(dmg, source):
+def check_disk_image(dmg, source, work):
     run("hdiutil", "verify", "-quiet", dmg)
     with tempfile.TemporaryDirectory() as mount:
         run("hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", mount, "-quiet", dmg)
         try:
             app = Path(mount) / "Everything.app"
             run("codesign", "--verify", "--deep", "--strict", app)
-            run("python3", "Tests/release_contract.py", "--source", source, "--app", app, "--public")
+            run("python3", "Tests/release_contract.py", "--source", source, "--app", app, "--public", cwd=work)
         finally:
             run("hdiutil", "detach", "-quiet", mount)
 
@@ -59,6 +59,31 @@ def release_notes(work, repo, tag):
         notes = notes[:headings[1].start()].rstrip() + "\n"
     notes = re.sub(r"\]\(([A-Z_]+\.md(?:#[^)]*)?)\)", lambda m: f"](https://github.com/{repo}/blob/{tag}/docs/{m[1]})", notes)
     return notes
+
+
+def published_tip(work, branch, settings):
+    """Keep public-only commit history while publishing the exact verified tree."""
+    release = git(work, "rev-parse", "HEAD")
+    branch_ref = "refs/heads/" + branch
+    if not git(work, *settings, "ls-remote", "--heads", "origin", branch_ref):
+        return release
+    git(work, *settings, "fetch", "--quiet", "--no-tags", "origin", branch_ref)
+    tip = git(work, "rev-parse", "FETCH_HEAD")
+    base = git(work, "merge-base", release, tip)
+    if base == tip:
+        return release
+    if base == release:
+        return tip
+    # A mirror of the public tree in the reviewed development history proves the
+    # new snapshot accounts for edits made between releases, even on overlapping lines.
+    tree = git(work, "rev-parse", release + "^{tree}")
+    if git(work, "rev-parse", tip + "^{tree}") not in git(ROOT, "log", "--format=%T", "HEAD").splitlines():
+        merge = subprocess.run(["git", "merge-tree", "--write-tree", tip, release],
+                               cwd=work, capture_output=True, text=True)
+        if merge.returncode or merge.stdout.strip() != tree:
+            raise SystemExit("Reconcile the public branch into the development history before publishing.")
+    return git(work, "commit-tree", tree, "-p", tip, "-p", release,
+               "-m", "Publish " + git(work, "describe", "--tags", "--exact-match", release))
 
 
 def publish(repo, work, tag, files):
@@ -83,10 +108,11 @@ def publish(repo, work, tag, files):
     settings = ["-c", "credential.https://github.com.helper=",
                 "-c", "credential.https://github.com.helper=!gh auth git-credential"]
     refs = ["refs/tags/" + t for t in git(work, "tag", "--list").splitlines()]
-    git(work, *settings, "push", "--atomic", "origin", "HEAD:refs/heads/" + branch, *refs)
+    tip = published_tip(work, branch, settings)
+    git(work, *settings, "push", "--atomic", "origin", tip + ":refs/heads/" + branch, *refs)
     remote = {ref: oid for oid, ref in (line.split() for line in git(work, *settings, "ls-remote",
               "origin", "refs/heads/" + branch, *refs).splitlines())}
-    if remote.get("refs/heads/" + branch) != git(work, "rev-parse", "HEAD") or any(
+    if remote.get("refs/heads/" + branch) != tip or any(
             remote.get(ref) != git(work, "rev-parse", ref) for ref in refs):
         raise SystemExit("Remote Git references differ from the verified release.")
     if metadata["permissions"].get("admin"):
@@ -124,7 +150,7 @@ def publish(repo, work, tag, files):
         if any(sha(download / f.name) != sha(f) for f in files):
             raise SystemExit("Downloaded release files differ from the local files.")
         run("shasum", "-a", "256", "-c", "SHA256SUMS", cwd=download)
-        check_disk_image(download / files[0].name, download / files[1].name)
+        check_disk_image(download / files[0].name, download / files[1].name, work)
         print(final["url"])
 
 
@@ -148,7 +174,7 @@ def main():
     canonical = subprocess.check_output(["git", "archive", "--format=tar", "--prefix=Everything-" + version + "/", tag], cwd=work)
     if gzip.decompress(source.read_bytes()) != canonical:
         raise SystemExit("Source archive differs from its public Git tag.")
-    check_disk_image(dmg, source)
+    check_disk_image(dmg, source, work)
     if args.prepare_only:
         print(work)
     else:
