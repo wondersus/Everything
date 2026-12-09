@@ -15,8 +15,15 @@ use std::{
 use thin_vec::ThinVec;
 
 /// Bounds case-variant traversal depth; longer catalog names use the regex path.
-pub(crate) fn supports_exact_lookup(name: &str) -> bool {
+pub(crate) fn supports_literal_lookup(name: &str) -> bool {
     !name.is_empty() && name.len() <= 256 && !name.contains(['*', '?'])
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum NameLookup<'a> {
+    Exact,
+    Prefix,
+    Wildcard(&'a regex::Regex),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -294,24 +301,48 @@ impl NameIndex {
         token: CancellationToken,
     ) -> Option<Vec<SlabIndex>> {
         let mut nodes = Vec::new();
+        self.append_prefix_postings(prefix, None, &mut nodes, token)?;
+        Some(nodes)
+    }
+
+    fn append_prefix_postings(
+        &self,
+        prefix: &str,
+        verifier: Option<&regex::Regex>,
+        nodes: &mut Vec<SlabIndex>,
+        token: CancellationToken,
+    ) -> Option<()> {
+        // A wildcard must still test each name in the range. If it spans at
+        // least a quarter of our parallel scan partitions, use the parallel
+        // matcher instead of walking a large part of the dictionary serially.
+        if verifier.is_some() && !self.splits.is_empty() {
+            let first = self.splits.partition_point(|split| split.as_ref() < prefix);
+            let quarter = (self.splits.len() + 1).div_ceil(4);
+            if self.splits.get(first + quarter - 1).is_some_and(|s| s.starts_with(prefix)) {
+                return None;
+            }
+        }
         let names = self
             .map
             .range::<str, _>((Included(prefix), Unbounded))
             .take_while(|(name, _)| name.starts_with(prefix));
-        for (i, (_, indices)) in names.enumerate() {
+        for (i, (name, indices)) in names.enumerate() {
             token.is_cancelled_sparse(i)?;
-            nodes.extend(indices.iter().copied());
+            if verifier.is_none_or(|regex| regex.is_match(name)) {
+                nodes.extend(indices.iter().copied());
+            }
         }
-        Some(nodes)
+        token.is_cancelled()
     }
 
-    /// Retrieves exact-name postings without duplicating the name index. For
+    /// Retrieves exact-name or prefix postings without duplicating the name index. For
     /// folded literals, regex-syntax supplies the same Unicode simple case
     /// classes as the verifier. Only prefixes present in the ordered map are
     /// visited, in name order.
-    pub(crate) fn exact_nodes(
+    pub(crate) fn literal_nodes(
         &self,
         name: &str,
+        lookup: NameLookup<'_>,
         case_insensitive: bool,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>, regex::Error> {
@@ -320,9 +351,13 @@ impl NameIndex {
         }
         let mut nodes = Vec::new();
         if !case_insensitive {
-            return Ok(self
-                .append_name_postings(name, &mut nodes, token)
-                .map(|()| nodes));
+            let matched = self.append_literal_postings(name, lookup, &mut nodes, token);
+            if matched.is_none() && token.is_cancelled().is_some()
+                && let NameLookup::Wildcard(regex) = lookup
+            {
+                return Ok(self.matching_regex(regex, token));
+            }
+            return Ok(matched.map(|()| nodes));
         }
 
         let pattern = regex::escape(name);
@@ -336,7 +371,7 @@ impl NameIndex {
             let mut remaining = 1024;
             let mut prefix = String::with_capacity(name.len());
             if self
-                .exact_case_variants(parts, &mut prefix, &mut nodes, &mut remaining, token)
+                .case_variants(parts, &mut prefix, lookup, &mut nodes, &mut remaining, token)
                 .is_some()
             {
                 return Ok(token.is_cancelled().map(|()| nodes));
@@ -346,24 +381,42 @@ impl NameIndex {
         if token.is_cancelled().is_none() {
             return Ok(None);
         }
-        let regex = regex::RegexBuilder::new(&format!("^{pattern}$"))
-            .case_insensitive(true)
-            .build()?;
-        Ok(self.matching_nodes(
+        let regex = match lookup {
+            NameLookup::Wildcard(regex) => regex.clone(),
+            lookup => {
+                let end = if matches!(lookup, NameLookup::Exact) { "$" } else { "" };
+                regex::RegexBuilder::new(&format!("^{pattern}{end}"))
+                    .case_insensitive(true)
+                    .build()?
+            }
+        };
+        Ok(self.matching_regex(&regex, token))
+    }
+
+    fn matching_regex(&self, regex: &regex::Regex, token: CancellationToken) -> Option<Vec<SlabIndex>> {
+        self.matching_nodes(
             || {
                 let regex = regex.clone();
                 move |name: &str| regex.is_match(name)
             },
             token,
-        ))
+        )
     }
 
-    fn append_name_postings(
+    fn append_literal_postings(
         &self,
         name: &str,
+        lookup: NameLookup<'_>,
         nodes: &mut Vec<SlabIndex>,
         token: CancellationToken,
     ) -> Option<()> {
+        match lookup {
+            NameLookup::Prefix => return self.append_prefix_postings(name, None, nodes, token),
+            NameLookup::Wildcard(regex) => {
+                return self.append_prefix_postings(name, Some(regex), nodes, token);
+            }
+            NameLookup::Exact => {}
+        }
         if let Some(indices) = self.get(name) {
             for (i, &index) in indices.iter().enumerate() {
                 token.is_cancelled_sparse(i)?;
@@ -373,10 +426,11 @@ impl NameIndex {
         token.is_cancelled()
     }
 
-    fn exact_case_variants(
+    fn case_variants(
         &self,
         parts: &[Hir],
         prefix: &mut String,
+        lookup: NameLookup<'_>,
         nodes: &mut Vec<SlabIndex>,
         remaining: &mut usize,
         token: CancellationToken,
@@ -384,7 +438,7 @@ impl NameIndex {
         *remaining = remaining.checked_sub(1)?;
         token.is_cancelled()?;
         let Some((part, rest)) = parts.split_first() else {
-            return self.append_name_postings(prefix, nodes, token);
+            return self.append_literal_postings(prefix, lookup, nodes, token);
         };
         if !prefix.is_empty()
             && !self
@@ -400,13 +454,13 @@ impl NameIndex {
         match part.kind() {
             HirKind::Literal(literal) => {
                 prefix.push_str(std::str::from_utf8(&literal.0).ok()?);
-                self.exact_case_variants(rest, prefix, nodes, remaining, token)?;
+                self.case_variants(rest, prefix, lookup, nodes, remaining, token)?;
                 prefix.truncate(length);
             }
             HirKind::Class(Class::Unicode(class)) => {
                 for variant in class.iter().flat_map(|range| range.start()..=range.end()) {
                     prefix.push(variant);
-                    self.exact_case_variants(rest, prefix, nodes, remaining, token)?;
+                    self.case_variants(rest, prefix, lookup, nodes, remaining, token)?;
                     prefix.truncate(length);
                 }
             }
@@ -641,11 +695,11 @@ mod tests {
         let _ = CancellationToken::new_search();
         assert!(index.matching_nodes(|| |_: &str| true, token).is_none());
         assert!(index.prefix_nodes("name", token).is_none());
-        assert!(index.exact_nodes("name-1", true, token).unwrap().is_none());
+        assert!(index.literal_nodes("name-1", NameLookup::Exact, true, token).unwrap().is_none());
     }
 
     #[test]
-    fn exact_postings_match_the_original_regex_in_name_and_path_order() {
+    fn literal_postings_match_the_original_regex_in_name_and_path_order() {
         let names = [
             "RÉSUMÉ.txt",
             "résumé.txt",
@@ -673,41 +727,67 @@ mod tests {
         ]
         .map(str::to_owned);
         let index = index_with(&names);
-        for text in names.iter().map(String::as_str).chain(["missing"]) {
+        for text in names.iter().map(String::as_str).chain(["missing", "kel", "ré", "s", "报告"]) {
             for insensitive in [false, true] {
-                let regex = regex::RegexBuilder::new(&format!("^{}$", regex::escape(text)))
-                    .case_insensitive(insensitive)
-                    .build()
-                    .unwrap();
-                let expected = serial(&index, |name| regex.is_match(name));
-                let actual = index
-                    .exact_nodes(text, insensitive, CancellationToken::noop())
-                    .unwrap();
-                assert_eq!(
-                    actual,
-                    Some(expected),
-                    "{text:?}, insensitive={insensitive}"
-                );
+                for (lookup, end) in [(NameLookup::Exact, "$"), (NameLookup::Prefix, "")] {
+                    let regex = regex::RegexBuilder::new(&format!("^{}{end}", regex::escape(text)))
+                        .case_insensitive(insensitive)
+                        .build()
+                        .unwrap();
+                    let expected = serial(&index, |name| regex.is_match(name));
+                    let actual = index
+                        .literal_nodes(text, lookup, insensitive, CancellationToken::noop())
+                        .unwrap();
+                    assert_eq!(actual, Some(expected), "{text:?}, end={end:?}, insensitive={insensitive}");
+                }
             }
         }
     }
 
     #[test]
-    fn exact_matching_falls_back_when_case_variants_are_too_dense() {
-        let names: Vec<String> = (0..1024)
+    fn matching_falls_back_when_case_variants_are_too_dense() {
+        let mut names: Vec<String> = (0..1024)
             .map(|bits| {
                 (0..10)
                     .map(|i| if bits & (1 << i) == 0 { 'a' } else { 'A' })
                     .collect()
             })
             .collect();
+        names.push("AAAAAAAAAA-suffix".to_owned());
         let mut index = index_with(&names);
         index.refresh_splits();
-        assert_eq!(
-            index
-                .exact_nodes("aaaaaaaaaa", true, CancellationToken::noop())
-                .unwrap(),
-            Some(serial(&index, |_| true)),
-        );
+        let wildcard = regex::Regex::new("(?i)^aaaaaaaaaa.*suffix$").unwrap();
+        for (lookup, pattern) in [
+            (NameLookup::Exact, "(?i)^aaaaaaaaaa$"),
+            (NameLookup::Prefix, "(?i)^aaaaaaaaaa"),
+            (NameLookup::Wildcard(&wildcard), wildcard.as_str()),
+        ] {
+            let verifier = regex::Regex::new(pattern).unwrap();
+            assert_eq!(
+                index.literal_nodes("aaaaaaaaaa", lookup, true, CancellationToken::noop()).unwrap(),
+                Some(serial(&index, |name| verifier.is_match(name))),
+            );
+        }
+    }
+
+    #[test]
+    fn dense_wildcard_prefix_preserves_case_and_order_across_parallel_ranges() {
+        let mut names: Vec<String> = (0..6_000).map(|i| format!("IMG-{i:04}")).collect();
+        names.extend(["Img-0001".to_owned(), "img-0001".to_owned(), "IMG-0001".to_owned()]);
+        let mut index = index_with(&names);
+        index.refresh_splits();
+        for insensitive in [false, true] {
+            let regex = regex::RegexBuilder::new("^IMG-.*1$")
+                .case_insensitive(insensitive)
+                .build()
+                .unwrap();
+            let token = CancellationToken::noop();
+            let mut nodes = Vec::new();
+            assert!(index.append_prefix_postings("IMG-", Some(&regex), &mut nodes, token).is_none());
+            assert_eq!(
+                index.literal_nodes("IMG-", NameLookup::Wildcard(&regex), insensitive, token).unwrap(),
+                Some(serial(&index, |name| regex.is_match(name))),
+            );
+        }
     }
 }

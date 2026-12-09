@@ -124,5 +124,379 @@
       "p50_ms": 16.636,
       "p95_ms": 17.683
     }
+  },
+  "release_0_21_16": {
+    "baseline": "0.21.15",
+    "candidate": "0.21.16",
+    "prefix_query": {
+      "differential_checks": 208,
+      "samples_per_query_per_build": 40,
+      "queries": {
+        "startswith:Report-01": {
+          "base": {
+            "median_ms": 10.2788125,
+            "p95_ms": 11.756792
+          },
+          "new": {
+            "median_ms": 0.160771,
+            "p95_ms": 0.22266699999999998
+          }
+        },
+        "folder: startswith:Kel": {
+          "base": {
+            "median_ms": 6.3248335,
+            "p95_ms": 7.095667
+          },
+          "new": {
+            "median_ms": 0.0299165,
+            "p95_ms": 0.040583
+          }
+        },
+        "folder: startswith:NotPresent": {
+          "base": {
+            "median_ms": 6.3568335000000005,
+            "p95_ms": 7.100875
+          },
+          "new": {
+            "median_ms": 0.034542,
+            "p95_ms": 0.064292
+          }
+        },
+        "startwith:source-099": {
+          "base": {
+            "median_ms": 10.348146,
+            "p95_ms": 11.437167
+          },
+          "new": {
+            "median_ms": 0.0527495,
+            "p95_ms": 0.082
+          }
+        },
+        "Report-01*.pdf": {
+          "base": {
+            "median_ms": 1.4039375,
+            "p95_ms": 1.90475
+          },
+          "new": {
+            "median_ms": 0.193125,
+            "p95_ms": 0.233166
+          }
+        },
+        "Receipt-03??51.jpg": {
+          "base": {
+            "median_ms": 1.047854,
+            "p95_ms": 1.492208
+          },
+          "new": {
+            "median_ms": 0.1593955,
+            "p95_ms": 0.202042
+          }
+        },
+        "startswith:img": {
+          "base": {
+            "median_ms": 11.336270500000001,
+            "p95_ms": 12.606458
+          },
+          "new": {
+            "median_ms": 1.697146,
+            "p95_ms": 2.126208
+          }
+        },
+        "IMG*": {
+          "base": {
+            "median_ms": 2.1096874999999997,
+            "p95_ms": 2.563959
+          },
+          "new": {
+            "median_ms": 1.7129375,
+            "p95_ms": 2.0233339999999997
+          }
+        },
+        "*004212*": {
+          "base": {
+            "median_ms": 1.7942915,
+            "p95_ms": 2.127125
+          },
+          "new": {
+            "median_ms": 1.8800415,
+            "p95_ms": 2.122084
+          }
+        },
+        "exact:IMG-004200.pdf": {
+          "base": {
+            "median_ms": 0.031,
+            "p95_ms": 0.045333
+          },
+          "new": {
+            "median_ms": 0.0269585,
+            "p95_ms": 0.04575
+          }
+        },
+        "Rep*": {
+          "base": {
+            "median_ms": 2.200854,
+            "p95_ms": 2.61025
+          },
+          "new": {
+            "median_ms": 1.8970205,
+            "p95_ms": 2.1415
+          }
+        },
+        "source-09977*.rs": {
+          "base": {
+            "median_ms": 1.3721245,
+            "p95_ms": 1.616125
+          },
+          "new": {
+            "median_ms": 0.10370800000000001,
+            "p95_ms": 0.13170900000000002
+          }
+        }
+      }
+    },
+    "event_planning_median_us": [
+      {
+        "old": {
+          "plan_us": 10,
+          "retry_us": 1
+        },
+        "final": {
+          "plan_us": 11,
+          "retry_us": 2
+        },
+        "events_per_kind": 1,
+        "plan_speedup": 0.91,
+        "retry_speedup": 0.5
+      },
+      {
+        "old": {
+          "plan_us": 58,
+          "retry_us": 35
+        },
+        "final": {
+          "plan_us": 37,
+          "retry_us": 18
+        },
+        "events_per_kind": 16,
+        "plan_speedup": 1.57,
+        "retry_speedup": 1.94
+      },
+      {
+        "old": {
+          "plan_us": 22486,
+          "retry_us": 21976
+        },
+        "final": {
+          "plan_us": 820,
+          "retry_us": 491
+        },
+        "events_per_kind": 512,
+        "plan_speedup": 27.42,
+        "retry_speedup": 44.76
+      },
+      {
+        "old": {
+          "plan_us": 1380271,
+          "retry_us": 1380074
+        },
+        "final": {
+          "plan_us": 6289,
+          "retry_us": 4327
+        },
+        "events_per_kind": 4096,
+        "plan_speedup": 219.47,
+        "retry_speedup": 318.94
+      }
+    ],
+    "cli_outputs_base_then_candidate": {
+      "txt": {
+        "median_ms": [
+          69.5770415000001,
+          28.25243799999999
+        ],
+        "median_peak_rss_bytes": [
+          15114240.0,
+          14811136.0
+        ]
+      },
+      "json": {
+        "median_ms": [
+          74.3186455,
+          74.47297900000005
+        ],
+        "median_peak_rss_bytes": [
+          15155200.0,
+          15040512.0
+        ]
+      },
+      "live": {
+        "median_ms": [
+          12.424375000000154,
+          11.265311999999916
+        ],
+        "median_peak_rss_bytes": [
+          11583488.0,
+          8044544.0
+        ]
+      }
+    },
+    "snapshot_validation": {
+      "items": 200402,
+      "samples": 7,
+      "temporary_peak_heap_bytes": [
+        67584,
+        34816
+      ],
+      "allocations_including_reallocations": [
+        31,
+        20
+      ]
+    },
+    "shared_prefix_stress": {
+      "differential_checks": 32,
+      "samples_per_query_per_build": 80,
+      "queries": {
+        "IMG*.pdf": {
+          "base": {
+            "median_ms": 2.9815,
+            "p95_ms": 3.428417
+          },
+          "new": {
+            "median_ms": 3.012958,
+            "p95_ms": 3.420792
+          }
+        },
+        "IMG*?9999.rs": {
+          "base": {
+            "median_ms": 1.8623125,
+            "p95_ms": 2.0644169999999997
+          },
+          "new": {
+            "median_ms": 1.8609580000000001,
+            "p95_ms": 2.074083
+          }
+        },
+        "IMG*": {
+          "base": {
+            "median_ms": 6.397187499999999,
+            "p95_ms": 7.126625
+          },
+          "new": {
+            "median_ms": 6.5706665,
+            "p95_ms": 7.052125
+          }
+        },
+        "startswith:IMG": {
+          "base": {
+            "median_ms": 14.0070835,
+            "p95_ms": 17.206667
+          },
+          "new": {
+            "median_ms": 11.570208000000001,
+            "p95_ms": 12.946875
+          }
+        }
+      }
+    },
+    "native_window": {
+      "old": {
+        "submitted_counts": [
+          [
+            "report",
+            20000
+          ],
+          [
+            "ext:swift",
+            16667
+          ],
+          [
+            "regex:^entry-00",
+            2000
+          ],
+          [
+            "entry",
+            20000
+          ]
+        ],
+        "typing": {
+          "0": {
+            "n": 10,
+            "p50_ms": 56.20908332639374,
+            "p95_ms": 60.74345833621919
+          },
+          "35": {
+            "n": 10,
+            "p50_ms": 82.96168749802746,
+            "p95_ms": 88.25791665003635
+          },
+          "100": {
+            "n": 10,
+            "p50_ms": 156.81631249026395,
+            "p95_ms": 165.54887499660254
+          },
+          "300": {
+            "n": 10,
+            "p50_ms": 380.1650833338499,
+            "p95_ms": 387.74399997782893
+          }
+        },
+        "scroll": {
+          "n": 178,
+          "p50_ms": 16.600791670498438,
+          "p95_ms": 18.01395832444541
+        },
+        "os": "版本27.2.1（版号26B131）",
+        "processors": 12
+      },
+      "new": {
+        "submitted_counts": [
+          [
+            "report",
+            20000
+          ],
+          [
+            "ext:swift",
+            16667
+          ],
+          [
+            "regex:^entry-00",
+            2000
+          ],
+          [
+            "entry",
+            20000
+          ]
+        ],
+        "typing": {
+          "0": {
+            "n": 10,
+            "p50_ms": 50.99404165230226,
+            "p95_ms": 56.51954168570228
+          },
+          "35": {
+            "n": 10,
+            "p50_ms": 77.2266875137575,
+            "p95_ms": 83.01991666667163
+          },
+          "100": {
+            "n": 10,
+            "p50_ms": 152.41783333476633,
+            "p95_ms": 157.8213750035502
+          },
+          "300": {
+            "n": 10,
+            "p50_ms": 379.7659583360655,
+            "p95_ms": 383.2313333405182
+          }
+        },
+        "scroll": {
+          "n": 178,
+          "p50_ms": 16.58162499370519,
+          "p95_ms": 17.833208316005766
+        },
+        "os": "版本27.2.1（版号26B131）",
+        "processors": 12
+      }
+    }
   }
 }

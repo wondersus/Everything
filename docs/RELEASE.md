@@ -1,6 +1,17 @@
-# Everything 0.21.15
+# Everything 0.21.16
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 0.21.16 文件名前缀搜索与批量索引更新（构建 44）
+
+- **查找一组相似文件名更快。** 输入 `startwith:source-099` 查找指定开头的名称，或用 `Report-01*.pdf` 找一批报告。引擎可直接定位到有这个前缀的名称，再逐项检查剩余条件。在 16 万个合成文件上，第一条查询的引擎 p95 从 11.437 降至 0.082 ms。
+- **一次改动成千上万个文件时，后台更快交还索引锁。** 批量创建和属性变化共用一次目录覆盖判断。8,192 条混合事件的计划耗时中位数从 1,380.271 降至 6.289 ms。打开已有快照时，验证索引结构所需的临时内存也更少。
+- **导出路径和读取大页结果更轻。** 导出 25,000 条纯文本路径的端到端中位耗时从 69.58 降至 28.25 ms。`wx live` 接收同一页 4,096 条结果时，客户端峰值内存中位数从 11.05 降至 7.67 MiB。[测量条件、对照组与复现命令](VALIDATION.md)
+- **从公开版 0.21.10 升级**，新授权的下载目录会优先进入索引。首次启动可选择扩大搜索范围或稍后处理；现代工作区名称右侧的感叹号可重新打开说明。已有索引可继续使用。[本地文件和隐私](USER_GUIDE.md#本地文件和隐私)
+
+**安装**　Apple Silicon、macOS 12 起。下载本版 arm64 DMG，将 Everything 拖入「应用程序」。公开版使用 ad-hoc 签名，尚未取得 Apple 公证。首次运行与升级后的权限核对见使用手册。下载 DMG、源码、校验文件后可运行 `shasum -a 256 -c SHA256SUMS`。[安装与权限](USER_GUIDE.md) · [源码与校验文件说明](RESOURCES.md)
+
+**English summary** — Filename-prefix and anchored wildcard searches can jump directly to matching names. Large batches of filesystem updates spend less time holding the index lock. Path-only exports skip metadata reads, and the live CLI uses less memory for large replies. The download supports Apple Silicon Macs on macOS 12 or later. [Benchmarks and test conditions](VALIDATION.md)
 
 ## 0.21.15 名称右侧的权限提醒（构建 43）
 

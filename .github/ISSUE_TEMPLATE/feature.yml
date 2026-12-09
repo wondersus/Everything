@@ -1,17 +1,17 @@
 name: 功能建议 / Feature request
-description: 描述希望更顺手的本机搜索场景。
+description: 描述希望更顺手的搜索场景 / Suggest an improvement to a search workflow.
 body:
   - type: textarea
     id: scenario
     attributes:
-      label: 你的使用场景
-      description: 你在找什么文件或目录？目前走了哪些步骤？
+      label: 使用场景 / What are you trying to do?
+      description: 你在找什么？目前需要哪些步骤？ What are you looking for, and how do you find it today?
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
-      label: 你希望怎样完成
-      description: 可以附示例查询、目录结构、键盘操作或预期结果。
+      label: 预期体验 / Desired result
+      description: 可举例说明查询、快捷键或结果顺序。 A sample query, shortcut or result order can illustrate the change.
     validations:
       required: true

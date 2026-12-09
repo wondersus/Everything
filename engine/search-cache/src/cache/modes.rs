@@ -1,5 +1,5 @@
 use super::*;
-use crate::name_index::supports_exact_lookup;
+use crate::name_index::supports_literal_lookup;
 use everything_mac_syntax::{ArgumentKind, ExtendedFilter, FilterArgument};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
@@ -84,9 +84,9 @@ impl SearchCache {
             && parse_query(query).is_ok_and(|parsed| match parsed.expr {
                 Expr::Term(Term::Word(_)) => true,
                 Expr::Term(Term::Filter(Filter {
-                    kind: FilterKind::Extended(ExtendedFilter::Exact),
+                    kind: FilterKind::Extended(ExtendedFilter::Exact | ExtendedFilter::Start),
                     argument: Some(argument),
-                })) => supports_exact_lookup(&argument.raw),
+                })) => supports_literal_lookup(&argument.raw),
                 _ => false,
             })
         {

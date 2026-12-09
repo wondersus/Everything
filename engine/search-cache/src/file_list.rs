@@ -229,31 +229,35 @@ impl SearchCache {
                 }
             }
             csv.flush()?;
-        } else {
-            match format {
-                "json" => write!(out, "[")?,
-                "m3u" => writeln!(out, "#EXTM3U")?,
-                "txt" | "nul" | "jsonl" => (),
-                _ => bail!("Unknown export format {format}"),
+        } else if matches!(format, "txt" | "nul" | "m3u") {
+            if format == "m3u" {
+                writeln!(out, "#EXTM3U")?;
+            }
+            let separator = if format == "nul" { b"\0" } else { b"\n" };
+            for &id in ids {
+                if let Some(entries) = &self.catalog {
+                    // Synthetic ancestors have no original EFU row.
+                    let Some(row) = entries.get(&id) else { continue };
+                    out.write_all(row.filename.as_bytes())?;
+                } else {
+                    let path = self.node_path(id).unwrap_or_default();
+                    out.write_all(path.to_string_lossy().as_bytes())?;
+                }
+                out.write_all(separator)?;
+            }
+        } else if matches!(format, "json" | "jsonl") {
+            if format == "json" {
+                write!(out, "[")?;
             }
             let mut first = true;
             for batch in ids.chunks(512) {
                 for row in self.output_rows(batch) {
-                    match format {
-                        "json" | "jsonl" => {
-                            if format == "json" && !first {
-                                write!(out, ",")?;
-                            }
-                            serde_json::to_writer(&mut out, &row)?;
-                            if format == "jsonl" {
-                                writeln!(out)?;
-                            }
-                        }
-                        "nul" => {
-                            out.write_all(row.filename.as_bytes())?;
-                            out.write_all(&[0])?;
-                        }
-                        _ => writeln!(out, "{}", row.filename)?,
+                    if format == "json" && !first {
+                        write!(out, ",")?;
+                    }
+                    serde_json::to_writer(&mut out, &row)?;
+                    if format == "jsonl" {
+                        writeln!(out)?;
                     }
                     first = false;
                 }
@@ -261,6 +265,8 @@ impl SearchCache {
             if format == "json" {
                 writeln!(out, "]")?;
             }
+        } else {
+            bail!("Unknown export format {format}");
         }
         out.flush()?;
         Ok(())

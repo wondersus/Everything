@@ -34,6 +34,15 @@ impl NodeSet {
             .get(index.get() / 64)
             .is_some_and(|word| word & (1 << (index.get() % 64)) != 0)
     }
+
+    /// Returns whether the index was present.
+    pub(crate) fn remove(&mut self, index: SlabIndex) -> bool {
+        let Some(word) = self.0.get_mut(index.get() / 64) else { return false };
+        let bit = 1 << (index.get() % 64);
+        let present = *word & bit != 0;
+        *word &= !bit;
+        present
+    }
 }
 
 /// Removes repeated indices, keeping each one's first position.

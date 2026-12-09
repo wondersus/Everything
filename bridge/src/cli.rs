@@ -331,6 +331,12 @@ fn run() -> Result<()> {
         } => {
             use std::io::{BufRead, BufReader};
             use std::os::unix::net::UnixStream;
+            // Forward the original reply. Only the envelope is needed to report an error.
+            #[derive(serde::Deserialize)]
+            struct Reply {
+                status: Option<String>,
+                error: Option<String>,
+            }
             let mut socket = UnixStream::connect(profile.join("search.sock"))?;
             writeln!(
                 socket,
@@ -339,13 +345,9 @@ fn run() -> Result<()> {
             )?;
             let mut answer = String::new();
             BufReader::new(socket).read_line(&mut answer)?;
-            let reply: serde_json::Value = serde_json::from_str(&answer)?;
-            if reply["status"] != "ok" {
-                return Err(reply["error"]
-                    .as_str()
-                    .unwrap_or("Live query failed")
-                    .to_owned()
-                    .into());
+            let reply: Reply = serde_json::from_str(&answer)?;
+            if reply.status.as_deref() != Some("ok") {
+                return Err(reply.error.unwrap_or_else(|| "Live query failed".into()).into());
             }
             print!("{answer}");
         }

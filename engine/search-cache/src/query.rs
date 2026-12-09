@@ -5,7 +5,7 @@ mod refinement;
 use crate::{
     SearchCache, SearchOptions, SegmentKind, SegmentMatcher, SegmentMatcherConcrete, SlabIndex,
     SlabNodeMetadataCompact, build_segment_matchers,
-    name_index::supports_exact_lookup,
+    name_index::{NameLookup, supports_literal_lookup},
     node_set::{NodeSet, dedup_in_place},
     packages::is_package_extension,
 };
@@ -46,21 +46,21 @@ impl SearchCache {
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
         // Both filters take their unscoped order from the name index. Start
-        // with the exact postings instead of materializing all files or folders.
+        // with the indexed name matches instead of materializing all files or folders.
         if base.is_none()
             && let [
                 Expr::Term(Term::Filter(kind)),
-                Expr::Term(Term::Filter(exact)),
+                Expr::Term(Term::Filter(literal)),
             ] = parts
             && matches!(kind.kind, FilterKind::File | FilterKind::Folder)
             && kind.argument.is_none()
-            && exact.kind == FilterKind::Extended(ExtendedFilter::Exact)
-            && exact
+            && matches!(literal.kind, FilterKind::Extended(ExtendedFilter::Exact | ExtendedFilter::Start))
+            && literal
                 .argument
                 .as_ref()
-                .is_some_and(|arg| supports_exact_lookup(&arg.raw))
+                .is_some_and(|arg| supports_literal_lookup(&arg.raw))
         {
-            let Some(ids) = self.evaluate_filter(exact, None, options, token)? else {
+            let Some(ids) = self.evaluate_filter(literal, None, options, token)? else {
                 return Ok(None);
             };
             return self.evaluate_filter(kind, Some(ids), options, token);
@@ -171,6 +171,19 @@ impl SearchCache {
         }
         let matchers = build_segment_matchers(&segments, options)
             .map_err(|err| anyhow!("Invalid regex pattern: {err}"))?;
+        // A single filename wildcard is anchored. Seek its fixed leading text in
+        // the name index, then verify the full wildcard including '?' and newlines.
+        // Normalized matchers must also see spellings outside these raw ranges.
+        if base.is_none()
+            && let [SegmentMatcher::Concrete(SegmentMatcherConcrete::Regex { regex })] = matchers.as_slice()
+            && !text.contains('/')
+            && let Some((prefix, _)) = text.split_once(['*', '?'])
+            && prefix.len() >= 3 && supports_literal_lookup(prefix)
+        {
+            return Ok(self.name_index.literal_nodes(
+                prefix, NameLookup::Wildcard(regex), options.case_insensitive, token,
+            )?);
+        }
         Ok(self.match_scoped_segments(&matchers, base, token))
     }
 
@@ -253,13 +266,7 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
-        let segments = query_segmentation(text);
-        if segments.is_empty() {
-            bail!("Unprocessable term: {text:?}");
-        }
-        let matchers = build_segment_matchers(&segments, options)
-            .map_err(|err| anyhow!("Invalid regex pattern: {err}"))?;
-        Ok(self.execute_matchers(&matchers, token))
+        self.evaluate_phrase_with_base(text, None, options, token)
     }
 
     fn execute_matchers(

@@ -50,6 +50,17 @@ def release_info(repo, tag):
     return json.loads(gh("release", "view", tag, "--repo", repo, "--json", "isDraft,url,assets"))
 
 
+def release_notes(work, repo, tag):
+    notes = (work / "docs/RELEASE.md").read_text()
+    headings = list(re.finditer(r"(?m)^## (\d+\.\d+\.\d+)\b", notes))
+    if not headings or headings[0][1] != tag[1:]:
+        raise SystemExit(f"Release notes must start with the changes for {tag}")
+    if len(headings) > 1:
+        notes = notes[:headings[1].start()].rstrip() + "\n"
+    notes = re.sub(r"\]\(([A-Z_]+\.md(?:#[^)]*)?)\)", lambda m: f"](https://github.com/{repo}/blob/{tag}/docs/{m[1]})", notes)
+    return notes
+
+
 def publish(repo, work, tag, files):
     owner = repo.split("/")[0]
     account = json.loads(gh("api", "user"))
@@ -62,6 +73,7 @@ def publish(repo, work, tag, files):
     if metadata["private"] or not metadata["permissions"]["push"]:
         raise SystemExit("The requested public repository is not writable by this account.")
     repo = metadata["full_name"]
+    notes = release_notes(work, repo, tag)
     branch = metadata["default_branch"] or "main"
     url = "https://github.com/" + repo + ".git"
     if "origin" not in git(work, "remote").splitlines():
@@ -83,8 +95,6 @@ def publish(repo, work, tag, files):
             gh("repo", "edit", repo, "--add-topic", ",".join(topics))
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
-        notes = (work / "docs/RELEASE.md").read_text()
-        notes = re.sub(r"\]\(([A-Z_]+\.md)\)", lambda m: f"](https://github.com/{repo}/blob/{tag}/docs/{m[1]})", notes)
         notes_path = temp / "release-notes.md"
         notes_path.write_text(notes)
         releases = gh("api", "--paginate", "repos/" + repo + "/releases?per_page=100", "--jq", ".[].tag_name").splitlines()

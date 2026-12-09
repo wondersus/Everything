@@ -64,6 +64,15 @@ with tempfile.TemporaryDirectory() as temp:
     assert {r["filename"]: r["size"] for r in exported} == {
         r"C:\A\B\sub\..\first.txt": 3, r"C:\A\B\second.txt": 2
     }
+    for index_path in (index, efu, shared):
+        for query in ("", "file:", "exact:no-such-entry"):
+            command = [wx, "--index", index_path, "search", query]
+            names = [row["filename"].encode() for row in
+                     json.loads(subprocess.check_output([*command, "-f", "json"]))]
+            for fmt, header, separator in (("txt", b"", b"\n"), ("nul", b"", b"\0"),
+                                           ("m3u", b"#EXTM3U\n", b"\n")):
+                expected = header + b"".join(name + separator for name in names)
+                assert subprocess.check_output([*command, "-f", fmt]) == expected, (index_path, query, fmt)
     with serve(efu,"http") as endpoint:
         url = endpoint.geturl()+"/?"+urllib.parse.urlencode({"search":"ext:pdf","json":1,"path_column":1,"size_column":1})
         with urllib.request.urlopen(endpoint.geturl()+"/",timeout=5) as page:

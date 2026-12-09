@@ -1326,12 +1326,10 @@ impl SearchCache {
             self.rescan_count = self.rescan_count.saturating_add(1);
             return Err(HandleFSEError::Rescan);
         }
-        let paths = scan_paths(structural_events);
-        let attributes = attr_by_path
-            .into_values()
-            .flatten()
-            .filter(|attr| !paths.iter().any(|p| attr.path.starts_with(p)))
-            .collect();
+        let (paths, attributes) = split_scan_paths(
+            structural_paths(structural_events),
+            attr_by_path.into_values().flatten(),
+        );
         Ok(EventScan {
             paths,
             attributes,
@@ -1378,12 +1376,7 @@ impl SearchCache {
                 paths.push(path);
             }
         }
-        let paths = topmost_paths(paths);
-        let attributes = attr_by_path
-            .into_values()
-            .flatten()
-            .filter(|attr| !paths.iter().any(|p| attr.path.starts_with(p)))
-            .collect();
+        let (paths, attributes) = split_scan_paths(paths, attr_by_path.into_values().flatten());
         Ok(EventScan {
             paths,
             attributes,
@@ -1807,61 +1800,20 @@ fn expand_highlight_normalizations(terms: Vec<String>) -> Vec<String> {
     expanded
 }
 
-/// Compute the minimal set of paths that must be rescanned for a batch of FsEvents.
-///
-/// Goals:
-/// 1. Filter out events that do not require incremental rescans (e.g. `ReScan` / `Nop` variants
-///    such as RootChanged or HistoryDone). Higher-level logic either rebuilds the cache or simply
-///    updates the event id for those.
-/// 2. Keep only `ScanType::SingleNode` and `ScanType::Folder` paths.
-/// 3. Deduplicate ancestors and descendants:
-///    - Skip a path if it is already covered by an ancestor (`path.starts_with(ancestor)`).
-///    - When inserting an ancestor, remove all of its descendants that were previously added.
-///    - Keep only a single entry for identical paths; later duplicates are considered covered.
-/// 4. Return the minimal cover—the smallest set of paths whose rescans still cover every change.
-///
-/// Usage:
-/// - `SearchCache::handle_fs_events` iterates over the returned paths and calls
-///   `scan_path_recursive` on each of them to avoid redundant rescans of descendants or duplicates.
-/// - High-frequency FSEvents often bubble many changes from the same subtree; merging them here
-///   significantly reduces IO and metadata fetch work downstream.
-///
-/// Complexity:
-/// - Approximately O(n log n + m * depth): sort by depth first, then scan linearly while checking
-///   ancestors.
-/// - If we ever need additional speed we can explore trie/prefix-tree structures.
-///
-/// Corner cases:
-/// - Empty input → returns an empty `Vec`.
-/// - Duplicate identical paths → only one is kept (later duplicates are skipped via `starts_with`).
-/// - Child path seen before its ancestor → the ancestor replaces all children, so only the ancestor remains.
-/// - Ancestor seen before its child → the child is skipped.
-/// - Sibling paths never interfere with each other and are all kept.
-/// - Paths that merely share prefixes (e.g. `/foo/bar` vs `/foo/barista`) are both retained because
-///   `Path::starts_with` compares path components.
-/// - Folder and `SingleNode` events participate together; we only look at the hierarchy.
-/// - `PathBuf` values are compared as-is without normalisation, so symlinks are left untouched—the
-///   caller must provide consistent inputs.
-///
-/// Result:
-/// - Local benchmarks skipped rescans for 173,034 events out of 415,449.
-fn scan_paths(events: Vec<FsEvent>) -> Vec<PathBuf> {
-    topmost_paths(
-        events
-            .into_iter()
-            .filter(|event| {
-                // Sometimes there are ridiculous events assuming dir as file, so we always scan them as folder
-                matches!(
-                    event.flag.scan_type(),
-                    ScanType::SingleNode | ScanType::Folder
-                )
-            })
-            .map(|event| event.path),
-    )
+/// Ignore history markers and other events without a structural change.
+fn structural_paths(events: Vec<FsEvent>) -> impl Iterator<Item = PathBuf> {
+    events.into_iter()
+        .filter(|event| matches!(event.flag.scan_type(), ScanType::SingleNode | ScanType::Folder))
+        .map(|event| event.path)
 }
 
-/// `paths` without those below another, which walks of it read.
-fn topmost_paths(paths: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+/// Keep the topmost structural paths in depth/name order. Their walks already
+/// refresh all descendant metadata. Use the same ancestor set to filter both
+/// structural and attribute events without comparing every pair of paths.
+fn split_scan_paths(
+    paths: impl IntoIterator<Item = PathBuf>,
+    attributes: impl Iterator<Item = AttributeScan>,
+) -> (Vec<PathBuf>, Vec<AttributeScan>) {
     let mut candidates: Vec<(PathBuf, usize)> = paths
         .into_iter()
         .map(|path| {
@@ -1884,7 +1836,18 @@ fn topmost_paths(paths: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
         selected_set.insert(path.clone());
         selected.push(path);
     }
-    selected
+    // starts_with("") also covers absolute paths, whose ancestors stop at "/".
+    if selected.first().is_some_and(|p| p.as_os_str().is_empty()) {
+        return (selected, Vec::new());
+    }
+    let attributes = attributes
+        .filter(|attr| match selected.as_slice() {
+            [] => true,
+            [root] => !attr.path.starts_with(root),
+            _ => !has_selected_ancestor(&attr.path, &selected_set),
+        })
+        .collect();
+    (selected, attributes)
 }
 
 fn path_depth(path: &Path) -> usize {
@@ -5151,7 +5114,9 @@ mod tests {
         assert_eq!(inner_file_meta.size(), 4);
     }
 
-    // --- scan_paths focused tests ---
+    fn scan_paths(events: Vec<FsEvent>) -> Vec<PathBuf> {
+        split_scan_paths(structural_paths(events), std::iter::empty()).0
+    }
     #[test]
     fn test_scan_paths_empty() {
         assert!(scan_paths(vec![]).is_empty());
@@ -5464,6 +5429,41 @@ mod tests {
         assert!(scan.attribute_retries().is_empty());
         assert!(cache.apply_fs_events(scan.scan(|| false).unwrap()));
         assert!(cache.node_index_for_path(&file).is_some());
+    }
+
+    #[test]
+    fn mixed_batches_keep_only_attribute_reads_outside_structural_roots() {
+        let temp = TempDir::new("mixed_event_roots").unwrap();
+        let root = temp.path();
+        let folder = root.join("src");
+        let sibling = root.join("src_old");
+        fs::create_dir(&folder).unwrap();
+        fs::create_dir(&sibling).unwrap();
+        let nested = folder.join("nested.txt");
+        let outside = sibling.join("other.txt");
+        fs::write(&nested, b"a").unwrap();
+        fs::write(&outside, b"b").unwrap();
+        let mut cache = SearchCache::walk_fs(root);
+        let roots = vec![folder.clone(), root.join("added")];
+        let attrs = vec![(folder.clone(), NodeFileType::Dir), (nested.clone(), NodeFileType::File),
+                         (outside.clone(), NodeFileType::File)];
+        let events = vec![
+            event(&mut cache, nested, EventFlag::ItemModified | EventFlag::ItemIsFile),
+            event(&mut cache, folder.clone(), EventFlag::ItemFinderInfoMod | EventFlag::ItemIsDir),
+            event(&mut cache, folder, EventFlag::ItemCreated | EventFlag::ItemIsDir),
+            event(&mut cache, roots[1].clone(), EventFlag::ItemCreated | EventFlag::ItemIsFile),
+            event(&mut cache, outside.clone(), EventFlag::ItemModified | EventFlag::ItemIsFile),
+        ];
+        let fresh = cache.plan_fs_events(events).unwrap();
+        let retried = cache.walk_again(roots, attrs).unwrap();
+        assert_eq!(fresh.paths(), retried.paths());
+        assert_eq!(fresh.paths().len(), 2);
+        assert_eq!(fresh.attribute_retries(), [(outside.clone(), NodeFileType::File)]);
+        assert_eq!(fresh.attribute_retries(), retried.attribute_retries());
+        let empty_root = cache.walk_again(
+            vec![PathBuf::new(), root.join("added")], vec![(outside, NodeFileType::File)]
+        ).unwrap();
+        assert!(empty_root.attribute_retries().is_empty());
     }
 
     #[test]

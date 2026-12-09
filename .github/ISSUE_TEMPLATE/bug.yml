@@ -1,24 +1,29 @@
 name: 问题反馈 / Bug report
-description: 描述可以复现的搜索、索引或界面问题。
+description: 报告可复现的问题 / Report a reproducible search, indexing or interface issue.
 body:
   - type: input
     id: version
     attributes:
-      label: Everything 版本和 macOS 版本
-      placeholder: Everything 0.21.10，macOS 27.2.1，M2 Pro
+      label: Everything、macOS 与芯片 / App, macOS and chip
+      placeholder: Everything 0.21.16 · macOS 15.7 · M1
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: 复现步骤
-      description: 请附可复用的查询、目录范围和相关设置。搜索问题请写明类别、排序与匹配选项。
+      label: 复现步骤 / Steps to reproduce
+      description: 附示例查询、目录结构、搜索范围和排序。 Include a sample query, folder layout, scope and sort order.
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
-      label: 实际结果和预期结果
-      description: 如有截图或小型 EFU 样本，请用合成文件名或遮盖个人路径。性能问题请附索引项目数，说明是查询慢、首屏慢还是滚动卡顿。
+      label: 预期与实际结果 / Expected and actual results
+      description: 请使用合成文件名，或遮盖截图中的个人路径。 Use sample filenames or mask personal paths in screenshots.
     validations:
       required: true
+  - type: textarea
+    id: performance
+    attributes:
+      label: 性能问题 / For performance reports
+      description: 索引有多少项？耗时出现在键入、首屏、滚动或后台更新的哪个阶段？ How many items are indexed, and which part feels slow?

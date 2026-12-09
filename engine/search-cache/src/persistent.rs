@@ -286,7 +286,8 @@ impl PersistentStorage {
             slab.len() - reached,
             slab.len()
         );
-        let mut indexed = NodeSet::default();
+        // Every live node is reachable. Consume its tree bit on its first
+        // posting, so a duplicate is detected without a second bitmap.
         let mut postings = 0;
         for (name, indices) in &self.name_index {
             for &index in indices.iter() {
@@ -301,7 +302,7 @@ impl PersistentStorage {
                     index.get()
                 );
                 ensure!(
-                    indexed.insert(index),
+                    listed.remove(index),
                     "item {} is indexed twice",
                     index.get()
                 );

@@ -1,110 +1,100 @@
-<p align="center">
-  <img src="Resources/Brand-64.png" width="64" height="64" alt="Everything app icon">
-</p>
+<p align="center"><img src="Resources/Brand-64.png" width="64" height="64" alt=""></p>
 <h1 align="center">Everything</h1>
-<p align="center"><strong>Find local files and folders quickly on Apple Silicon Macs</strong></p>
+<p align="center">Find files on your Mac by name, folder, or the part of a path you remember.</p>
 <p align="center">
-  <a href="https://github.com/wondersus/Everything/releases/download/v0.21.10/Everything-0.21.10-arm64.dmg"><strong>Download 0.21.10 DMG</strong></a>
-  · <a href="#get-started">Get started</a>
-  · <a href="#search-recipes">Search recipes</a>
-  · <a href="README.md">简体中文</a>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v0.21.16/Everything-0.21.16-arm64.dmg">Download 0.21.16 for Apple Silicon</a></strong>
+  &nbsp;·&nbsp; <a href="https://github.com/wondersus/Everything/releases/latest">Release notes and checksums</a>
+  &nbsp;·&nbsp; <a href="README.md">简体中文</a>
 </p>
-<p align="center">About 4 MiB · Apple Silicon · macOS 12 or later · MIT license</p>
+<p align="center">macOS 12 and later · Simplified Chinese interface · MIT license</p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
-    <img src="docs/images/light.png" alt="The native Everything search window with file type filters and columns for names, paths, sizes and modification dates" width="1080">
+    <img src="docs/images/light.png" width="960" alt="The Everything workspace with file types in the sidebar and results showing name, location, size and modification date">
   </picture>
 </p>
 
-If a location slips your mind, type any part of the name. Everything puts relevant file names and exact folder matches near the top. Press Space to preview a result or ⌘R to find it in Finder. The app interface is in Simplified Chinese.
+Type `coding` to bring folders named `Coding` to the top. If you remember part of a location, enter `desktop/Projects/Design` to match the path. Press ↓ to enter the results, Space to preview a file, or ⌘R to reveal it in Finder. Everything follows moves and renames within the search scope and reopens its saved local index on launch.
 
-**0.21.10** speeds up exact-name queries filtered by file or folder type and does less work when opening a saved index. Longer searches show a brief progress hint. [Release notes](docs/RELEASE.md)
+[Install and set search scope](#install-and-set-search-scope) · [Search recipes](#search-recipes) · [0.21.16 performance](#performance) · [Command line and offline catalogs](#command-line-and-offline-catalogs) · [Build from source](#build-from-source)
 
-## Get started
+## Install and set search scope
 
-1. Download `Everything-<version>-arm64.dmg` from the latest release. Open the disk image and drag Everything to Applications. [Download the latest release](https://github.com/wondersus/Everything/releases/latest)
-2. Open Everything. When the initial index is ready, type part of a file name or use the folder button beside the search field to find directories.
-3. To search Desktop, Documents or Downloads, authorize the folder under **Settings → Privacy** (设置 → 隐私). On macOS 12 and 13, use **Search Scope** (搜索范围…) at the bottom of the window. [Permissions guide](docs/USER_GUIDE.md)
+1. Open the DMG, drag **Everything** to Applications and launch it from there. Try a familiar file name when the initial index is ready. The release includes a source archive and SHA-256 checksums. Public builds use an ad-hoc signature and have not been notarized by Apple. [Installation and verification guide, in Chinese](docs/RELEASE.md)
+2. **Only need your Desktop?** Open Settings → Privacy (设置 → 隐私) and choose 授权桌面… to grant access to that folder. Documents and Downloads have separate controls. On macOS 12–13, open Search Scope (搜索范围…) at the bottom of the window.
+3. **Need other local disks?** From the permission reminder, open System Settings, grant Full Disk Access to the copy in Applications and relaunch Everything. Choose Later (稍后) to search the current scope. To reopen the reminder, click the exclamation mark to the right of the Everything name, or beside the app icon in the classic window. [Folder scope and permissions after an upgrade](docs/USER_GUIDE.md#本地文件和隐私)
 
-The public build uses an ad-hoc signature. The release guide covers SHA-256 checksums, first launch and upgrades. [Installation guide](docs/RELEASE.md)
+Images, audio and video in ordinary project folders are searchable by name. The index skips personal media directories such as Music, Pictures and Movies, Photos libraries, the user Library, iCloud and file-provider locations. Searches read text or compute SHA-256 hashes on demand. [Indexing and privacy](docs/USER_GUIDE.md#本地文件和隐私)
 
 ## Search recipes
 
-| Find | Paste into the search box |
+| What you remember | Paste into the search field |
 | --- | --- |
-| Folders named exactly Coding | `folder: exact:Coding` |
-| Images inside Projects and its subfolders | `infolder:"~/Documents/Projects" pic:` |
-| Swift and Rust files changed in the past week | `ext:swift;rs dm:pastweek` |
-| PDFs directly inside Downloads | `parent:"~/Downloads" ext:pdf` |
-| Text files containing a phrase | `ext:txt;md content:"meeting notes"` |
-| Regular files with the same contents | `file: dupe:sha256` |
+| The folder is named exactly Coding | `folder: exact:Coding` |
+| The report name starts with Report-01 and ends in .pdf | `Report-01*.pdf` |
+| The PDF is directly inside Downloads | `parent:"~/Downloads" ext:pdf` |
+| The design notes changed in the past week | `design ext:md;pdf dm:pastweek` |
+| The image is somewhere under Projects | `infolder:"~/Documents/Projects" pic:` |
+| The text mentions “meeting notes” | `ext:md;txt content:"meeting notes"` |
+| Two videos have identical contents | `ext:mov;mp4 file: dupe:sha256` |
 
-The native app and the bundled `wx` command share a Rust search engine. This command gets JSON results from a running instance. [More recipes and scripts](docs/EXAMPLES.md)
+Results are ranked by relevance by default. Click a column heading to sort by size or modification date. Select multiple results to copy their paths, drag them to Finder or preview a batch rename. Save a recurring search as a bookmark, or press ⌘T to keep one query open while working on another. ⇧⌘F opens the advanced search form. ⌘/ opens syntax help with runnable examples. [More search recipes](docs/EXAMPLES.md)
+
+<details>
+<summary>See advanced search and the compact window</summary>
+
+<p align="center"><img src="docs/images/advanced.png" width="640" alt="Advanced search form for combining keywords, directories, file types and dates"></p>
+<p align="center"><img src="docs/images/compact.png" width="480" alt="Search field and results table in a narrow window"></p>
+
+</details>
+
+## Performance
+
+| Operation | Versions compared | Before → after |
+| --- | --- | ---: |
+| Search names by a narrow prefix with `startwith:source-099` | 0.21.15 → 0.21.16 | 11.437 → **0.082 ms**, engine p95 |
+| Find reports with the wildcard `Report-01*.pdf` | 0.21.15 → 0.21.16 | 1.905 → **0.233 ms**, engine p95 |
+| Plan index updates under lock for 4,096 create events and attribute changes to 4,096 distinct indexed files | 0.21.15 → 0.21.16 | 1,380.271 → **6.289 ms**, median of 5 runs |
+| Type an ordinary query and draw the first results, 100,000 files and 0 ms debounce | 0.21.15 → 0.21.16 | 56.21 → **50.99 ms**, window median |
+| Find 72 folders matching `folder: exact:Coding` in a 148,465-item index | 0.21.9 → 0.21.10 | 0.922 → **0.030 ms**, engine p95 |
+| Retrieve 4,096 JSON results from an 8,192-entry EFU catalog via local IPC | 0.21.12 → 0.21.13 | 115.39 → **2.64 ms**, median round trip |
+| Launch, then return to the main window 133 times within the app | 0.21.14 → 0.21.15 | 134 → **1 permission check** |
+
+The 0.21.16 prefix tests used an M2 Pro, 160,000 synthetic files, 36 directories and four query threads. We alternated versions across 40 samples after warmup. The narrow prefix `source-099` was about 139× faster at engine p95. The broader `IMG*` query went from 2.564 to 2.023 ms. The p95 is the time by which 95% of sampled queries completed. [Reproduce the prefix benchmark](Tests/benchmark_prefix.py)
+
+The 219× improvement for batch changes measures time spent building the update plan while holding the index lock. The IPC round trip includes receiving the entire response. See the validation log for typing-to-first-results latency, memory measurements and fixture sizes. [Benchmarks and validation](docs/VALIDATION.md)
+
+## Command line and offline catalogs
+
+The app bundles a CLI called `wx`. With Everything running, this command returns up to ten JSON results from the live index.
 
 ```sh
 /Applications/Everything.app/Contents/MacOS/wx live 'folder: exact:Coding' --limit 10
 ```
 
-## Work directly from the results
+Open a Windows Everything EFU catalog to search names and paths even when the original drive is disconnected. Export results as EFU, CSV, JSON, plain text or a playlist. HTTP and ETP services can be enabled explicitly to query from another device. [CLI, export and sharing guide](docs/USER_GUIDE.md)
 
-- **Find and organize.** Combine file types, dates and paths in one query. Keep related searches in tabs or save a query and its filters as a bookmark. Click a column header to sort the full result set by name, path, size or date.
-- **Preview and act.** The native table supports keyboard navigation, multiple selection and adjustable columns. Open files, copy paths, drag items to Finder or preview a batch rename.
-- **Keep the index current.** Everything follows file creation, renames, moves and deletions within the indexed scope. It can reuse a saved index when it launches.
-- **Take searches with you.** Open Windows Everything EFU catalogs and export EFU, CSV, JSON, plain text or playlists. Enable HTTP or ETP when you need to query from another device. [User guide](docs/USER_GUIDE.md)
+## System requirements and compatibility
 
-<details>
-<summary>See the compact window, advanced search and keyboard shortcuts</summary>
-
-<p align="center">
-  <img src="docs/images/compact.png" alt="A compact search window with a file result list" width="480">
-  <img src="docs/images/advanced.png" alt="An advanced search form with path, date, size and content filters" width="480">
-</p>
-
-| Shortcut | Action |
+| Apple Silicon Mac | Interface |
 | --- | --- |
-| ⌘F | Focus search |
-| ↓ | Move from search to the result list |
-| Space | Preview the selected files |
-| ⌘R | Show the selection in Finder |
-| ⌥⌘I | Toggle the file inspector |
-| ⇧⌘F | Open Advanced Search |
-
-</details>
-
-## Performance in 0.21.10
-
-| Query | Matches | 0.21.9 p95 | 0.21.10 p95 |
-| --- | ---: | ---: | ---: |
-| `folder: exact:Coding` | 72 | 0.922 ms | **0.030 ms** |
-| `file: exact:Coding` | 24 | 1.232 ms | **0.024 ms** |
-| `海岸` (sorted by relevance) | 73,800 | 3.823 ms | **3.487 ms** |
-
-The table measures engine response on the same 148,465-item synthetic index, using an M2 Pro running macOS 27.2.1. First draw is measured separately. Every result page matched across 192 query and sort combinations for local snapshots and Windows EFU catalogs. Chinese and whole-word relevance sorting now uses 5 bytes of temporary storage per match, down from 16. [Benchmark method, UI results and validation](docs/VALIDATION.md)
-
-## System requirements and privacy
-
-| System | Interface |
-| --- | --- |
-| macOS 26 or later | Full workspace with system Liquid Glass |
+| macOS 26 and later | Full workspace with system Liquid Glass |
 | macOS 14–15 | Full workspace with system materials |
-| macOS 12–13 | AppKit search window with local indexing, query syntax and EFU |
+| macOS 12–13 | Classic AppKit window with local indexing, path search, relevance sorting, EFU and Reveal in Finder |
 
-Indexing and search run on the Mac by default. Desktop, Documents and Downloads have separate permissions. Indexing follows privacy rules for Music, Photos libraries, system-managed cloud paths and the private user Library. The public build recognizes installed Smartisan Compact CNS faces and falls back to system fonts. [Index scope and privacy](docs/USER_GUIDE.md)
-
-Everything is an independent macOS implementation. The compatibility matrix covers Windows-style queries, EFU and network protocols, with platform-specific behavior listed for each feature. [Windows compatibility](docs/COMPATIBILITY.md)
+Everything is an independently developed macOS implementation. The compatibility matrix documents Windows Everything query syntax, catalog support and protocol and filesystem differences. The public build uses locally installed Smartisan Compact CNS fonts when available and falls back to system fonts. [Windows compatibility matrix](docs/COMPATIBILITY.md) · [Project origins](docs/ORIGINS.md)
 
 ## Build from source
 
-Use an Apple Silicon Mac with the macOS 27 SDK and a network connection to fetch Rust dependencies for the first build.
+Use an Apple Silicon Mac with the macOS 27 SDK. The first build needs a network connection to fetch the Rust toolchain and dependencies.
 
 ```sh
 ./scripts/bootstrap-rust.sh
 ./scripts/build.sh
-open 'build/Everything.app'
+open build/Everything.app
 ```
 
-Run `./scripts/verify.sh` in a logged-in graphical session to verify the engine, native windows, live indexing and bundle signature. [Developer handoff](AGENTS.md) · [Contributing and releases](CONTRIBUTING.md)
+Run `./scripts/verify.sh` in a logged-in graphical session to check the search engine, privacy scopes, native windows and bundle identity. [Developer handoff](AGENTS.md) · [Contributing and releases](CONTRIBUTING.md) · [Native interface design guide](docs/LIQUID_GLASS_GUIDE.md)
 
-[Liquid Glass guide](docs/LIQUID_GLASS_GUIDE.md) · [Resource index](docs/RESOURCES.md) · [Report a problem](https://github.com/wondersus/Everything/issues/new/choose) · [MIT license](LICENSE) · [Third-party notices](Resources/THIRD_PARTY_NOTICES.txt)
+[Report an issue](https://github.com/wondersus/Everything/issues/new/choose) · [MIT license](LICENSE) · [Third-party notices](Resources/THIRD_PARTY_NOTICES.txt)

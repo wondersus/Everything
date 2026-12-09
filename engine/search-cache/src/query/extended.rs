@@ -1,5 +1,5 @@
 use super::*;
-use crate::{name_index::supports_exact_lookup, segment::build_modified_segment_matchers};
+use crate::segment::build_modified_segment_matchers;
 use everything_mac_syntax::ExtendedFilter as Kind;
 use regex::{RegexBuilder, bytes};
 use std::collections::HashMap;
@@ -38,8 +38,18 @@ impl SearchCache {
                 token,
             );
         }
-        if kind == Kind::Exact && base.is_none() && supports_exact_lookup(text) {
-            let mut nodes = self.name_index.exact_nodes(text, options.case_insensitive, token)?;
+        let catalog_hash = self.is_catalog()
+            && arg.is_some_and(|a| a.raw.to_lowercase().split(';').any(|p| p == "sha256"));
+        if base.is_none()
+            && supports_literal_lookup(text)
+            && (kind == Kind::Exact || (kind == Kind::Start && !catalog_hash))
+        {
+            let lookup = if kind == Kind::Exact {
+                NameLookup::Exact
+            } else {
+                NameLookup::Prefix
+            };
+            let mut nodes = self.name_index.literal_nodes(text, lookup, options.case_insensitive, token)?;
             if let Some(nodes) = &mut nodes {
                 self.exclude_strict_ancestors(nodes);
             }
@@ -48,12 +58,9 @@ impl SearchCache {
         let Some(nodes) = self.nodes_from_base(base, token) else {
             return Ok(None);
         };
-        if self.is_catalog()
-            && (matches!(
-                kind,
-                Kind::Content | Kind::Utf8Content | Kind::Utf16Content | Kind::Utf16BEContent
-            ) || arg.is_some_and(|a| a.raw.to_lowercase().split(';').any(|p| p == "sha256")))
-        {
+        if catalog_hash || self.is_catalog() && matches!(
+            kind, Kind::Content | Kind::Utf8Content | Kind::Utf16Content | Kind::Utf16BEContent
+        ) {
             bail!("离线文件清单只保存元数据，无法读取文件内容");
         }
         match kind {

@@ -19,7 +19,7 @@ shasum -a 256 -c SHA256SUMS
 | [窄窗口](images/compact.png) · [高级搜索](images/advanced.png) | 检查内容压缩和表单布局 |
 | [搜索框字形对照](images/search-alignment.png) | 通过原生窗口截取的中文笔画与中心标线核对上下留白 |
 
-首页的浅色、深色、窄窗和高级搜索图来自 0.21.9 实窗，使用 `Tests/make_fixture.py --visual` 生成合成文件。搜索对齐图保留字形验收时的测量标线。复现方法和采样条件见[验收记录](VALIDATION.md)。材质与控件的实现细节见[液态玻璃指南](LIQUID_GLASS_GUIDE.md)。
+首页的四张截图取自 0.21.16（构建 44）公开版的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。首页图片统一缩放至 1120 像素宽，以 PNG 保存。四图无损压缩后合计 946,269 字节，逐像素核对 RGBA，并验证透明度、颜色配置和所有非 IDAT 数据块。搜索框字形对照图单独保留原验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
 
 ## 性能与开发资料
 
