@@ -5,7 +5,7 @@ body:
     id: version
     attributes:
       label: Everything、macOS 与芯片 / App, macOS and chip
-      placeholder: Everything 0.21.16 · macOS 15.7 · M1
+      placeholder: Everything 1.0.0 · macOS 15.7 · M1
     validations:
       required: true
   - type: textarea

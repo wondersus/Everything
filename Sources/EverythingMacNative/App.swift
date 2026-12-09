@@ -113,9 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if let index = args.firstIndex(of: "--index"), args.indices.contains(index + 1) {
       model.snapshot = args[index + 1]
     }
-    window.makeKeyAndOrderFront(nil)
+    // The WindowReader has attached the native field to the scene by this point.
+    if let field = model.queryField, field.window === window {
+      window.initialFirstResponder = field
+    }
     NSApp.setActivationPolicy(.regular)
-    NSApp.activate(ignoringOtherApps: true)
+    showWindow()
     if !isolated { diskAccessReminder.start(in: window) }
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard let self = self else { return event }

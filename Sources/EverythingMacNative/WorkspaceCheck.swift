@@ -23,6 +23,20 @@ enum WorkspaceCheck {
         guard let table = descendant(ResultsView.self, window.contentView),
           let field = descendant(QueryTextField.self, window.contentView)
         else { throw messageError("Missing native results table or search field") }
+        guard model.activeQueryEditor != nil else {
+          throw messageError("The search field must receive keyboard focus on launch")
+        }
+        let keystrokes: [(String, UInt16, String)] = [("a", 0, "a"), ("\u{7f}", 51, "")]
+        for (characters, keyCode, expected) in keystrokes {
+          guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters,
+            isARepeat: false, keyCode: keyCode) else { throw messageError("Unable to create a search keystroke") }
+          window.sendEvent(key)
+          guard model.query == expected else { throw messageError("Search did not receive the startup keystroke") }
+        }
+        try await wait { !model.searching && model.total == total }
+        checked.append("The launch window accepts search keystrokes without a click")
         if #available(macOS 26, *) {
           let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
           let background: NSColor = solid ? .controlBackgroundColor : .clear

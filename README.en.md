@@ -1,10 +1,10 @@
 # <img src="Resources/Brand-64.png" width="38" height="38" alt=""> Everything
 
-**Native Liquid Glass file search for Mac.** Type part of a name into the glass search field, narrow the results in the sidebar and press Space to preview a file.
+**Native Liquid Glass file search for Mac.** Open Everything and start typing. Narrow the results in the sidebar, then press Space to preview the selected file.
 
-**[Download for Mac ↓](https://github.com/wondersus/Everything/releases/download/v0.21.16/Everything-0.21.16-arm64.dmg)**　 [Explore the interface ↗](https://wondersus.github.io/Everything/?lang=en)　 [简体中文](README.md)
+**[Download for Mac ↓](https://github.com/wondersus/Everything/releases/download/v1.0.0/Everything-1.0.0-arm64.dmg)**　 [Explore the interface ↗](https://wondersus.github.io/Everything/?lang=en)　 [简体中文](README.md)
 
-Apple Silicon · Runs on macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese
+Version 1.0.0 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese
 
 <a href="https://wondersus.github.io/Everything/?lang=en">
   <picture>
@@ -22,7 +22,7 @@ Apple Silicon · Runs on macOS 12 or later · Liquid Glass on macOS 26 or later 
   <a href="docs/showcase/detail-navigation.png"><img src="docs/showcase/detail-navigation.png" width="48%" alt="Dark sidebar selection and window toolbar"></a>
 </p>
 
-**Start in the search field.** Press ⌘F to focus the glass capsule. With a Chinese input method, the placeholder clears at the first marked character and the candidate window follows the insertion point. Clear the field and the hint returns.
+**Start typing on launch.** The search field has keyboard focus as soon as the window opens. Press ⌘F to return to the field after browsing results. With a Chinese input method, the placeholder clears at the first marked character and the candidate window follows the insertion point. Clear the field and the hint returns.
 
 **Narrow the results.** Choose documents (文稿) or folders (文件夹) in the sidebar and the highlight moves to that category. The folder button beside the search field gives you a shortcut to directories. Collapsing the sidebar gives long paths more room.
 
@@ -41,7 +41,7 @@ New profiles sort by relevance. The local index follows moves and renames, and y
 
 ## Install on your Mac
 
-1. Open the **0.21.16** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v0.21.16) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
+1. Open the **1.0.0** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.0.0) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
 2. For Desktop, choose 设置 → 隐私 → 授权桌面… (Settings → Privacy → Grant Desktop Access). Documents and Downloads have separate controls. Full Disk Access can extend the local scope. The index skips personal media directories, Photos libraries and system-managed cloud locations such as iCloud. [Scope and permissions](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 and later** uses system Liquid Glass. **macOS 14–15** uses standard system materials. **macOS 12–13** has a classic AppKit window with folder permissions under 搜索范围… (Search Scope). The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 

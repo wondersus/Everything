@@ -1,10 +1,10 @@
 # <img src="Resources/Brand-64.png" width="38" height="38" alt=""> Everything
 
-**为 Mac 设计的原生 Liquid Glass 文件搜索。** 在玻璃搜索框里输入半个文件名，沿侧栏缩小范围，按空格预览选中的文件。
+**为 Mac 设计的原生 Liquid Glass 文件搜索。** 打开 Everything 就能直接键入。沿侧栏缩小范围，选中结果后按空格预览。
 
-**[下载 Mac 版 ↓](https://github.com/wondersus/Everything/releases/download/v0.21.16/Everything-0.21.16-arm64.dmg)**　 [看界面导览 ↗](https://wondersus.github.io/Everything/?lang=zh)　 [English](README.en.md)
+**[下载 Mac 版 ↓](https://github.com/wondersus/Everything/releases/download/v1.0.0/Everything-1.0.0-arm64.dmg)**　 [看界面导览 ↗](https://wondersus.github.io/Everything/?lang=zh)　 [English](README.en.md)
 
-Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass · 简体中文界面
+1.0.0 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>
@@ -22,7 +22,7 @@ Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass · 简体
   <a href="docs/showcase/detail-navigation.png"><img src="docs/showcase/detail-navigation.png" width="48%" alt="深色侧栏的选中状态与窗口工具栏"></a>
 </p>
 
-**从搜索框开始。** 按 ⌘F，把光标放进玻璃胶囊。用拼音输入时，第一个正在组字的字母就会让占位提示退场，候选词跟着插入点。清除文字后，提示回到原位。
+**打开就能搜索。** 搜索框会在窗口打开时自动接收键入。浏览完结果后，按 ⌘F 回到搜索框。用拼音输入时，第一个正在组字的字母就会让占位提示退场，候选词跟着插入点。清除文字后，提示回到原位。
 
 **沿侧栏缩小范围。** 点「文稿」或「文件夹」，高亮会移到当前分类。搜索框右侧也有一个文件夹按钮，适合只想找目录的时候。收起侧栏，结果表就多出一段显示长路径的空间。
 
@@ -41,7 +41,7 @@ Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass · 简体
 
 ## 装到你的 Mac
 
-1. 下载 **0.21.16** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v0.21.16) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
+1. 下载 **1.0.0** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.0.0) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
 2. 想搜桌面，在「设置 → 隐私」点「授权桌面…」。文稿和下载可单独授权；完全磁盘访问可扩大本地范围。音乐、照片图库和 iCloud 等系统托管位置会被排除。[搜索范围与权限](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质；**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 

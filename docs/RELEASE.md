@@ -1,6 +1,18 @@
-# Everything 0.21.16
+# Everything 1.0.0
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.0 开窗即搜（构建 46）
+
+[查看 Liquid Glass 界面](https://wondersus.github.io/Everything/?lang=zh) · [观看实机演示](https://wondersus.github.io/Everything/?lang=zh#demo) · [Explore in English](https://wondersus.github.io/Everything/?lang=en)
+
+- **打开 Everything 直接键入。** 搜索框会在窗口打开时接收键盘输入。中文输入法组字时，占位提示随即消失。按 ↓ 可以从搜索框进入结果，按 ⌘F 回到搜索框。
+- **原生 Liquid Glass 工作区。** 搜索框、侧栏和工具栏跟随系统外观。按空格用 Quick Look 预览。宽窗里的文件详情从右侧滑入。Apple Silicon Mac 从 macOS 12 起可运行，原生 Liquid Glass 从 macOS 26 起可用。
+- **沿用已有索引和设置。** 升级后若出现「桌面未加入索引」，可在「设置 → 隐私」重新授权桌面。补建期间可继续搜索当前索引。[搜索范围与权限](USER_GUIDE.md#本地文件和隐私)
+
+下载 `Everything-1.0.0-arm64.dmg`，将 Everything 拖入「应用程序」。公开版采用 ad-hoc 签名，尚未经 Apple 公证。下载安装盘、源码与 `SHA256SUMS` 后，可在下载目录运行 `shasum -a 256 -c SHA256SUMS`。[安装与升级](RELEASE.md#安装字体和升级)
+
+**English summary.** Everything 1.0.0 is the stable release for Apple Silicon Macs. The search field takes keyboard focus on launch. System Liquid Glass is available on macOS 26 and later, with a classic AppKit window on macOS 12 and 13. Existing indexes and preferences carry over. If macOS asks for Desktop access after the update, grant it from Settings → Privacy.
 
 ## 0.21.16 文件名前缀搜索与批量索引更新（构建 44）
 
