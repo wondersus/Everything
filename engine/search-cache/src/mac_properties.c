@@ -53,10 +53,10 @@ enum personal_folder_status {
 
 /* Check the real account before probing the filesystem. Isolated CLI profiles
    can point HOME at an ordinary test or workspace directory. */
-bool wx_is_login_home(const char *home) {
+int wx_is_login_home(const char *home) {
     struct passwd pwd, *entry = NULL;
     char buffer[8192];
-    if (getpwuid_r(geteuid(), &pwd, buffer, sizeof(buffer), &entry) || !entry) return true;
+    if (getpwuid_r(geteuid(), &pwd, buffer, sizeof(buffer), &entry) || !entry) return -1;
     return !strcasecmp(home, entry->pw_dir);
 }
 

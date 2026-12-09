@@ -52,6 +52,18 @@ with tempfile.TemporaryDirectory() as temp:
         csv.writer(f).writerow([r"D:\资料\离线报告.pdf", 123, "133000000000000000", "",32])
     assert run("--index",efu,"search","size:123 ext:pdf").strip() == r"D:\资料\离线报告.pdf"
     assert run("--index",efu,"search","","--count").strip() == "3"
+    shared = root / "shared.efu"
+    with shared.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["Filename", "Size", "Attributes"])
+        writer.writerow([r"C:\A\B\first.txt", 1, 32])
+        writer.writerow([r"C:\A\B\second.txt", 2, 32])
+        writer.writerow([r"C:\A\B\sub\..\first.txt", 3, 32])
+    exported = json.loads(run("--index", shared, "search", "ext:txt", "-f", "json"))
+    assert len(exported) == 2
+    assert {r["filename"]: r["size"] for r in exported} == {
+        r"C:\A\B\sub\..\first.txt": 3, r"C:\A\B\second.txt": 2
+    }
     with serve(efu,"http") as endpoint:
         url = endpoint.geturl()+"/?"+urllib.parse.urlencode({"search":"ext:pdf","json":1,"path_column":1,"size_column":1})
         with urllib.request.urlopen(endpoint.geturl()+"/",timeout=5) as page:

@@ -21,6 +21,8 @@ const LSF_VERSION: i64 = 10;
 #[derive(Serialize, Deserialize)]
 pub struct PersistentStorage {
     pub version: Num<LSF_VERSION>,
+    // Covered standard folders and local mount points. Earlier v10 writers
+    // recorded standard folders only; other roots are filled on the next live open.
     pub local_folders: Option<Vec<PathBuf>>,
     pub exclusion_patterns: Vec<String>,
     /// The last event id of the cache.
@@ -211,19 +213,6 @@ pub fn read_cache_with_format(path: &Path) -> Result<(PersistentStorage, bool)> 
 }
 
 impl PersistentStorage {
-    pub fn privacy_changed(&self) -> bool {
-        self.local_folders.as_ref().is_none_or(|previous| {
-            !previous.iter().eq(fswalk::privacy::policy().personal())
-        })
-    }
-
-    pub fn privacy_expanded(&self) -> bool {
-        let previous = self.local_folders.as_deref().unwrap_or_default();
-        fswalk::privacy::policy().personal().any(|p| {
-            (p.starts_with(&self.path) || self.path.starts_with(p)) && !previous.contains(p)
-        })
-    }
-
     pub fn len(&self) -> usize {
         self.slab.len()
     }

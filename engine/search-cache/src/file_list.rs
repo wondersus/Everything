@@ -89,10 +89,11 @@ impl SearchCache {
             .to_path_buf();
         let mut cache = Self::noop("/".into(), vec![], vec![], stop);
         let root = cache.push_node(None, "/", SlabNodeMetadataCompact::unaccessible_dir());
-        let mut paths = HashMap::from([(PathBuf::from("/"), root)]);
+        let mut paths = hashbrown::HashMap::with_hasher(std::hash::RandomState::new());
+        paths.insert(PathBuf::from("/"), root);
         let mut entries = HashMap::new();
-        for record in input.records() {
-            let record = record?;
+        let mut record = csv::StringRecord::new();
+        while input.read_record(&mut record)? {
             let field = |i: Option<usize>| i.and_then(|i| record.get(i)).unwrap_or("");
             let name = field(Some(filename));
             if name.is_empty() {
@@ -127,7 +128,7 @@ impl SearchCache {
                 match component {
                     std::path::Component::Normal(part) => {
                         prefix.push(part);
-                        id = *paths.entry(prefix.clone()).or_insert_with(|| {
+                        id = *paths.entry_ref(prefix.as_path()).or_insert_with(|| {
                             let child = cache.push_node(
                                 Some(id),
                                 part.to_string_lossy().into_owned(),

@@ -1,6 +1,6 @@
 use super::*;
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, BufWriter, Read, Write},
     os::unix::{
         fs::{FileTypeExt, PermissionsExt},
         net::{UnixListener, UnixStream},
@@ -42,13 +42,15 @@ pub unsafe extern "C" fn cn_ipc_start(path: *const c_char) -> Buffer {
         std::thread::Builder::new()
             .name("everything-local-api".into())
             .spawn(move || {
-                for mut stream in listener.incoming().flatten() {
+                for stream in listener.incoming().flatten() {
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
                     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
                     let result =
                         query(&stream).unwrap_or_else(|e| json!({"status":"error","error":e}));
-                    let _ = serde_json::to_writer(&mut stream, &result);
-                    let _ = stream.write_all(b"\n");
+                    let mut reply = BufWriter::new(stream);
+                    if serde_json::to_writer(&mut reply, &result).is_ok() {
+                        let _ = reply.write_all(b"\n").and_then(|_| reply.flush());
+                    }
                 }
             })
             .map_err(|e| e.to_string())?;

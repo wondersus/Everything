@@ -79,6 +79,10 @@ struct State {
     selection_positions: Vec<usize>,
     selection_generation: Option<u64>,
     metadata: metadata::Indexing,
+    /// Newly accessible locations. The front remains here until its walk has
+    /// been fully merged; checkpointing partway leaves it uncovered on disk.
+    scope_paths: std::collections::VecDeque<std::path::PathBuf>,
+    scope_unavailable: bool,
     /// Folders an event batch changed, being walked without the engine lock.
     walk: Option<live::PendingWalk>,
     /// What that walk found, being applied over several polls.
@@ -130,6 +134,8 @@ impl State {
             selection_positions: vec![],
             selection_generation: None,
             metadata: Default::default(),
+            scope_paths: Default::default(),
+            scope_unavailable: false,
             walk: None,
             applying: None,
             stalled: vec![],
@@ -246,27 +252,39 @@ pub unsafe extern "C" fn cn_engine_open_scoped(
         }
         let (storage, legacy) =
             read_cache_with_format(Path::new(&path)).map_err(|e| format!("{e:#}"))?;
-        let mut privacy_expanded = storage.privacy_expanded();
         let root = storage.path.clone();
         let ignores = storage.ignore_paths.clone();
         let includes = storage.include_paths.clone();
         let patterns = storage.exclusion_patterns.clone();
         let (mut cache, scope_changed) = SearchCache::restore_snapshot(storage, &STOP);
-        if update_personal_scope && privacy_expanded && cache.add_new_personal_folders() {
-            privacy_expanded = false;
+        let pending = cache.missing_local_scope();
+        let mut privacy_expanded = !pending.is_empty();
+        let mut scope_paths = std::collections::VecDeque::new();
+        let mut added = false;
+        // A newly accessible scan root itself still requires full root semantics.
+        if update_personal_scope && privacy_expanded && !pending.iter().any(|p| root.starts_with(p)) {
+            if pending.len() == 1 && !fswalk::privacy::policy().local_volumes() {
+                added = cache.add_local_folder(pending.into_iter().next().expect("one folder"));
+                privacy_expanded = !added;
+            } else {
+                scope_paths = pending.into();
+                privacy_expanded = false;
+            }
         }
+        let scope_updating = !scope_paths.is_empty();
         let total = cache.get_total_files();
         let mut state = State::new(cache, root.clone());
         // Checkpointing an unchanged index would rewrite the same file; legacy
         // formats are still upgraded by the next checkpoint.
-        state.dirty = legacy || scope_changed;
+        state.dirty = legacy || scope_changed || added;
+        state.scope_paths = scope_paths;
         state.loaded_from = Some(path.into());
         let engine = Box::new(Engine(Arc::new(Mutex::new(state))));
         unsafe {
             *out = Box::into_raw(engine);
         }
         Ok(
-            json!({"status":"ok", "total":total, "root":root, "ignores":ignores, "includes":includes, "exclusion_patterns":patterns, "privacy_expanded":privacy_expanded, "load_ms":started.elapsed().as_secs_f64()*1000.0}),
+            json!({"status":"ok", "total":total, "root":root, "ignores":ignores, "includes":includes, "exclusion_patterns":patterns, "privacy_expanded":privacy_expanded, "scope_updating":scope_updating, "load_ms":started.elapsed().as_secs_f64()*1000.0}),
         )
     })
 }
@@ -2421,6 +2439,26 @@ mod tests {
             );
             let ranges = CString::new("[[0,300]]").unwrap();
             let no_paths = CString::new("null").unwrap();
+            // C clients may supply overlaps, duplicates, empty and unordered ranges.
+            // The selected identities and sampled paths must match the sorted union.
+            let select = |ranges: &str| {
+                let ranges = CString::new(ranges).unwrap();
+                reply(live::cn_select(engine, 2, ranges.as_ptr(), no_paths.as_ptr()))
+            };
+            let canonical = select("[[0,5],[9,12],[298,300]]");
+            assert_eq!(canonical["selection_count"], 10);
+            assert_eq!(
+                select("[[298,300],[10,12],[4,4],[1,4],[0,2],[9,11],[3,5],[1,4],[300,300]]"),
+                canonical
+            );
+            assert_eq!(
+                reply(live::cn_selected(engine, 2, false))["ranges"],
+                json!([[0, 5], [9, 12], [298, 300]])
+            );
+            for invalid in ["[[8,3]]".to_owned(), format!("[[0,{}]]", usize::MAX)] {
+                assert_eq!(select(&invalid)["status"], "error");
+                assert_eq!(reply(live::cn_selection_paths(engine, 0))["paths"], json!([]));
+            }
             let selected = reply(live::cn_select(
                 engine,
                 2,
@@ -2916,6 +2954,11 @@ mod tests {
             assert_eq!(paths["paths"], json!([file]));
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cn_full_disk_access_status() -> i32 {
+    catch_unwind(search_cache::full_disk_access_status).unwrap_or(-1)
 }
 
 #[unsafe(no_mangle)]

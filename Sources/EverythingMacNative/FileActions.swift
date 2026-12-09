@@ -363,8 +363,4 @@ final class FileActions {
       throw messageError(String(data: data, encoding: .utf8) ?? "Application could not be opened.")
     }
   }
-  static func openPrivacySettings() {
-    NSWorkspace.shared.open(
-      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
-  }
 }

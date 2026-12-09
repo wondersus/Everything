@@ -2,6 +2,7 @@ import AppKit
 import CNative
 import Carbon
 import SwiftUI
+import os
 
 // End-to-end feature checks use only disposable files and isolated preferences.
 @MainActor
@@ -37,7 +38,138 @@ final class FeatureCheck {
     try await waitFor { !model.searching }
   }
 
+  /// Exercises the actual sheet and both actions without changing a system privacy setting.
+  func checkDiskAccessReminder(in profile: URL) async throws {
+    let files = FileManager.default
+    try files.createDirectory(at: profile, withIntermediateDirectories: true)
+    let marker = profile.appendingPathComponent("full-disk-reminder-seen")
+    let status = OSAllocatedUnfairLock(initialState: FullDiskAccessStatus.denied)
+    let reads = OSAllocatedUnfairLock(initialState: 0)
+    var settingsOpens = 0
+    func reminder(_ directory: URL) -> FullDiskAccessReminder {
+      FullDiskAccessReminder(profile: directory, probe: {
+        reads.withLock { $0 += 1 }
+        return status.withLock { $0 }
+      }, openSettings: { settingsOpens += 1 })
+    }
+    func button(_ title: String, in view: NSView?) -> NSButton? {
+      if let candidate = view as? NSButton, candidate.title == title { return candidate }
+      for subview in view?.subviews ?? [] {
+        if let match = button(title, in: subview) { return match }
+      }
+      return nil
+    }
+    func press(_ title: String) throws {
+      guard let action = button(title, in: window.attachedSheet?.contentView) else {
+        throw messageError("Missing permission alert button " + title)
+      }
+      action.performClick(nil)
+    }
+
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    try await waitFor { self.window.isKeyWindow && NSApp.isActive }
+    do {
+      let fresh = reminder(profile)
+      let blocker = NSAlert()
+      blocker.messageText = "测试窗口"
+      blocker.beginSheetModal(for: window) { _ in }
+      fresh.start(in: window)
+      try await waitFor { fresh.needsAttention }
+      try check(window.attachedSheet === blocker.window && !files.fileExists(atPath: marker.path),
+                "The first permission reminder waits for the current sheet")
+      window.endSheet(blocker.window)
+      try await waitFor { self.window.attachedSheet != nil && self.window.attachedSheet !== blocker.window }
+      try check(files.fileExists(atPath: marker.path), "First denied launch records the displayed reminder")
+      try press("稍后")
+      try await waitFor { self.window.attachedSheet == nil }
+      try check(fresh.needsAttention && settingsOpens == 0, "Later keeps the badge and leaves Settings closed")
+    }
+    do {
+      let returning = reminder(profile)
+      returning.start(in: window)
+      try await waitFor { returning.needsAttention }
+      try check(window.attachedSheet == nil, "Reopening with denied access shows only the badge")
+      let readsAtLaunch = reads.withLock { $0 }
+      for _ in 0..<8 {
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+      }
+      returning.present()
+      try check(window.attachedSheet != nil, "Clicking the badge attaches its sheet in the same event")
+      returning.present()
+      try press("打开系统设置")
+      try await waitFor { self.window.attachedSheet == nil && settingsOpens == 1 }
+      try check(returning.needsAttention, "The badge reopens the reminder and its Settings action runs once")
+      status.withLock { $0 = .unknown }
+      returning.refresh()
+      try await waitFor { !returning.needsAttention }
+      try check(window.attachedSheet == nil, "An inconclusive probe does not claim access was denied")
+      try check(reads.withLock { $0 } == readsAtLaunch + 1,
+                "Focus changes and opening or closing the reminder do not repeat the permission probe")
+    }
+    try files.removeItem(at: marker)
+    status.withLock { $0 = .granted }
+    do {
+      let allowed = reminder(profile)
+      allowed.start(in: window)
+      try await waitFor { files.fileExists(atPath: marker.path) }
+      try check(!allowed.needsAttention && window.attachedSheet == nil,
+                "A granted first launch completes onboarding silently")
+      status.withLock { $0 = .denied }
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+      try await waitFor { allowed.needsAttention }
+      try check(window.attachedSheet == nil, "Revoking access after onboarding shows only the badge")
+      allowed.present()
+      try await waitFor { self.window.attachedSheet != nil }
+      status.withLock { $0 = .granted }
+      allowed.refresh()
+      try await waitFor { self.window.attachedSheet == nil && !allowed.needsAttention }
+      try check(settingsOpens == 1, "Granting access dismisses an open reminder and clears its badge")
+    }
+    try files.removeItem(at: marker)
+    status.withLock { $0 = .denied }
+    for filename in ["preferences.json", IndexLocation.filename, IndexLocation.legacyFilename] {
+      let previous = profile.appendingPathComponent(filename)
+      try Data().write(to: previous)
+      let upgraded = reminder(profile)
+      upgraded.start(in: window)
+      try await waitFor { upgraded.needsAttention }
+      try check(window.attachedSheet == nil, "An upgrade with " + filename + " shows only the badge")
+      try files.removeItem(at: previous)
+    }
+
+    // Hold one read open across several foreground notifications. Its obsolete
+    // denial must never become visible or interrupt a newly authorized user.
+    let attempts = OSAllocatedUnfairLock(initialState: 0)
+    let releaseRead = DispatchSemaphore(value: 0)
+    let racing = FullDiskAccessReminder(profile: profile, probe: {
+      let first = attempts.withLock { $0 += 1; return $0 == 1 }
+      if first {
+        _ = releaseRead.wait(timeout: .now() + 12)
+        return .denied
+      }
+      return .granted
+    })
+    var publishedDenial = false
+    let observation = racing.$needsAttention.sink { if $0 { publishedDenial = true } }
+    defer { releaseRead.signal(); observation.cancel() }
+    racing.start(in: window)
+    try await waitFor { attempts.withLock { $0 } == 1 }
+    for _ in 0..<8 {
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+    }
+    releaseRead.signal()
+    try await waitFor { files.fileExists(atPath: marker.path) }
+    try check(attempts.withLock { $0 } == 2 && !publishedDenial && window.attachedSheet == nil,
+              "Overlapping foreground checks read once more and discard the obsolete denial")
+  }
+
   func checkGeneralPreferences(in directory: URL) throws {
+    let scope = Model()
+    scope.root = scope.prefs.root
+    try check(!scope.scopeDiffersFromPreferences(), "CLI snapshot reuses the same scope without the implicit Data volume alias")
+    scope.loadedIgnores = ["/System/Volumes/Data", directory.path]
+    try check(scope.scopeDiffersFromPreferences(), "An actual difference in excluded folders still requires a rebuild")
     let appearance = NSApp.appearance
     defer { NSApp.appearance = appearance }
     let url = directory.appendingPathComponent("preferences.json")
@@ -319,6 +451,7 @@ final class FeatureCheck {
       "everything-features-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: temp) }
+    try await checkDiskAccessReminder(in: temp.appendingPathComponent("permission-reminder"))
     let migrationDirectory = temp.appendingPathComponent("index-migration")
     try FileManager.default.createDirectory(at: migrationDirectory, withIntermediateDirectories: true)
     let legacyIndex = migrationDirectory.appendingPathComponent(IndexLocation.legacyFilename)

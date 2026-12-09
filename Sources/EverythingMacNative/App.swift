@@ -6,6 +6,7 @@ import SwiftUI
 
 @available(macOS 14, *)
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  let diskAccessReminder = FullDiskAccessReminder()
   let model: Model
   var window: NSWindow?
   var pendingURL: URL?
@@ -115,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     window.makeKeyAndOrderFront(nil)
     NSApp.setActivationPolicy(.regular)
     NSApp.activate(ignoringOtherApps: true)
+    if !isolated { diskAccessReminder.start(in: window) }
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard let self = self else { return event }
       return self.key(event)
@@ -364,6 +366,7 @@ struct EverythingMacApp: App {
     let _ = delegate.openSearchScene = { openWindow(id: "search") }
     Window("Everything", id: "search") {
       ContentView(model: delegate.model)
+        .environmentObject(delegate.diskAccessReminder)
         .everythingTypography()
         .modifier(WindowMaterial())
         .background(WindowReader { delegate.attachSearchWindow($0) })

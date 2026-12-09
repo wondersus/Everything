@@ -16,6 +16,8 @@ int cn_cli_main(void);
 typedef void (*CNLogHandler)(uint8_t level, const char *message);
 void cn_set_log_handler(CNLogHandler handler);
 CNBuffer cn_engine_open(const char *path, CNEngine **out);
+// Live opens may return scope_updating: continue cn_poll to incorporate newly
+// authorized directories without blocking name searches on filesystem reads.
 CNBuffer cn_engine_open_scoped(const char *path, bool update_personal_scope, CNEngine **out);
 void cn_engine_close(CNEngine *engine);
 CNRequest *cn_request_new(void);
@@ -39,6 +41,8 @@ CNBuffer cn_watch(CNEngine *engine, bool enabled, const char *checkpoint);
 // dates indexed or updated in place) keeps them valid. `watcher_stopped` reports a
 // lost FSEvents stream. `walking` means folders changed by events are still being
 // read without the engine lock; later events wait, and a later poll applies them.
+// scope_published marks a completed authorized location. scope_updating stays
+// true until all queued locations finish or a full rebuild becomes necessary.
 CNBuffer cn_poll(CNEngine *engine, uint64_t since_processed, bool include_events);
 // Applies removals the app made itself (JSON array of absolute paths) without
 // waiting for FSEvents; `changed` invalidates row IDs as in cn_poll.
@@ -62,6 +66,8 @@ CNBuffer cn_selection_paths(CNEngine *engine, size_t limit);
 CNBuffer cn_selection_top_paths(CNEngine *engine, size_t limit);
 CNBuffer cn_transfer_selection(CNEngine *from, CNEngine *to);
 CNBuffer cn_export_results(CNEngine *engine, uint64_t generation, const char *path, const char *format);
+// Nonprompting, independent of search preferences. 1 granted, 0 denied, -1 unknown.
+int32_t cn_full_disk_access_status(void);
 CNBuffer cn_configure_local_folders(bool enabled);
 CNBuffer cn_configure_local_folders_with_grants(bool enabled, uint8_t grants);
 int32_t cn_request_personal_folder(uint8_t folder);

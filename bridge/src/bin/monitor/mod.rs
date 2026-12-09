@@ -103,7 +103,7 @@ pub fn run(path: &Path, profile: &Path, root: Option<PathBuf>, exclude: Vec<Stri
     }
     let (mut live, info) = if path.exists() {
         let mut engine = ptr::null_mut();
-        let data = reply(unsafe { cn_engine_open(filename.as_ptr(), &mut engine) })?;
+        let data = reply(unsafe { cn_engine_open_scoped(filename.as_ptr(), true, &mut engine) })?;
         let live = Live(engine);
         if let Some(root) = root
             && data["root"].as_str() != fswalk::privacy::resolve_scope(&root)?.to_str()
@@ -151,9 +151,17 @@ pub fn run(path: &Path, profile: &Path, root: Option<PathBuf>, exclude: Vec<Stri
     );
     std::io::stdout().flush()?;
     let mut saved = Instant::now();
+    let mut poll_delay = if info["scope_updating"] == true {
+        Duration::ZERO
+    } else {
+        Duration::from_millis(350)
+    };
     while !TERMINATE.load(Ordering::Relaxed) {
-        thread::sleep(Duration::from_millis(350));
+        thread::sleep(poll_delay);
         let events = reply(unsafe { cn_poll(live.0, 0, false) })?;
+        poll_delay = Duration::from_millis(if events["scope_updating"] == true {
+            if events["applying"] == true { 5 } else { 50 }
+        } else { 350 });
         if events["needs_rescan"] == true {
             let (next, _) = scan(
                 &root,

@@ -699,6 +699,9 @@ impl SearchCache {
             .copied()
             .filter(|ext| is_package_extension(ext))
             .collect();
+        // The unscoped name-index scan already checked every posting's extension.
+        // Only directories still need the stricter package-name test.
+        let names_matched = base.is_none();
         let nodes = match base {
             Some(nodes) => nodes,
             None => self.name_index.matching_nodes(
@@ -720,7 +723,7 @@ impl SearchCache {
                 // Symlinks and other items match by name like files, as they do
                 // before their metadata is read.
                 NodeFileType::File | NodeFileType::Symlink | NodeFileType::Unknown => {
-                    listed(&extensions, &non_ascii_exts, node.name())
+                    names_matched || listed(&extensions, &non_ascii_exts, node.name())
                 }
             }
         })

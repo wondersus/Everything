@@ -14,6 +14,28 @@ pub fn other_volumes(root: &Path, include_paths: &[PathBuf]) -> OtherVolumes {
 /// Mounts that require explicit selection. A local disk with quiet access is
 /// walked by default if the system makes it available to ordinary browsing.
 fn other_mounts() -> Vec<PathBuf> {
+    mounts(false)
+}
+
+/// Standard folders and browsable local mount points covered by this policy.
+/// These are derived from the current account and kernel, never from saved paths.
+pub(crate) fn local_scope(root: &Path) -> Vec<PathBuf> {
+    let policy = fswalk::privacy::policy();
+    let mut paths: Vec<_> = policy.personal()
+        .filter(|p| p.starts_with(root) || root.starts_with(p))
+        .cloned()
+        .collect();
+    if policy.local_volumes() {
+        paths.extend(mounts(true).into_iter().filter(|p| {
+            p != root && p.starts_with(root) && !policy.blocks(p, root)
+        }));
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+fn mounts(quiet_local: bool) -> Vec<PathBuf> {
     // Firmlinks such as /Users lead into the data volume, whose device "/" reports.
     let data = std::fs::metadata("/").map(|m| m.dev() as i32).ok();
     let count = unsafe { libc::getfsstat(std::ptr::null_mut(), 0, libc::MNT_NOWAIT) };
@@ -43,9 +65,13 @@ fn other_mounts() -> Vec<PathBuf> {
         let name = unsafe { CStr::from_ptr(volume.f_mntonname.as_ptr()) };
         let path = PathBuf::from(OsStr::from_bytes(name.to_bytes()));
         let source = unsafe { CStr::from_ptr(volume.f_mntfromname.as_ptr()) };
-        if fswalk::privacy::policy().local_volumes()
-            && visible_disk(volume.f_flags, source.to_bytes())
-        {
+        let allowed = fswalk::privacy::policy().local_volumes()
+            && visible_disk(volume.f_flags, source.to_bytes());
+        if allowed != quiet_local {
+            continue;
+        }
+        if quiet_local {
+            mounts.push(fswalk::privacy::finder_path(&path).into_owned());
             continue;
         }
         // A mount inside the data volume can also be reached through a firmlink.

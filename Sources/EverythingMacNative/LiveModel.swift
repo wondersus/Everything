@@ -91,7 +91,7 @@ extension Model {
     // change is applied in steps: each poll applies only one short step.
     let now = ProcessInfo.processInfo.systemUptime
     let shown = searchWindowShown
-    guard shown || walking || now - lastPoll >= 2 else { return }
+    guard shown || walking || scopeUpdating || now - lastPoll >= 2 else { return }
     lastPoll = now
     polling = true
     let epoch = indexEpoch
@@ -123,10 +123,15 @@ extension Model {
         }
         let walking = reply.walking == true
         if self.walking != walking { self.walking = walking }
+        let wasUpdatingScope = self.scopeUpdating
+        if wasUpdatingScope != (reply.scope_updating == true) {
+          self.scopeUpdating = reply.scope_updating == true
+        }
+        let scopeChanged = reply.scope_published == true || (wasUpdatingScope && !self.scopeUpdating)
         // Each poll applies part of a large change; poll again soon so it finishes
         // quickly. Searches queued meanwhile still run between polls. Until a walk
         // has read its folders, poll less often.
-        if walking {
+        if walking || self.scopeUpdating {
           let delay = reply.applying == true ? 5 : 50
           DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
             self?.poll()
@@ -160,7 +165,7 @@ extension Model {
           self.rescanAutomatically()
           return
         }
-        if reply.changed == true { self.refreshPending = true }
+        if reply.changed == true || scopeChanged { self.refreshPending = true }
         let now = ProcessInfo.processInfo.systemUptime
         // Backfilled sizes and dates leave the displayed rows valid, and visible rows
         // load their own metadata. Re-sort or re-filter only when the view uses it:
@@ -184,8 +189,8 @@ extension Model {
           self.visibleRowsStale = false
           self.refreshVisibleRows()
         }
-        if self.refreshPending && shown && self.debounceWork == nil && !self.searching
-          && now - self.lastRefresh > 1
+        if self.refreshPending && self.debounceWork == nil && !self.searching
+          && (scopeChanged || (shown && now - self.lastRefresh > 1))
         {
           self.refreshPending = false
           self.lastRefresh = now
@@ -345,6 +350,7 @@ extension Model {
         // Replies about the replaced index no longer apply.
         self.indexEpoch &+= 1
         self.walking = false
+        self.scopeUpdating = false
         self.root = reply.root ?? scanRoot
         self.loadedIgnores = reply.ignores ?? ignores
         self.loadedIncludes = reply.includes ?? includes
@@ -557,8 +563,11 @@ extension Model {
     }
   }
   func scopeDiffersFromPreferences() -> Bool {
-    root != Preferences.normalized(prefs.root)
-      || Set(loadedIgnores) != Set(Preferences.paths(prefs.ignores) + ["/System/Volumes/Data"])
+    // The walker always excludes this alias. CLI snapshots can omit the
+    // redundant entry that the native scanner writes into its ignore list.
+    let differingIgnores = Set(loadedIgnores).symmetricDifference(Preferences.paths(prefs.ignores))
+    return root != Preferences.normalized(prefs.root)
+      || differingIgnores.contains { $0 != "/System/Volumes/Data" }
       || Set(loadedIncludes) != Set(Preferences.paths(prefs.includes))
       || loadedPatterns != prefs.patternLines
   }

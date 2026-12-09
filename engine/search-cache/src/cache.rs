@@ -238,7 +238,6 @@ impl SearchCache {
         storage: PersistentStorage,
         cancel: &'static AtomicBool,
     ) -> (Self, bool) {
-        let privacy_changed = storage.privacy_changed();
         let PersistentStorage {
             version: _,
             local_folders,
@@ -261,9 +260,11 @@ impl SearchCache {
         crate::changes::sort_children(&mut slab);
         let mut cache = Self::new(slab, last_event_id, rescan_count, name_index, cancel);
         let pruned = cache.prune_private_entries() | cache.remove_other_volumes();
-        if privacy_changed {
-            cache.indexed_local_folders.retain(|p| local_folders.as_ref().is_some_and(|old| old.contains(p)));
-        }
+        let previous = local_folders.as_deref().unwrap_or_default();
+        // A live checkpoint may contain some rows from an unfinished walk. Only
+        // a completed scope is marked covered. Revoked coverage is never reused.
+        cache.indexed_local_folders.retain(|p| previous.contains(p));
+        let privacy_changed = local_folders.is_none() || cache.indexed_local_folders != previous;
         cache.event_history = event_history;
         (cache, pruned || privacy_changed)
     }
@@ -392,7 +393,7 @@ impl SearchCache {
         name_index.refresh_splits();
         let strict_ancestors = compute_strict_ancestors(&slab);
         Self {
-            indexed_local_folders: fswalk::privacy::policy().personal().cloned().collect(),
+            indexed_local_folders: crate::mounts::local_scope(slab.path()),
             catalog: None,
             file_nodes: slab,
             last_event_id,
@@ -1336,6 +1337,7 @@ impl SearchCache {
             attributes,
             max_event_id,
             config: self.scan_config(),
+            verify_scope: false,
         })
     }
 
@@ -1387,34 +1389,50 @@ impl SearchCache {
             attributes,
             max_event_id: None,
             config: self.scan_config(),
+            verify_scope: false,
         })
     }
 
-    /// Add standard folders whose access was granted since the snapshot was written.
-    /// A full-scope permission may also expose new volumes, which needs the normal rescan.
-    pub fn add_new_personal_folders(&mut self) -> bool {
-        let policy = fswalk::privacy::policy();
-        if policy.local_volumes() {
-            return false;
+    /// Read newly authorized standard locations before external disks. Retain
+    /// the snapshot's normal excludes, sort behavior and filesystem event cursor.
+    pub fn missing_local_scope(&self) -> Vec<PathBuf> {
+        let mut paths = crate::mounts::local_scope(self.file_nodes.path());
+        paths.retain(|p| !self.indexed_local_folders.contains(p));
+        let personal = fswalk::privacy::policy();
+        paths.sort_by_key(|p| {
+            if !personal.personal().any(|allowed| allowed == p) { return 3; }
+            match p.file_name().and_then(|name| name.to_str()) {
+                Some("Downloads") => 0, Some("Desktop") => 1, _ => 2,
+            }
+        });
+        paths
+    }
+
+    /// Only call after every change for this root was applied.
+    pub fn finish_local_scope(&mut self, path: PathBuf) {
+        if let Err(index) = self.indexed_local_folders.binary_search(&path) {
+            self.indexed_local_folders.insert(index, path);
         }
-        let root = self.file_nodes.path();
-        let paths: Vec<_> = policy.personal()
-            .filter(|path| !self.indexed_local_folders.contains(path))
-            .filter(|path| path.starts_with(root) || root.starts_with(path))
-            .cloned()
-            .collect();
-        // A configured root that itself gained access must be scanned as a root.
-        if paths.is_empty() || paths.iter().any(|path| root.starts_with(path)) {
-            return false;
-        }
-        let Ok(scan) = self.walk_again(paths, Vec::new()) else { return false };
+    }
+
+    /// Preserve the immediate first result after granting one standard folder.
+    pub fn add_local_folder(&mut self, path: PathBuf) -> bool {
+        let scan = self.local_scope_walk(path.clone());
         let Some(read) = scan.scan(|| self.stop.load(Ordering::Relaxed)) else { return false };
-        if read.paths.iter().any(|item| matches!(item.outcome, ScanOutcome::Missing)) {
-            return false;
-        }
+        if read.has_missing_path() { return false; }
         self.apply_fs_events(read);
-        self.indexed_local_folders = policy.personal().cloned().collect();
+        self.finish_local_scope(path);
         true
+    }
+
+    pub fn local_scope_walk(&self, path: PathBuf) -> EventScan {
+        EventScan {
+            paths: vec![path],
+            attributes: vec![],
+            max_event_id: None,
+            config: self.scan_config(),
+            verify_scope: true,
+        }
     }
 
     /// Applies what an `EventScan` read from disk. Returns whether indexed items changed.
@@ -1456,6 +1474,7 @@ pub struct EventScan {
     attributes: Vec<AttributeScan>,
     max_event_id: Option<u64>,
     config: ScanConfig,
+    verify_scope: bool,
 }
 
 impl EventScan {
@@ -1524,6 +1543,22 @@ impl EventScan {
         if !self.paths.is_empty() {
             ensure_volumes(&mut self.config);
             for path in self.paths {
+                if self.verify_scope {
+                    let policy = fswalk::privacy::policy();
+                    // A queued root may have been redirected, moved to a cloud
+                    // provider, or unmounted while a preceding folder was read.
+                    // Recheck off the engine lock, before enumerating any children.
+                    let available = if policy.personal().any(|allowed| allowed == &path) {
+                        crate::personal_folder_status(&path) == 0
+                    } else {
+                        crate::mounts::local_scope(&self.config.root).contains(&path)
+                            && fswalk::privacy::resolve_scope(&path).is_ok_and(|p| p == path)
+                    };
+                    if !available {
+                        paths.push(ScannedPath { requested: path, outcome: ScanOutcome::Missing });
+                        continue;
+                    }
+                }
                 paths.push(self.config.scan(path, &cancel)?);
             }
         }
@@ -1545,6 +1580,10 @@ pub struct ScannedEvents {
 }
 
 impl ScannedEvents {
+    pub fn has_missing_path(&self) -> bool {
+        self.paths.iter().any(|entry| matches!(entry.outcome, ScanOutcome::Missing))
+    }
+
     /// Whether an in-place root attribute read could not be applied and requires a rescan.
     pub fn needs_rescan(&self) -> bool {
         self.root_rescan

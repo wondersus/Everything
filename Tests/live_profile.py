@@ -32,10 +32,20 @@ with tempfile.TemporaryDirectory(prefix="wx-live-") as directory:
             time.sleep(.15)
         raise AssertionError(f"{query!r} did not reach {count}: {result.stderr[:150]} {result.stdout[:150]}")
     (source/"initial.txt").write_text("fixture")
+    batch = {str(source / f'分页, "标记" {i:03}.txt') for i in range(120)}
+    for path in batch:
+        Path(path).touch()
     p=launch()
     try:
         wait("initial",1)
         assert ((profile/"search.sock").stat().st_mode & 0o777) == 0o600
+        wait("分页", len(batch))
+        reply = subprocess.check_output([wx, "live", "分页", "--limit", str(len(batch))],
+                                        env=env, timeout=6)
+        assert len(reply) > 8192 and reply.count(b"\n") == 1 and reply.endswith(b"\n")
+        assert {os.path.realpath(row["filename"]) for row in json.loads(reply)["results"]} == {
+            os.path.realpath(path) for path in batch
+        }
         f=source/"fresh.txt";f.write_text("alpha");wait("fresh",1)
         f.rename(source/"renamed.txt");wait("fresh",0);wait("renamed",1)
         (source/"renamed.txt").unlink();wait("renamed",0)

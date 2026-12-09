@@ -460,7 +460,7 @@ struct PreferencesView: View {
       Section {
         LabeledContent("当前搜索范围", value: localSearchStatus)
         if prefs.localSearchEnabled {
-          Button("打开完全磁盘访问设置…") { FileActions.openPrivacySettings() }
+          Button("打开完全磁盘访问设置…") { FullDiskAccessReminder.openSystemSettings() }
         }
       } footer: {
         Text("单独授权的目录会直接加入本机索引。完全磁盘访问也可加入访达可见的本地磁盘，重新打开后生效。")

@@ -39,6 +39,8 @@ struct Reply: Decodable {
   let includes: [String]?
   let exclusion_patterns: [String]?
   let privacy_expanded: Bool?
+  let scope_updating: Bool?
+  let scope_published: Bool?
   let local_search: LocalSearchAccess?
   let changed: Bool?
   let needs_rescan: Bool?
@@ -329,6 +331,13 @@ struct Sample: Codable {
   let prefs: Preferences
   var live = false
   var scanning = false
+  /// Newly accessible folders are still being added to the searchable index.
+  var scopeUpdating = false
+  var updatingIndex: Bool { scanning || (ready && scopeUpdating) }
+  /// A zero from the previous query or a partially indexed scope is provisional.
+  var emptyResultIsFinal: Bool {
+    !updatingIndex && !searching && displayedGeneration == generation
+  }
   /// Folders changed by filesystem events are being read in the background.
   var walking = false
   var indexStatus = "Saved index"
@@ -442,9 +451,7 @@ struct Sample: Codable {
     return queue
   }()
   @ObservationIgnored var pendingMetadata: [Int: RowMetadataOperation] = [:]
-  // The results view also shows the wait before the engine starts a query.
-  var debounceWork: DispatchWorkItem?
-  var searchPending: Bool { searching || debounceWork != nil }
+  @ObservationIgnored var debounceWork: DispatchWorkItem?
   @ObservationIgnored var onDraw: ((Sample) -> Void)?
   @ObservationIgnored var loadedMS = 0.0
   @ObservationIgnored var closed = false
@@ -524,6 +531,7 @@ struct Sample: Codable {
         self.loadedIgnores = reply.ignores ?? []
         self.loadedIncludes = reply.includes ?? []
         self.loadedPatterns = reply.exclusion_patterns ?? []
+        self.scopeUpdating = reply.scope_updating == true
         self.loadedMS = reply.load_ms ?? 0
         self.indexedCount = reply.total ?? 0
         Log.app.notice(
@@ -535,6 +543,7 @@ struct Sample: Codable {
         if !self.snapshotOnly {
           self.setLive()
           self.startTimer()
+          if self.scopeUpdating { self.poll() }
         }
         self.status = "Loaded \(reply.total ?? 0) indexed entries in \(Int(self.loadedMS)) ms"
         self.inputAt = ProcessInfo.processInfo.systemUptime
@@ -546,10 +555,11 @@ struct Sample: Codable {
           self.saveLoadedScope()
         }
         // The loaded index stays searchable while it is rebuilt for new settings.
-        if !self.snapshotOnly && (self.scopeDiffersFromPreferences() || reply.privacy_expanded == true) {
-          Log.app.notice(
-            "Saved settings differ from the index: \(self.savedScope, privacy: .public)")
+        if !self.snapshotOnly && self.scopeDiffersFromPreferences() {
+          Log.app.notice("Saved settings differ from the index: \(self.savedScope, privacy: .public)")
           self.scan(reason: "saved settings differ from the index")
+        } else if !self.snapshotOnly && reply.privacy_expanded == true {
+          self.scan(reason: "expanded access requires a full scan")
         } else {
           self.showNotices()
         }

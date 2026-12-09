@@ -338,14 +338,9 @@ fn walk<F: Fn() -> bool + Send + Sync>(
                                         walk(&path, true, walk_data)
                                     } else {
                                         walk_data.num_files.fetch_add(1, Ordering::Relaxed);
-                                        let name = entry
-                                            .file_name()
-                                            .to_string_lossy()
-                                            .into_owned()
-                                            .into_boxed_str();
                                         Some(Node {
                                             children: vec![],
-                                            name,
+                                            name: node_name(&path),
                                             metadata: walk_data
                                                 .need_metadata
                                                 .then_some(entry)
@@ -378,18 +373,18 @@ fn walk<F: Fn() -> bool + Send + Sync>(
     if walk_data.is_cancelled() {
         return None;
     }
-    let name = path
-        .file_name()
-        .map(|x| x.to_string_lossy().into_owned().into_boxed_str())
-        .unwrap_or_default();
     let mut children = children;
     children.sort_unstable_by(|a, b| a.name.cmp(&b.name));
     Some(Node {
         children,
-        name,
+        name: node_name(path),
         metadata: metadata.map(NodeMetadata::from),
         is_dir,
     })
+}
+
+fn node_name(path: &Path) -> Box<str> {
+    path.file_name().unwrap_or_default().to_string_lossy().into()
 }
 
 fn handle_error_and_retry(failed: &Error) -> bool {
@@ -425,6 +420,18 @@ mod tests {
         time::{Duration, Instant},
     };
     use tempdir::TempDir;
+
+    #[test]
+    fn node_name_preserves_lossy_entry_names_and_the_root() {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+        let parent = Path::new("/dir/./nested/../parent");
+        for bytes in [b".hidden".as_slice(), "海岸 e\u{301}".as_bytes(), b"a\xFF.txt"] {
+            let name = OsStr::from_bytes(bytes);
+            assert_eq!(node_name(&parent.join(name)).as_ref(), name.to_string_lossy());
+        }
+        assert_eq!(node_name(Path::new("/")).as_ref(), "");
+    }
 
     fn node_for_path<'a>(node: &'a Node, path: &Path) -> &'a Node {
         let mut current = node;

@@ -258,6 +258,12 @@ pub(super) fn finish_walk(
                 if !walk.stalled() {
                     return false;
                 }
+                // A permission expansion has no FSEvent cursor to replay. Leave
+                // it uncommitted so a full rebuild (or next open) retries it.
+                if !state.scope_paths.is_empty() {
+                    stop_for_rescan(state, "a newly accessible location stopped responding");
+                    return true;
+                }
                 set_aside(state);
                 return true;
             }
@@ -278,6 +284,7 @@ pub(super) fn finish_walk(
             *changed = true;
             return true;
         };
+        state.scope_unavailable = !state.scope_paths.is_empty() && scanned.has_missing_path();
         if scanned.needs_rescan() {
             state.retrying_stalled = false;
             stop_for_rescan(state, "root attribute event could not be applied in place");
@@ -531,8 +538,14 @@ pub unsafe extern "C" fn cn_poll(
         let mut metadata_changed = std::mem::take(&mut state.metadata.changed);
         let mut changed = false;
         let mut watcher_stopped = false;
+        let mut scope_published = false;
         let walking = contain(&mut state, |state| {
-            apply_events(state, &mut changed, &mut watcher_stopped)
+            if !state.scope_paths.is_empty() && !state.needs_rescan {
+                scope_published = advance_local_scope(state, &mut changed);
+                !state.scope_paths.is_empty() && !state.needs_rescan
+            } else {
+                apply_events(state, &mut changed, &mut watcher_stopped)
+            }
         })
         .unwrap_or_else(|| {
             changed = true;
@@ -550,7 +563,8 @@ pub unsafe extern "C" fn cn_poll(
         }
         let mut reply = json!({"status":"ok", "changed":changed, "needs_rescan":state.needs_rescan,
             "metadata_changed":metadata_changed, "watcher_stopped":watcher_stopped, "walking":walking,
-            "applying":state.applying.is_some(),
+            "applying":state.applying.is_some(), "scope_published":scope_published,
+            "scope_updating":!state.scope_paths.is_empty() && !state.needs_rescan,
             "total":state.cache.get_total_files(), "processed_events":state.processed_events,
             "metadata_indexing":state.metadata.active()});
         // The event list is only for the visible Events tab, and only when it changed.
@@ -563,6 +577,26 @@ pub unsafe extern "C" fn cn_poll(
 
 /// How many of the newest events the Events tab lists.
 const EVENT_LOG_LIMIT: usize = 500;
+
+/// Publish at most one newly authorized root per poll, leaving the engine
+/// available for queries between reads and between short apply slices.
+fn advance_local_scope(state: &mut State, changed: &mut bool) -> bool {
+    if state.walk.is_none() && state.applying.is_none() {
+        let path = state.scope_paths.front().expect("pending scope").clone();
+        let scan = state.cache.local_scope_walk(path);
+        state.walk = Some(start_walk(scan));
+    }
+    let now = Instant::now();
+    if finish_walk(state, now, now + POLL_TIME, changed) && !state.needs_rescan {
+        let path = state.scope_paths.pop_front().expect("completed scope");
+        if !std::mem::take(&mut state.scope_unavailable) {
+            state.cache.finish_local_scope(path);
+        }
+        state.dirty = true;
+        return true;
+    }
+    false
+}
 
 /// An event as the Events tab lists it, kept raw until the tab asks for the list.
 pub(super) struct LoggedEvent {
@@ -737,6 +771,7 @@ fn stop_for_rescan(state: &mut State, reason: &str) {
     state.walk = None;
     state.stalled.clear();
     state.applying = None;
+    state.scope_paths.clear();
     state.metadata.stop();
     state.needs_rescan = true;
 }
@@ -976,7 +1011,7 @@ pub unsafe extern "C" fn cn_select(
     cached: *const c_char,
 ) -> Buffer {
     guarded(|| {
-        let ranges: Vec<[usize; 2]> =
+        let mut ranges: Vec<[usize; 2]> =
             serde_json::from_str(&unsafe { text(ranges)? }).map_err(|e| e.to_string())?;
         let cached: Option<Vec<PathBuf>> =
             serde_json::from_str(&unsafe { text(cached)? }).map_err(|e| e.to_string())?;
@@ -1021,16 +1056,20 @@ pub unsafe extern "C" fn cn_select(
             {
                 return Err("Invalid selection range".into());
             }
-            let mut positions: Vec<usize> = ranges
-                .iter()
-                .flat_map(|[start, end]| *start..*end)
-                .collect();
-            positions.sort_unstable();
-            positions.dedup();
-            let keep_paths = positions.len() <= PATH_FALLBACK_LIMIT;
-            state.selection.reserve(positions.len());
-            state.selection_positions.reserve(positions.len());
-            for i in positions {
+            // Keep the half-open ranges compact even for Select All. After sorting
+            // by start, each range contributes only rows past the previous ends.
+            ranges.sort_unstable();
+            let mut covered_end = 0;
+            ranges.retain_mut(|[start, end]| {
+                *start = (*start).max(covered_end);
+                covered_end = covered_end.max(*end);
+                *start < *end
+            });
+            let count: usize = ranges.iter().map(|[start, end]| end - start).sum();
+            let keep_paths = count <= PATH_FALLBACK_LIMIT;
+            state.selection.reserve(count);
+            state.selection_positions.reserve(count);
+            for i in ranges.into_iter().flat_map(|[start, end]| start..end) {
                 let id = state.results[i];
                 if !state.cache.is_in_scope(id) {
                     continue;

@@ -67,6 +67,36 @@ struct BrandMark: View {
 }
 
 @available(macOS 14, *)
+private struct SidebarBrand: View {
+  @EnvironmentObject private var reminder: FullDiskAccessReminder
+
+  var body: some View {
+    HStack(spacing: 0) {
+      BrandMark(size: 32)
+      Text("Everything").font(BrandType.font(18, .bold, relativeTo: .title2))
+        .lineLimit(1).minimumScaleFactor(0.85)
+        .padding(.leading, 11)
+      if reminder.needsAttention {
+        Button(action: reminder.present) {
+          Image(systemName: "exclamationmark.circle")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(BrandType.accent)
+            .frame(width: 26, height: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("完全磁盘访问权限提醒")
+        .accessibilityIdentifier("full-disk-access-reminder")
+        .help("查看完全磁盘访问权限说明")
+        .padding(.leading, 2)
+      }
+    }
+    .padding(.leading, 22).padding(.trailing, reminder.needsAttention ? 4 : 22)
+    .padding(.top, 10).padding(.bottom, 16)
+  }
+}
+
+@available(macOS 14, *)
 struct WorkspaceSidebar: View {
   @Bindable var model: Model
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -76,11 +106,7 @@ struct WorkspaceSidebar: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 11) {
-        BrandMark(size: 32)
-        Text("Everything").font(BrandType.font(18, .bold, relativeTo: .title2))
-          .lineLimit(1).minimumScaleFactor(0.85)
-      }.padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 16)
+      SidebarBrand()
       ScrollView {
         VStack(alignment: .leading, spacing: 3) {
           section("资料库")
@@ -449,24 +475,20 @@ private struct WorkspaceResults: View {
   var body: some View {
     ResultsTable(model: model, inlineInspector: inlineInspector)
       .overlay {
-        if model.ready && model.total == 0 && model.error == nil
-          && (model.debounceWork != nil || model.searching && !model.searchIsBackground)
-        {
-          ProgressView("正在搜索…")
-            .controlSize(.small).font(BrandType.body).foregroundStyle(.secondary)
-            .accessibilityIdentifier("search-pending")
-            .allowsHitTesting(false)
-        } else if model.ready && !model.searchPending && model.total == 0 && model.error == nil {
+        if model.ready && model.total == 0 && model.error == nil && model.emptyResultIsFinal {
           ContentUnavailableView {
             if let folder = requestedFolder {
               Label("\(folder.title)未加入索引", systemImage: "folder.badge.questionmark")
             } else {
-              Label("没有匹配的文件", systemImage: "magnifyingglass")
+              Label(model.automaticRescanPaused ? "现有索引中没有匹配的文件" : "没有匹配的文件",
+                systemImage: "magnifyingglass")
                 .accessibilityIdentifier("search-empty")
             }
           } description: {
             if let folder = requestedFolder {
               Text(model.folderAccessError ?? "允许读取\(folder.title)后，Everything 会加入该目录并重新搜索。")
+            } else if model.automaticRescanPaused {
+              Text("索引更新未完成。可在底栏重新扫描。")
             } else {
               Text("可缩短关键词，或调整类型与搜索范围。")
             }
@@ -490,7 +512,7 @@ private struct WorkspaceResults: View {
         }
       }
       .overlay(alignment: .topTrailing) {
-        if slowQuery && model.searching && !model.searchIsBackground && model.total > 0 {
+        if slowQuery && model.searching && !model.searchIsBackground {
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
             Text("正在搜索").font(BrandType.caption)
@@ -519,7 +541,7 @@ private struct WorkspaceStatus: View {
   private var count: Int { isFiles ? model.total : model.filteredEvents.count }
   var body: some View {
     HStack(spacing: 7) {
-      if model.scanning || model.walking || model.loading {
+      if model.updatingIndex || model.walking || model.loading {
         ProgressView().controlSize(.mini)
       } else {
         Circle().fill(
@@ -527,8 +549,8 @@ private struct WorkspaceStatus: View {
         ).frame(width: 7, height: 7)
       }
       Text(
-        model.scanning
-          ? "正在索引"
+        model.updatingIndex
+          ? (model.ready ? "正在更新索引" : "正在索引")
           : model.loading
             ? "正在载入"
             : model.rescanNeeded || model.needsIndex
@@ -555,8 +577,9 @@ private struct WorkspaceStatus: View {
       if model.selectionCount > 0 && isFiles {
         Text("已选 \(model.selectionCount.formatted()) 项").help("当前选中的文件和文件夹")
       }
-      if model.ready && !(isFiles && count == 0 && model.searchPending) {
+      if model.ready && (!isFiles || count > 0 || model.emptyResultIsFinal) {
         Text("\(count.formatted()) 个结果").layoutPriority(1)
+          .accessibilityIdentifier("search-result-count")
         if isFiles {
           ViewThatFits(in: .horizontal) {
             HStack(spacing: 5) {

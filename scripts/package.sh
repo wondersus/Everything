@@ -14,8 +14,9 @@ mkdir "$scratch/image" "$mountdir"
 ditto "$app" "$scratch/image/Everything.app"
 ln -s /Applications "$scratch/image/Applications"
 target="$out/Everything-$version-$arch.dmg"
-# LZMA disk images can be mounted on macOS 10.15 and newer.
-hdiutil create -ov -quiet -volname "Everything" -format ULMO -srcfolder "$scratch/image" "$scratch/package.dmg"
+# Finish writing the filesystem before compressing its final blocks.
+hdiutil create -quiet -volname "Everything" -format UDRO -srcfolder "$scratch/image" "$scratch/filesystem.dmg"
+hdiutil convert -quiet "$scratch/filesystem.dmg" -format ULMO -o "$scratch/package.dmg"
 hdiutil verify -quiet "$scratch/package.dmg"
 hdiutil attach -nobrowse -readonly -mountpoint "$mountdir" -quiet "$scratch/package.dmg"
 codesign --verify --strict "$mountdir/Everything.app"

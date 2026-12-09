@@ -1,5 +1,7 @@
 import AppKit
 import CNative
+import Combine
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// The AppKit window for macOS before SwiftUI Observation. Engine ownership,
@@ -14,11 +16,15 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private let table = NSTableView()
   private let status = NSTextField(labelWithString: "正在载入索引…")
   private let folders = NSButton(checkboxWithTitle: "仅显示文件夹", target: nil, action: nil)
+  private let accessReminder = FullDiskAccessReminder()
+  private let accessWarning = NSButton()
+  private var accessObservation: AnyCancellable?
   private var waitingForGrant = false
   private var timer: Timer?
   private var lock: Int32 = -1
   private var quitting = false
   private var busy = false
+  private var scopeUpdating = false
   private var polling = false
   private var ready = false
   private var readOnly = false
@@ -71,6 +77,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       status.stringValue = error.localizedDescription
       return
     }
+    if checkOutput == nil { accessReminder.start(in: window) }
     let grants = checkOutput == nil ? PersonalFolderAccess.confirmedMask() : 0
     engine.configureLocalSearch(checkOutput == nil && (preferences["localSearchEnabled"] as? Bool ?? true), granted: grants) {
       [weak self] _ in
@@ -119,7 +126,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     if lock >= 0 { Darwin.close(lock) }
   }
 
-  private func buildWindow() {
+  @MainActor private func buildWindow() {
     window.title = "Everything"
     window.minSize = NSSize(width: 480, height: 320)
     window.isReleasedWhenClosed = false
@@ -131,7 +138,29 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     field.action = #selector(openSelected)
     folders.target = self
     folders.action = #selector(searchNow)
-    let toolbar = NSStackView(views: [field, folders])
+    let brand = NSImageView()
+    brand.image = Bundle.main.image(forResource: "Brand-64") ?? NSApp.applicationIconImage
+    brand.imageScaling = .scaleProportionallyUpOrDown
+    brand.setAccessibilityLabel("Everything")
+    accessWarning.image = NSImage(systemSymbolName: "exclamationmark.circle", accessibilityDescription: nil)
+    accessWarning.imagePosition = .imageOnly
+    accessWarning.isBordered = false
+    accessWarning.contentTintColor = NSColor(BrandType.accent)
+    accessWarning.toolTip = "完全磁盘访问权限提醒"
+    accessWarning.setAccessibilityLabel("完全磁盘访问权限提醒")
+    accessWarning.setAccessibilityIdentifier("full-disk-access-reminder")
+    accessWarning.target = self
+    accessWarning.action = #selector(showAccessReminder)
+    let brandGroup = NSStackView(views: [brand, accessWarning])
+    brandGroup.spacing = 2
+    NSLayoutConstraint.activate([
+      brand.widthAnchor.constraint(equalToConstant: 28), brand.heightAnchor.constraint(equalToConstant: 28),
+      accessWarning.widthAnchor.constraint(equalToConstant: 26), accessWarning.heightAnchor.constraint(equalToConstant: 26)
+    ])
+    accessObservation = accessReminder.$needsAttention.sink { [weak self] needed in
+      self?.accessWarning.isHidden = !needed
+    }
+    let toolbar = NSStackView(views: [brandGroup, field, folders])
     toolbar.spacing = 12
     for (key, title, minimum, width) in [("name", "名称", 120.0, 300.0), ("path", "位置", 150, 380)] {
       let column = NSTableColumn(identifier: .init(key))
@@ -202,6 +231,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   @objc private func focusSearch() { window.makeFirstResponder(field) }
+  @MainActor @objc private func showAccessReminder() { accessReminder.present() }
   @objc private func toggleFolders() {
     folders.state = folders.state == .on ? .off : .on
     submit()
@@ -310,6 +340,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
 
   private func accept(_ reply: Reply, readOnly: Bool) {
     self.readOnly = readOnly
+    scopeUpdating = reply.scope_updating == true
     ready = true
     timer?.invalidate()
     if !readOnly {
@@ -326,17 +357,29 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       folders.state = .on
     }
     submit()
+    if scopeUpdating { poll() }
   }
 
   private func poll() {
-    guard ready, !busy, !polling, !quitting else { return }
+    guard ready, !readOnly, !busy, !polling, !quitting else { return }
     polling = true
     engine.perform({ try decode(cn_poll($0, 0, false)) }) { [weak self] result in
       guard let self else { return }
       self.polling = false
+      guard !self.busy, !self.quitting, !self.readOnly else { return }
       if case .success(let reply) = result {
-        if reply.needs_rescan == true { self.status.stringValue = "索引需要重新扫描" }
-        if reply.changed == true && !self.quitting && self.searchWork == nil { self.submit() }
+        let wasUpdating = self.scopeUpdating
+        self.scopeUpdating = reply.scope_updating == true
+        if reply.needs_rescan == true {
+          if wasUpdating { self.rescan(); return }
+          self.status.stringValue = "索引需要重新扫描"
+        }
+        if self.scopeUpdating {
+          let delay = reply.applying == true ? 5 : 50
+          DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in self?.poll() }
+        }
+        if (reply.changed == true || reply.scope_published == true || (wasUpdating && !self.scopeUpdating)),
+          self.searchWork == nil { self.submit() }
       }
     }
   }
@@ -379,7 +422,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
         self.table.deselectAll(nil)
         self.table.reloadData()
         if self.total > 0 { self.table.scrollRowToVisible(0) }
-        self.status.stringValue = "\(self.total) 个结果"
+        self.status.stringValue = self.total == 0 && (self.busy || self.scopeUpdating)
+          ? "正在更新索引" : "\(self.total) 个结果"
         if self.checkOutput != nil {
           guard key == SavedSearchSort.relevance else {
             self.finishCheck(error: "The AppKit window did not default to relevance sorting")

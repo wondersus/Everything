@@ -207,8 +207,8 @@ enum WorkspaceCheck {
         checked.append(
           "Separated input lanes and centered controls in light, dark, active and compact windows")
         checked.append("Compact window, empty results, no horizontal window growth")
-        try await checkSearchFeedback(model, window: window, input: input)
-        checked.append("Waiting replaces the previous empty result during debounce and an in-flight search")
+        try await checkIndexingResults(model, window: window, table: table, input: input)
+        checked.append("Index updates keep real hits visible and defer a definitive empty state until the current query finishes")
         model.inspectOpen = true
         try await wait {
           NSApp.windows.contains { other in
@@ -418,35 +418,52 @@ enum WorkspaceCheck {
     }
   }
 
-  private static func requestTermination() {
-    // AppKit may run a nested loop while the Swift engine closes. End the actor task first.
-    Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in NSApp.terminate(nil) }
-  }
-  private static func checkSearchFeedback(_ model: Model, window: NSWindow, input: (String) -> Void) async throws {
+  private static func checkIndexingResults(
+    _ model: Model, window: NSWindow, table: ResultsView, input: (String) -> Void
+  ) async throws {
     func contains(_ identifier: String, in value: Any) -> Bool {
       let element = value as AnyObject
       if element.accessibilityIdentifier?() == identifier { return true }
       return (element.accessibilityChildren?() ?? []).contains { contains(identifier, in: $0) }
     }
-    func showsWaiting() -> Bool {
-      contains("search-pending", in: window) && !contains("search-empty", in: window)
+    func showsEmpty(_ empty: Bool, count: Bool) -> Bool {
+      contains("search-empty", in: window) == empty && contains("search-result-count", in: window) == count
     }
-    try await wait { contains("search-empty", in: window) }
-    let delay = model.prefs.debounce
-    let gate = DispatchSemaphore(value: 0)
-    defer { model.prefs.debounce = delay; gate.signal() }
-    model.prefs.debounce = 800
-    model.engine.queue.async { _ = gate.wait(timeout: .now() + 6) }
+    try await wait { showsEmpty(true, count: true) }
+    model.scanning = true
+    try await wait { showsEmpty(false, count: false) }
+    model.scanning = false
+    try await wait { showsEmpty(true, count: true) }
+
+    model.scopeUpdating = true
+    try await wait { showsEmpty(false, count: false) }
     input("ext:swift")
-    try await wait { model.debounceWork != nil && !model.searching && showsWaiting() }
-    try await wait { model.searching && showsWaiting() }
-    gate.signal()
-    try await wait { !model.searchPending && model.total == 2 && !contains("search-pending", in: window) }
-    model.prefs.debounce = delay
-    input("unlikely-to-exist-fixture-48613")
-    try await wait { !model.searchPending && model.total == 0 && contains("search-empty", in: window) }
+    try await wait { model.total == 2 && table.numberOfRows == 2 && showsEmpty(false, count: true) }
+    input("missing-while-indexing-48613")
+    try await wait { model.total == 0 && !model.searching && showsEmpty(false, count: false) }
+
+    // The last folder can finish while a newer edit is still in its debounce.
+    // Hold the subsequent query as well, then verify the final empty result.
+    do {
+      let gate = DispatchSemaphore(value: 0)
+      let delay = model.prefs.debounce
+      defer { model.prefs.debounce = delay; gate.signal() }
+      model.prefs.debounce = 300
+      model.engine.queue.async { _ = gate.wait(timeout: .now() + 5) }
+      input("unlikely-to-exist-fixture-48613")
+      model.scopeUpdating = false
+      guard model.debounceWork != nil, !model.emptyResultIsFinal else {
+        throw messageError("索引补建结束时显示了上一代查询的零结果")
+      }
+      try await wait { model.searching && showsEmpty(false, count: false) }
+    }
+    try await wait { !model.searching && showsEmpty(true, count: true) }
   }
 
+  private static func requestTermination() {
+    // AppKit may run a nested loop while the Swift engine closes. End the actor task first.
+    Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in NSApp.terminate(nil) }
+  }
   private static func wait(_ test: () -> Bool) async throws {
     for _ in 0..<250 {
       if test() { return }
