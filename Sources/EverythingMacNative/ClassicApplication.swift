@@ -154,7 +154,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     let brandGroup = NSStackView(views: [brand, accessWarning])
     brandGroup.spacing = 2
     NSLayoutConstraint.activate([
-      brand.widthAnchor.constraint(equalToConstant: 28), brand.heightAnchor.constraint(equalToConstant: 28),
+      brand.widthAnchor.constraint(equalToConstant: 32), brand.heightAnchor.constraint(equalToConstant: 32),
       accessWarning.widthAnchor.constraint(equalToConstant: 26), accessWarning.heightAnchor.constraint(equalToConstant: 26)
     ])
     accessObservation = accessReminder.$needsAttention.sink { [weak self] needed in

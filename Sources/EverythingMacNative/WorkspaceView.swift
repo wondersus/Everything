@@ -72,10 +72,10 @@ private struct SidebarBrand: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      BrandMark(size: 32)
+      BrandMark(size: 36)
       Text("Everything").font(BrandType.font(18, .bold, relativeTo: .title2))
         .lineLimit(1).minimumScaleFactor(0.85)
-        .padding(.leading, 11)
+        .padding(.leading, 7)
       if reminder.needsAttention {
         Button(action: reminder.present) {
           Image(systemName: "exclamationmark.circle")
@@ -92,7 +92,7 @@ private struct SidebarBrand: View {
       }
     }
     .padding(.leading, 22).padding(.trailing, reminder.needsAttention ? 4 : 22)
-    .padding(.top, 10).padding(.bottom, 16)
+    .padding(.top, 8).padding(.bottom, 14)
   }
 }
 

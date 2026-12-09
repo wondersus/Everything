@@ -1,10 +1,10 @@
-# <img src="Resources/Brand-64.png" width="38" height="38" alt=""> Everything
+# <img src="docs/showcase/brand.png" width="38" height="38" alt=""> Everything
 
 **Native Liquid Glass file search for Mac.** Open Everything and start typing. Narrow the results in the sidebar, then press Space to preview the selected file.
 
-**[Download for Mac ↓](https://github.com/wondersus/Everything/releases/download/v1.0.0/Everything-1.0.0-arm64.dmg)**　 [Explore the interface ↗](https://wondersus.github.io/Everything/?lang=en)　 [简体中文](README.md)
+**[Download for Mac ↓](https://github.com/wondersus/Everything/releases/download/v1.0.1/Everything-1.0.1-arm64.dmg)**　 [Explore the interface ↗](https://wondersus.github.io/Everything/?lang=en)　 [简体中文](README.md)
 
-Version 1.0.0 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese
+Version 1.0.1 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese
 
 <a href="https://wondersus.github.io/Everything/?lang=en">
   <picture>
@@ -41,7 +41,7 @@ New profiles sort by relevance. The local index follows moves and renames, and y
 
 ## Install on your Mac
 
-1. Open the **1.0.0** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.0.0) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
+1. Open the **1.0.1** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.0.1) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
 2. For Desktop, choose 设置 → 隐私 → 授权桌面… (Settings → Privacy → Grant Desktop Access). Documents and Downloads have separate controls. Full Disk Access can extend the local scope. The index skips personal media directories, Photos libraries and system-managed cloud locations such as iCloud. [Scope and permissions](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 and later** uses system Liquid Glass. **macOS 14–15** uses standard system materials. **macOS 12–13** has a classic AppKit window with folder permissions under 搜索范围… (Search Scope). The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 
