@@ -45,6 +45,10 @@
 2. 想搜桌面，在「设置 → 隐私」点「授权桌面…」。文稿和下载可单独授权；完全磁盘访问可扩大本地范围。音乐、照片图库和 iCloud 等系统托管位置会被排除。[搜索范围与权限](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质；**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 
+## 用 AI 接着开发
+
+把需求和指南里的起步提示词交给 AI。指南从干净检出和隔离数据开始，带它找到对应源码、跑真实窗口，再提交可复验的改动。[AI 开发指南](docs/AGENT_GUIDE.md) · [仓库级 Agent 指令](AGENTS.md)
+
 <details>
 <summary><strong>命令行、离线 EFU 与源码构建</strong></summary>
 
@@ -64,7 +68,7 @@ Windows Everything 导出的 EFU 可离线查询。该项目是独立的 macOS �
 open build/Everything.app
 ```
 
-在已登录的图形会话中运行 `./scripts/verify.sh`，可覆盖引擎、授权和原生窗口。[开发交接](AGENTS.md) · [参与开发](CONTRIBUTING.md)
+在已登录的图形会话中运行 `./scripts/verify.sh`，可覆盖引擎、授权和原生窗口。[参与开发](CONTRIBUTING.md)
 
 </details>
 

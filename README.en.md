@@ -45,6 +45,10 @@ New profiles sort by relevance. The local index follows moves and renames, and y
 2. For Desktop, choose 设置 → 隐私 → 授权桌面… (Settings → Privacy → Grant Desktop Access). Documents and Downloads have separate controls. Full Disk Access can extend the local scope. The index skips personal media directories, Photos libraries and system-managed cloud locations such as iCloud. [Scope and permissions](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 and later** uses system Liquid Glass. **macOS 14–15** uses standard system materials. **macOS 12–13** has a classic AppKit window with folder permissions under 搜索范围… (Search Scope). The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 
+## Continue development with an AI agent
+
+Give your agent a task and the starter prompt. The guide walks it through a clean build, synthetic test data, the relevant code paths, and verification in a real macOS window. It includes an English starter prompt and tested commands. [AI developer guide](docs/AGENT_GUIDE.md) · [Repository agent instructions](AGENTS.md)
+
 <details>
 <summary><strong>Command line, offline EFU catalogs and building from source</strong></summary>
 
@@ -64,7 +68,7 @@ Build on an Apple Silicon Mac with the macOS 27 SDK.
 open build/Everything.app
 ```
 
-Run `./scripts/verify.sh` in a logged-in graphical session to exercise the engine, folder access and native windows. [Developer handoff](AGENTS.md) · [Contributing](CONTRIBUTING.md)
+Run `./scripts/verify.sh` in a logged-in graphical session to exercise the engine, folder access and native windows. [Contributing](CONTRIBUTING.md)
 
 </details>
 

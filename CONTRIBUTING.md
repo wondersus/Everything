@@ -1,6 +1,6 @@
 # 参与开发
 
-先读 README、AGENTS.md、功能差异和液态玻璃指南。构建需要 macOS 27 SDK。克隆后运行 `./scripts/bootstrap-rust.sh`、`./scripts/build.sh` 和 `./scripts/verify.sh`。GUI 验收需要已登录的图形会话。开发时用单独的 `EVERYTHING_PROFILE` 和测试目录，名称与路径样本可以使用 `Tests/make_fixture.py` 生成。
+第一次接手可按[开发指南](docs/AGENT_GUIDE.md)走完构建、隔离试验和实窗验收。使用 AI 协作时，把可复现的需求和指南里的起步提示词交给 Agent，并从[仓库级说明](AGENTS.md)进入相关源码。构建需要 macOS 27.x SDK。GUI 验收需要已登录的图形会话。
 
 提交问题时请附版本、芯片、系统版本、触发步骤、期望结果和实际结果。外观问题请附应用窗口的浅色或深色截图，打码个人文件名和路径。性能问题请写明索引规模、工作负载、窗口尺寸与刷新率。协议或语法差异请附最小的合成 EFU 及可重复的查询。
 

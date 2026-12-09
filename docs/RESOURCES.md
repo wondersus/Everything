@@ -39,7 +39,7 @@ shasum -a 256 -c SHA256SUMS
 | [benchmarks.json](benchmarks.json) | 查询、排序与索引的测量结果 |
 | [ui-measurements.json](ui-measurements.json) | 侧栏、分栏、字形间距与对比度 |
 | [search-ui-iterations.json](search-ui-iterations.json) | 五轮界面优化与交替复测的采样 |
-| [开发交接](../AGENTS.md) · [维护者发行流程](../CONTRIBUTING.md) | 代码入口、测试命令和公开发布步骤 |
+| [AI 开发指南](AGENT_GUIDE.md) · [开发交接](../AGENTS.md) · [维护者发行流程](../CONTRIBUTING.md) | 代码入口、可复制的测试命令和公开发布步骤 |
 | [项目许可证](../LICENSE) · [上游来源](ORIGINS.md) · [第三方声明](../Resources/THIRD_PARTY_NOTICES.txt) | 项目与原版图标的 MIT 条款、引擎来源及依赖的许可文本 |
 
 本机设计草稿位于 `design/`，可选字体原件位于 `Resources/Fonts/`。公开提交、源码归档和发行盘均使用定稿图标、合成样本和可分发文件。公开版的每个 Git 标签都可独立检出。
