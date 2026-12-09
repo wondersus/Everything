@@ -1,6 +1,15 @@
-# Everything 1.0.0
+# Everything 1.0.1
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.1 新图标（构建 47）
+
+- 侧栏和经典窗口使用放大的透明角色图标。访达、程序坞和启动台使用白瓷底版本。
+- 中英文仓库首页、界面导览和随包手册同步更新图标及当前界面图。
+
+下载 `Everything-1.0.1-arm64.dmg`，将 Everything 拖入「应用程序」。macOS 若要求重新确认桌面读取权限，可在应用的「设置 → 隐私」选择「授权桌面」。[安装与升级](RELEASE.md#安装字体和升级)
+
+**English summary.** Everything uses a larger transparent mascot inside the app and a white porcelain icon in Finder, the Dock, and Launchpad. The update supports Apple Silicon Macs on macOS 12 and later.
 
 ## 1.0.0 开窗即搜（构建 46）
 

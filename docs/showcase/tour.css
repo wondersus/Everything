@@ -78,8 +78,10 @@ footer { min-height: 84px; }
   nav a, footer a { font-size: 13px; }
 }
 @media (max-width: 365px) {
-  nav { gap: 10px; }
-  .brand img { display: none; }
+  .pagebar { gap: 8px; }
+  nav { gap: 8px; }
+  nav a { font-size: 12px; }
+  .brand img { width: 24px; height: 24px; }
 }
 @media (forced-colors: active) {
   fieldset input:checked + span, .download { border: 2px solid ButtonText; }

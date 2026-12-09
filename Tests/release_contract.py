@@ -19,8 +19,8 @@ parser.add_argument("--source", type=pathlib.Path)
 args = parser.parse_args()
 info = plistlib.loads((root / "Resources/Info.plist").read_bytes())
 icon_digests = {
-    "AppIcon.icns": "dc825972115fd71579b999c591ae02e59eda59f5ab6736b81a0397f713d7b46c",
-    "Brand-64.png": "83a6745a0d3904cfe8730b593d8ed67ed86dd7e86501ce2d79cf736225b6817d",
+    "AppIcon.icns": "c0727a0c4e6443ec188efefbd4bcf223e180574efe16323586e04b49a05cc1c1",
+    "Brand-64.png": "e1718cf7eac0277150a90dde399a0a464d100566247aaead46dac9ba6130a883",
 }
 screens = ["light", "dark", "compact", "advanced", "search-alignment"]
 resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "USER_GUIDE.md", "EXAMPLES.md", "VALIDATION.md",

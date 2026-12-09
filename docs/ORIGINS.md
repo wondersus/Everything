@@ -6,6 +6,6 @@ voidtools Everything 的官方文档用于界定行为兼容目标。Everything 
 
 Cargo.lock 固定 Rust 依赖版本。Swift 桌面层使用 macOS 系统框架。
 
-本机定制字体由使用者提供。公开源码、公开 DMG 和公开仓库均排除字体文件与早期设计素材。公开版可以读取系统中已经安装的 Smartisan Compact CNS。当前橙色准星图标由项目的 scripts/draw-icon.swift 绘制，随项目分发。字体的名称和出处见[设计资料](DESIGN.md)。
+本机定制字体由使用者提供。公开源码、公开 DMG 和公开仓库均排除字体文件与早期设计素材。公开版可以读取系统中已经安装的 Smartisan Compact CNS。白瓷底系统图标与透明角色取自使用者提供的成品图标包，随项目分发。[字体与图标设计资料](DESIGN.md)
 
 未随部分 Cargo 发布包提供的 objc2 系列许可文件取自其 .cargo_vcs_info.json 记录的上游提交。typed-num 的清单指定 WTFPL，随包附对应的 SPDX 标准许可文本。可用 scripts/notices.py 根据锁定的 Darwin 构建依赖重新生成 THIRD_PARTY_NOTICES.txt。

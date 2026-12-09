@@ -14,19 +14,22 @@ shasum -a 256 -c SHA256SUMS
 
 | 资源 | 用途 |
 | --- | --- |
-| [橙色准星 ICNS](../Resources/AppIcon.icns) · [64 像素图](../Resources/Brand-64.png) · [绘制脚本](../scripts/draw-icon.swift) · [无损压缩脚本](../scripts/compact-icon.py) | 系统读取 ICNS，侧栏和 HTTP 页共用同源的透明小图 |
+| [白瓷底系统图标](../Resources/AppIcon.icns) · [透明角色图](../Resources/Brand-64.png) · [构建步骤](DESIGN.md#角色图标) | 系统读取 ICNS，侧栏、经典窗口和 HTTP 页共用透明角色 |
 | [浅色主窗口](images/light.png) · [深色与详情](images/dark.png) | 检查主窗口、结果表和详情的层级 |
 | [窄窗口](images/compact.png) · [高级搜索](images/advanced.png) | 检查内容压缩和表单布局 |
 | [搜索框字形对照](images/search-alignment.png) | 通过原生窗口截取的中文笔画与中心标线核对上下留白 |
 
-随包手册的四张截图取自 0.21.16（构建 44）公开版的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。手册图片统一缩放至 1120 像素宽，以 PNG 保存。四图无损压缩后合计 946,269 字节，逐像素核对 RGBA，并验证透明度、颜色配置和所有非 IDAT 数据块。搜索框字形对照图单独保留原验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
+随包手册的四张截图取自 1.0.1（构建 47）的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。手册图片等比缩放至 1120 像素宽，以无损 PNG 保存。搜索框字形对照图保留对应验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
 
 ## GitHub 界面导览
 
-仓库首页和[界面导览](https://wondersus.github.io/Everything/)使用 0.21.16 公开版的真实窗口与合成文件。浅色、深色头图把窗口置于原创背景上，控件特写直接裁自实窗。演示只捕获独立测试窗口，输入 `atlas` 后从六条结果中选中 PDF，再展开、收起文件信息。视频为 6.67 秒 H.264，无音轨，封面来自同一段录屏。展示资源只用于仓库和 GitHub Pages。
+仓库首页和界面导览使用 1.0.1 的原生窗口与合成文件。浅色、深色头图把窗口置于原创背景上，控件特写直接裁自实窗。[界面导览](https://wondersus.github.io/Everything/)
+
+演示沿用独立测试窗口的实机录屏，输入 `atlas` 后从六条结果中选中 PDF，再展开、收起文件信息。左上角品牌区域使用 1.0.1 同位置的实窗像素更新，逐帧核对图标。视频为 6.67 秒 H.264，无音轨，封面取自更新后的影片。
 
 | 资源 | 用途 |
 | --- | --- |
+| [白瓷底方形图标](showcase/brand.png) | 96 × 96，仓库标题、导览页页首和浏览器标签 |
 | [浅色头图](showcase/hero-light.jpg) · [深色头图](showcase/hero-dark.jpg) | 1536 × 768，README 跟随读者的外观；导览页可手动切换。深色图亦用于仓库链接的分享预览 |
 | [搜索框近景](showcase/detail-search.png) · [侧栏近景](showcase/detail-navigation.png) | 1016 × 458，点图可查看原尺寸 |
 | [实机演示](showcase/workspace.mp4) · [录屏封面](showcase/poster.jpg) | 1440 × 910，使用原生播放器，按需播放 |
@@ -39,7 +42,7 @@ shasum -a 256 -c SHA256SUMS
 | [benchmarks.json](benchmarks.json) | 查询、排序与索引的测量结果 |
 | [ui-measurements.json](ui-measurements.json) | 侧栏、分栏、字形间距与对比度 |
 | [search-ui-iterations.json](search-ui-iterations.json) | 五轮界面优化与交替复测的采样 |
-| [开发交接](../AGENTS.md) · [维护者发行流程](../CONTRIBUTING.md) | 代码入口、测试命令和公开发布步骤 |
-| [项目许可证](../LICENSE) · [上游来源](ORIGINS.md) · [第三方声明](../Resources/THIRD_PARTY_NOTICES.txt) | 项目与原版图标的 MIT 条款、引擎来源及依赖的许可文本 |
+| [AI 开发指南](AGENT_GUIDE.md) · [开发交接](../AGENTS.md) · [维护者发行流程](../CONTRIBUTING.md) | 代码入口、可复制的测试命令和公开发布步骤 |
+| [项目许可证](../LICENSE) · [上游来源](ORIGINS.md) · [第三方声明](../Resources/THIRD_PARTY_NOTICES.txt) | 项目许可、引擎来源及依赖的许可文本 |
 
 本机设计草稿位于 `design/`，可选字体原件位于 `Resources/Fonts/`。公开提交、源码归档和发行盘均使用定稿图标、合成样本和可分发文件。公开版的每个 Git 标签都可独立检出。
