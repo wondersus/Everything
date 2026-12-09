@@ -27,3 +27,8 @@ body:
     attributes:
       label: 性能问题 / For performance reports
       description: 索引有多少项？耗时出现在键入、首屏、滚动或后台更新的哪个阶段？ How many items are indexed, and which part feels slow?
+  - type: textarea
+    id: appearance
+    attributes:
+      label: 界面问题 / For interface reports
+      description: 请附上浅色或深色、窗口宽度，以及「减少动态效果」或「降低透明度」是否开启。 Include the appearance, window width and relevant accessibility settings.

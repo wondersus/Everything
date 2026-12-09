@@ -1,93 +1,62 @@
-<p align="center"><img src="Resources/Brand-64.png" width="64" height="64" alt=""></p>
-<h1 align="center">Everything</h1>
-<p align="center">Find files on your Mac by name, folder, or the part of a path you remember.</p>
-<p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v0.21.16/Everything-0.21.16-arm64.dmg">Download 0.21.16 for Apple Silicon</a></strong>
-  &nbsp;·&nbsp; <a href="https://github.com/wondersus/Everything/releases/latest">Release notes and checksums</a>
-  &nbsp;·&nbsp; <a href="README.md">简体中文</a>
-</p>
-<p align="center">macOS 12 and later · Simplified Chinese interface · MIT license</p>
+# <img src="Resources/Brand-64.png" width="38" height="38" alt=""> Everything
 
-<p align="center">
+**Native Liquid Glass file search for Mac.** Type part of a name into the glass search field, narrow the results in the sidebar and press Space to preview a file.
+
+**[Download for Mac ↓](https://github.com/wondersus/Everything/releases/download/v0.21.16/Everything-0.21.16-arm64.dmg)**　 [Explore the interface ↗](https://wondersus.github.io/Everything/?lang=en)　 [简体中文](README.md)
+
+Apple Silicon · Runs on macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese
+
+<a href="https://wondersus.github.io/Everything/?lang=en">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
-    <img src="docs/images/light.png" width="960" alt="The Everything workspace with file types in the sidebar and results showing name, location, size and modification date">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/hero-dark.jpg">
+    <img src="docs/showcase/hero-light.jpg" width="100%" alt="The native Everything window, with file categories in the sidebar and a capsule search field above file names, locations and dates.">
   </picture>
+</a>
+
+## Find a file in one window
+
+[▶ Watch the 7-second demo](https://wondersus.github.io/Everything/?lang=en#demo)　Type `atlas`, choose a PDF from six matches and slide open its inspector.
+
+<p>
+  <a href="docs/showcase/detail-search.png"><img src="docs/showcase/detail-search.png" width="48%" alt="The glass search field with one result for 海岸"></a>
+  <a href="docs/showcase/detail-navigation.png"><img src="docs/showcase/detail-navigation.png" width="48%" alt="Dark sidebar selection and window toolbar"></a>
 </p>
 
-Type `coding` to bring folders named `Coding` to the top. If you remember part of a location, enter `desktop/Projects/Design` to match the path. Press ↓ to enter the results, Space to preview a file, or ⌘R to reveal it in Finder. Everything follows moves and renames within the search scope and reopens its saved local index on launch.
+**Start in the search field.** Press ⌘F to focus the glass capsule. With a Chinese input method, the placeholder clears at the first marked character and the candidate window follows the insertion point. Clear the field and the hint returns.
 
-[Install and set search scope](#install-and-set-search-scope) · [Search recipes](#search-recipes) · [0.21.16 performance](#performance) · [Command line and offline catalogs](#command-line-and-offline-catalogs) · [Build from source](#build-from-source)
+**Narrow the results.** Choose documents (文稿) or folders (文件夹) in the sidebar and the highlight moves to that category. The folder button beside the search field gives you a shortcut to directories. Collapsing the sidebar gives long paths more room.
 
-## Install and set search scope
+**Inspect a result in place.** Select a file and click File Info (文件信息) in the toolbar. Details slide in on the right in a wide window and open in a popover in a narrow one. Press Space for Quick Look or ⌘R to reveal the file in Finder. The window follows the system’s Reduce Motion and Reduce Transparency settings. [Light and dark appearances and control details](https://wondersus.github.io/Everything/?lang=en) · [Interface design and checks, in Chinese](docs/LIQUID_GLASS_GUIDE.md)
 
-1. Open the DMG, drag **Everything** to Applications and launch it from there. Try a familiar file name when the initial index is ready. The release includes a source archive and SHA-256 checksums. Public builds use an ad-hoc signature and have not been notarized by Apple. [Installation and verification guide, in Chinese](docs/RELEASE.md)
-2. **Only need your Desktop?** Open Settings → Privacy (设置 → 隐私) and choose 授权桌面… to grant access to that folder. Documents and Downloads have separate controls. On macOS 12–13, open Search Scope (搜索范围…) at the bottom of the window.
-3. **Need other local disks?** From the permission reminder, open System Settings, grant Full Disk Access to the copy in Applications and relaunch Everything. Choose Later (稍后) to search the current scope. To reopen the reminder, click the exclamation mark to the right of the Everything name, or beside the app icon in the classic window. [Folder scope and permissions after an upgrade](docs/USER_GUIDE.md#本地文件和隐私)
+## Searches to try
 
-Images, audio and video in ordinary project folders are searchable by name. The index skips personal media directories such as Music, Pictures and Movies, Photos libraries, the user Library, iCloud and file-provider locations. Searches read text or compute SHA-256 hashes on demand. [Indexing and privacy](docs/USER_GUIDE.md#本地文件和隐私)
-
-## Search recipes
-
-| What you remember | Paste into the search field |
+| What you remember | What to type |
 | --- | --- |
-| The folder is named exactly Coding | `folder: exact:Coding` |
-| The report name starts with Report-01 and ends in .pdf | `Report-01*.pdf` |
-| The PDF is directly inside Downloads | `parent:"~/Downloads" ext:pdf` |
-| The design notes changed in the past week | `design ext:md;pdf dm:pastweek` |
-| The image is somewhere under Projects | `infolder:"~/Documents/Projects" pic:` |
-| The text mentions “meeting notes” | `ext:md;txt content:"meeting notes"` |
-| Two videos have identical contents | `ext:mov;mp4 file: dupe:sha256` |
+| A folder named Coding | `folder: exact:Coding` |
+| Part of a path under Desktop | `desktop/coding/taoan` |
+| PDFs whose names start with Report-01 | `Report-01*.pdf` |
+| Markdown files edited in the past week | `ext:md dm:pastweek` |
 
-Results are ranked by relevance by default. Click a column heading to sort by size or modification date. Select multiple results to copy their paths, drag them to Finder or preview a batch rename. Save a recurring search as a bookmark, or press ⌘T to keep one query open while working on another. ⇧⌘F opens the advanced search form. ⌘/ opens syntax help with runnable examples. [More search recipes](docs/EXAMPLES.md)
+New profiles sort by relevance. The local index follows moves and renames, and you can bookmark a search. With 100,000 files, an ordinary query took a median **50.99 ms** from text input to the first draw in a real window on an M2 Pro with 0 ms debounce. [More search examples](docs/EXAMPLES.md) · [Measurements and methodology](docs/VALIDATION.md)
+
+## Install on your Mac
+
+1. Open the **0.21.16** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v0.21.16) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
+2. For Desktop, choose 设置 → 隐私 → 授权桌面… (Settings → Privacy → Grant Desktop Access). Documents and Downloads have separate controls. Full Disk Access can extend the local scope. The index skips personal media directories, Photos libraries and system-managed cloud locations such as iCloud. [Scope and permissions](docs/USER_GUIDE.md#本地文件和隐私)
+3. **macOS 26 and later** uses system Liquid Glass. **macOS 14–15** uses standard system materials. **macOS 12–13** has a classic AppKit window with folder permissions under 搜索范围… (Search Scope). The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 
 <details>
-<summary>See advanced search and the compact window</summary>
+<summary><strong>Command line, offline EFU catalogs and building from source</strong></summary>
 
-<p align="center"><img src="docs/images/advanced.png" width="640" alt="Advanced search form for combining keywords, directories, file types and dates"></p>
-<p align="center"><img src="docs/images/compact.png" width="480" alt="Search field and results table in a narrow window"></p>
-
-</details>
-
-## Performance
-
-| Operation | Versions compared | Before → after |
-| --- | --- | ---: |
-| Search names by a narrow prefix with `startwith:source-099` | 0.21.15 → 0.21.16 | 11.437 → **0.082 ms**, engine p95 |
-| Find reports with the wildcard `Report-01*.pdf` | 0.21.15 → 0.21.16 | 1.905 → **0.233 ms**, engine p95 |
-| Plan index updates under lock for 4,096 create events and attribute changes to 4,096 distinct indexed files | 0.21.15 → 0.21.16 | 1,380.271 → **6.289 ms**, median of 5 runs |
-| Type an ordinary query and draw the first results, 100,000 files and 0 ms debounce | 0.21.15 → 0.21.16 | 56.21 → **50.99 ms**, window median |
-| Find 72 folders matching `folder: exact:Coding` in a 148,465-item index | 0.21.9 → 0.21.10 | 0.922 → **0.030 ms**, engine p95 |
-| Retrieve 4,096 JSON results from an 8,192-entry EFU catalog via local IPC | 0.21.12 → 0.21.13 | 115.39 → **2.64 ms**, median round trip |
-| Launch, then return to the main window 133 times within the app | 0.21.14 → 0.21.15 | 134 → **1 permission check** |
-
-The 0.21.16 prefix tests used an M2 Pro, 160,000 synthetic files, 36 directories and four query threads. We alternated versions across 40 samples after warmup. The narrow prefix `source-099` was about 139× faster at engine p95. The broader `IMG*` query went from 2.564 to 2.023 ms. The p95 is the time by which 95% of sampled queries completed. [Reproduce the prefix benchmark](Tests/benchmark_prefix.py)
-
-The 219× improvement for batch changes measures time spent building the update plan while holding the index lock. The IPC round trip includes receiving the entire response. See the validation log for typing-to-first-results latency, memory measurements and fixture sizes. [Benchmarks and validation](docs/VALIDATION.md)
-
-## Command line and offline catalogs
-
-The app bundles a CLI called `wx`. With Everything running, this command returns up to ten JSON results from the live index.
+While Everything is running, its bundled CLI can query the same live index.
 
 ```sh
 /Applications/Everything.app/Contents/MacOS/wx live 'folder: exact:Coding' --limit 10
 ```
 
-Open a Windows Everything EFU catalog to search names and paths even when the original drive is disconnected. Export results as EFU, CSV, JSON, plain text or a playlist. HTTP and ETP services can be enabled explicitly to query from another device. [CLI, export and sharing guide](docs/USER_GUIDE.md)
+Open an EFU file exported from Windows Everything to search its catalog offline. This is an independent Mac implementation. The compatibility matrix documents differences in query syntax, protocols and filesystem behavior. [User guide](docs/USER_GUIDE.md) · [Compatibility](docs/COMPATIBILITY.md) · [Origins](docs/ORIGINS.md)
 
-## System requirements and compatibility
-
-| Apple Silicon Mac | Interface |
-| --- | --- |
-| macOS 26 and later | Full workspace with system Liquid Glass |
-| macOS 14–15 | Full workspace with system materials |
-| macOS 12–13 | Classic AppKit window with local indexing, path search, relevance sorting, EFU and Reveal in Finder |
-
-Everything is an independently developed macOS implementation. The compatibility matrix documents Windows Everything query syntax, catalog support and protocol and filesystem differences. The public build uses locally installed Smartisan Compact CNS fonts when available and falls back to system fonts. [Windows compatibility matrix](docs/COMPATIBILITY.md) · [Project origins](docs/ORIGINS.md)
-
-## Build from source
-
-Use an Apple Silicon Mac with the macOS 27 SDK. The first build needs a network connection to fetch the Rust toolchain and dependencies.
+Build on an Apple Silicon Mac with the macOS 27 SDK.
 
 ```sh
 ./scripts/bootstrap-rust.sh
@@ -95,6 +64,8 @@ Use an Apple Silicon Mac with the macOS 27 SDK. The first build needs a network 
 open build/Everything.app
 ```
 
-Run `./scripts/verify.sh` in a logged-in graphical session to check the search engine, privacy scopes, native windows and bundle identity. [Developer handoff](AGENTS.md) · [Contributing and releases](CONTRIBUTING.md) · [Native interface design guide](docs/LIQUID_GLASS_GUIDE.md)
+Run `./scripts/verify.sh` in a logged-in graphical session to exercise the engine, folder access and native windows. [Developer handoff](AGENTS.md) · [Contributing](CONTRIBUTING.md)
+
+</details>
 
 [Report an issue](https://github.com/wondersus/Everything/issues/new/choose) · [MIT license](LICENSE) · [Third-party notices](Resources/THIRD_PARTY_NOTICES.txt)

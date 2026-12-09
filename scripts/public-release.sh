@@ -10,6 +10,10 @@ if [[ -d "$out" ]]; then
   echo "$out"
   exit 0
 fi
+if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null && ! git diff --quiet "v$version" HEAD; then
+  echo "Build v$version from its tagged sources, or increment the version for new sources." >&2
+  exit 1
+fi
 mkdir -p "$base"
 checkout=$(python3 scripts/public_history.py)
 scratch=$(mktemp -d "$base/.stage-$version.XXXXXXXX")
