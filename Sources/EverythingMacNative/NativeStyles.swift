@@ -13,8 +13,10 @@ extension View {
   }
 
   @ViewBuilder func everythingSearchMaterial(opaque: Bool) -> some View {
-    if #available(macOS 26, *) {
+    if #available(macOS 27, *) {
       self.glassEffect(opaque ? .identity : .regular, in: .capsule)
+    } else if #available(macOS 26, *) {
+      self // The native search field owns the glass on Tahoe.
     } else if opaque {
       self
     } else {
@@ -44,7 +46,7 @@ struct WindowMaterial: ViewModifier {
 struct SearchGlassGroup<Content: View>: View {
   @ViewBuilder let content: () -> Content
   var body: some View {
-    if #available(macOS 26, *) {
+    if #available(macOS 27, *) {
       GlassEffectContainer(spacing: 6, content: content)
     } else {
       content()

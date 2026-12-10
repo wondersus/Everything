@@ -64,6 +64,15 @@ enum WorkspaceCheck {
         guard let inputView = field.superview as? QueryInputView else {
           throw messageError("搜索编辑器缺失")
         }
+        if #unavailable(macOS 27) {
+          if #available(macOS 26, *) {
+            let ancestors = sequence(first: inputView as NSView, next: \.superview)
+            guard ancestors.contains(where: { ($0 as? NSGlassEffectView)?.contentView === inputView }) else {
+              throw messageError("macOS 26 搜索编辑器未加载原生玻璃容器")
+            }
+            checked.append("macOS 26 places the native search editor inside the AppKit glass view")
+          }
+        }
         try await wait {
           guard let name = table.view(atColumn: 0, row: 0, makeIfNecessary: false) as? ResultCell,
             !name.awaitingIcon, let icon = name.imageView?.image else { return false }

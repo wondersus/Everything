@@ -148,6 +148,8 @@ final class QueryInputView: NSView {
 
 @available(macOS 14, *)
 struct SearchField: NSViewRepresentable {
+  static let height: CGFloat = 40
+
   @Binding var text: String
   let placeholder: String
   var symbol = "magnifyingglass"
@@ -158,7 +160,7 @@ struct SearchField: NSViewRepresentable {
   var onCreate: (QueryTextField) -> Void = { _ in }
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
-  func makeNSView(context: Context) -> QueryInputView {
+  func makeNSView(context: Context) -> NSView {
     let view = QueryInputView(symbol: symbol)
     let coordinator = context.coordinator
     coordinator.input = view
@@ -169,11 +171,20 @@ struct SearchField: NSViewRepresentable {
     view.clear.target = coordinator
     view.clear.action = #selector(Coordinator.clear(_:))
     onCreate(view.editor)
+    if #available(macOS 27, *) { return view }
+    if #available(macOS 26, *) {
+      // Keep the editor inside AppKit's glass compositing layer on Tahoe.
+      let glass = NSGlassEffectView(frame: .zero)
+      glass.cornerRadius = Self.height / 2
+      glass.contentView = view
+      return glass
+    }
     return view
   }
 
-  func updateNSView(_ view: QueryInputView, context: Context) {
+  func updateNSView(_: NSView, context: Context) {
     context.coordinator.parent = self
+    guard let view = context.coordinator.input else { return }
     let field = view.editor
     if !field.isComposing, field.stringValue != text { field.stringValue = text }
     view.updateAccessories(hasText: !(field.currentEditor()?.string ?? field.stringValue).isEmpty)
