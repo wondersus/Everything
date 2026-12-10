@@ -88,7 +88,7 @@ final class FeatureCheck {
     do {
       let returning = reminder(profile)
       returning.start(in: window)
-      try await waitFor { returning.needsAttention }
+      try await waitFor { returning.needsAttention && self.window.isKeyWindow && NSApp.isActive }
       try check(window.attachedSheet == nil, "Reopening with denied access shows only the badge")
       let readsAtLaunch = reads.withLock { $0 }
       for _ in 0..<8 {
@@ -100,12 +100,22 @@ final class FeatureCheck {
       try press("打开系统设置")
       try await waitFor { self.window.attachedSheet == nil && settingsOpens == 1 }
       try check(returning.needsAttention, "The badge reopens the reminder and its Settings action runs once")
-      status.withLock { $0 = .unknown }
+      status.withLock { $0 = .granted }
       returning.refresh()
       try await waitFor { !returning.needsAttention }
-      try check(window.attachedSheet == nil, "An inconclusive probe does not claim access was denied")
+      try check(window.attachedSheet == nil, "Confirming access clears the returning launch badge")
       try check(reads.withLock { $0 } == readsAtLaunch + 1,
                 "Focus changes and opening or closing the reminder do not repeat the permission probe")
+    }
+    try files.removeItem(at: marker)
+    status.withLock { $0 = .unknown }
+    do {
+      let unconfirmed = reminder(profile)
+      unconfirmed.start(in: window)
+      try await waitFor { unconfirmed.needsAttention && self.window.attachedSheet != nil }
+      try check(files.fileExists(atPath: marker.path), "An inconclusive first launch offers setup guidance once")
+      try press("稍后")
+      try await waitFor { self.window.attachedSheet == nil }
     }
     try files.removeItem(at: marker)
     status.withLock { $0 = .granted }
@@ -117,7 +127,7 @@ final class FeatureCheck {
                 "A granted first launch completes onboarding silently")
       status.withLock { $0 = .denied }
       NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
-      try await waitFor { allowed.needsAttention }
+      try await waitFor { allowed.needsAttention && self.window.isKeyWindow && NSApp.isActive }
       try check(window.attachedSheet == nil, "Revoking access after onboarding shows only the badge")
       allowed.present()
       try await waitFor { self.window.attachedSheet != nil }

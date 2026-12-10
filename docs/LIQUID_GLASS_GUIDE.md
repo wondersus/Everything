@@ -19,7 +19,7 @@
 
 普通命令采用系统 `.buttonStyle(.glass)`。表单确认使用 `.glassProminent`，仅给当前主操作着色。开关使用系统 Toggle 与 `.toggleStyle(.switch)`。工具栏通过 placement、Label 和 help 提供语义。用系统提供的窗口、菜单、弹出层、选取面板、辅助功能及默认按钮行为。
 
-自定义搜索栏使用 `.glassEffect(.regular, in: .capsule)`。先确定真实编辑区域、内边距和最终尺寸，最后给整个控件施加材质。系统文档说明 `GlassEffectContainer` 的 spacing 会影响相邻玻璃何时融合。这里容器间距为 6 pt，搜索框与筛选按钮之间留 10 pt，使二者静止时有独立轮廓。装饰视图使用 `.allowsHitTesting(false)` 和 `.accessibilityHidden(true)`。[Apple 自定义玻璃](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
+macOS 26 的搜索栏通过 AppKit 的 `NSGlassEffectView.contentView` 承载原生编辑器。macOS 27 起使用 SwiftUI 的 `.glassEffect(.regular, in: .capsule)`。先确定真实编辑区域、内边距和最终尺寸，最后给整个控件施加材质。SwiftUI 容器间距为 6 pt，搜索框与筛选按钮之间留 10 pt，使二者静止时有独立轮廓。装饰视图使用 `.allowsHitTesting(false)` 和 `.accessibilityHidden(true)`。[Apple 自定义玻璃](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
 
 macOS 26 起，主窗口和设置用 `containerBackground` 设置系统 `regularMaterial`。透明的 AppKit 表格和滚动容器与详情、标题共用窗口底材。侧栏选区和主按钮跟随系统强调色。降低透明度时，窗口和结果表采用各自的系统实色。验收时在浅色、深色、失焦和不同背景上检查列头、路径和次要操作的可读性。[SwiftUI 窗口材质](https://developer.apple.com/videos/play/wwdc2024/10148/) · [Apple 材质指南](https://developer.apple.com/design/human-interface-guidelines/materials)
 

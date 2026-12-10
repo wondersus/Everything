@@ -375,7 +375,7 @@ struct ContentView: View {
           onCreate: { [weak model = self.model] in model?.queryField = $0 }
         )
         .frame(minWidth: 80, maxWidth: .infinity)
-        .frame(height: 40)
+        .frame(height: SearchField.height)
         .modifier(SearchChrome(focused: queryFocused && activeState == .key))
         if isFiles {
           Button {

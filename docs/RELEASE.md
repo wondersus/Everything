@@ -1,6 +1,17 @@
-# Everything 1.0.1
+# Everything 1.0.2
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.2 权限提示与 macOS 26 搜索框（构建 48）
+
+- **权限提示。** 窗口就绪后检查完全磁盘访问权限。检测结果不明确时，首次启动也会提供可选引导。已有设置或索引的用户可通过感叹号打开引导。
+- **macOS 26 搜索框。** 使用 AppKit 的 `NSGlassEffectView` 承载原生编辑器，让搜索框使用系统液态玻璃材质，同时沿用现有的输入焦点、组字和键盘操作。
+
+权限提示和窗口回归在 macOS 27.2.1 上通过。AppKit 玻璃实现通过 macOS 26.5 SDK 类型检查，原生玻璃宿主也已在 27.2.1 上验证。macOS 26 上的实际显示仍待实机验收。[验证范围](VALIDATION.md#102-权限提示与-macos-26-搜索框)
+
+下载 `Everything-1.0.2-arm64.dmg`，将 Everything 拖入「应用程序」。系统若要求重新确认桌面读取权限，可在应用的「设置 → 隐私」选择「授权桌面」。[安装与升级](RELEASE.md#安装字体和升级)
+
+**English summary.** First launch now offers optional Full Disk Access guidance when the app cannot determine the permission status. Existing users can open the guidance from the exclamation mark. On macOS 26, the search field uses AppKit's native Liquid Glass view. Regression checks ran on macOS 27.2.1. The glass implementation passed type checking with the macOS 26.5 SDK. Visual verification on macOS 26 is pending.
 
 ## 1.0.1 新图标（构建 47）
 

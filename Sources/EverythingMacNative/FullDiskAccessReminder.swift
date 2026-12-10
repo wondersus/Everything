@@ -54,7 +54,7 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
                        name: NSWindow.didBecomeKeyNotification, object: window)
     center.addObserver(self, selector: #selector(windowChanged(_:)),
                        name: NSWindow.didEndSheetNotification, object: window)
-    if NSApp.isActive { refresh() }
+    refresh()
   }
 
   @objc private func applicationActivated(_ notification: Notification) { refresh() }
@@ -74,14 +74,17 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
         status = await Task.detached(priority: .utility, operation: read).value
       } while checkAgain
       checking = false
-      if needsAttention != (status == .denied) { needsAttention = status == .denied }
+      // Older systems and relocated homes can return an inconclusive probe.
+      // The reminder offers setup help until access is confirmed.
+      let offerHelp = status != .granted
+      if needsAttention != offerHelp { needsAttention = offerHelp }
       if status == .granted {
         recordFirstLaunch()
         if let window, let sheet = reminderSheet, window.attachedSheet === sheet {
           window.endSheet(sheet, returnCode: .abort)
         }
       }
-      if !needsAttention { requestedByUser = false }
+      if !offerHelp { requestedByUser = false }
       showIfReady()
     }
   }

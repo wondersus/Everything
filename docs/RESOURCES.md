@@ -29,7 +29,8 @@ shasum -a 256 -c SHA256SUMS
 
 | 资源 | 用途 |
 | --- | --- |
-| [白瓷底方形图标](showcase/brand.png) | 96 × 96，仓库标题、导览页页首和浏览器标签 |
+| [仓库首页图标](showcase/readme-icon.png) | 从白瓷底系统图标导出 320 × 320 的透明 PNG，中英文 README 以 160 × 160 居中展示 |
+| [导览页图标](showcase/brand.png) | 96 × 96，供导览页页首和浏览器标签使用 |
 | [浅色头图](showcase/hero-light.jpg) · [深色头图](showcase/hero-dark.jpg) | 1536 × 768，README 跟随读者的外观；导览页可手动切换。深色图亦用于仓库链接的分享预览 |
 | [搜索框近景](showcase/detail-search.png) · [侧栏近景](showcase/detail-navigation.png) | 1016 × 458，点图可查看原尺寸 |
 | [实机演示](showcase/workspace.mp4) · [录屏封面](showcase/poster.jpg) | 1440 × 910，使用原生播放器，按需播放 |
