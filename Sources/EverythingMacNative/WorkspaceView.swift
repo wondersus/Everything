@@ -204,7 +204,7 @@ private struct SidebarIndexButton: View {
 @available(macOS 14, *)
 struct ContentView: View {
   @Bindable var model: Model
-  @ViewState private var eventSelection = Set<FileEvent.ID>()
+  @ViewState private var eventSelection = Set<EventRow.ID>()
   @ViewState private var queryFocused = false
   @Environment(\.controlActiveState) private var activeState
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -418,13 +418,23 @@ struct ContentView: View {
   }
   private var eventsTable: some View {
     Table(model.filteredEvents, selection: $eventSelection) {
-      TableColumn("时间") { event in
-        Text(Date(timeIntervalSince1970: event.time), style: .time).monospacedDigit()
+      TableColumn("时间") { row in
+        Text(Date(timeIntervalSince1970: row.event.time), style: .time)
+          .font(BrandType.font(13)).monospacedDigit().foregroundStyle(.secondary)
       }.width(76)
-      TableColumn("动态", value: \.flags).width(min: 70, ideal: 145)
-      TableColumn("名称", value: \.name).width(min: 85, ideal: 200)
-      TableColumn("位置", value: \.folder)
+      TableColumn("动态") { row in
+        Text(row.event.action).font(BrandType.font(13)).lineLimit(1).help(row.event.flags)
+      }.width(min: 70, ideal: 96, max: 160)
+      TableColumn("名称") { row in
+        Text(row.event.name).lineLimit(1).truncationMode(.middle)
+      }.width(min: 85, ideal: 200)
+      TableColumn("位置") { row in
+        Text(DisplayPath.readable(row.event.folder, root: model.root, offline: false))
+          .font(BrandType.font(13)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+      }
     }
+    .tableStyle(.inset)
+    .alternatingRowBackgrounds(.disabled)
     .scrollContentBackground(reduceTransparency ? .visible : .hidden)
     .overlay {
       if model.filteredEvents.isEmpty {
@@ -440,13 +450,13 @@ struct ContentView: View {
         }
       }
     }
-    .contextMenu(forSelectionType: FileEvent.ID.self) { ids in
-      let paths = model.filteredEvents.filter { ids.contains($0.id) }.map(\.path)
+    .contextMenu(forSelectionType: EventRow.ID.self) { ids in
+      let paths = model.filteredEvents.filter { ids.contains($0.id) }.map(\.event.path)
       Button("在访达中显示") { model.actions.perform("reveal", paths: paths) }
       Button("复制路径") { model.actions.perform("paths", paths: paths) }
     } primaryAction: { ids in
       model.actions.perform(
-        "open", paths: model.filteredEvents.filter { ids.contains($0.id) }.map(\.path))
+        "open", paths: model.filteredEvents.filter { ids.contains($0.id) }.map(\.event.path))
     }
   }
 }

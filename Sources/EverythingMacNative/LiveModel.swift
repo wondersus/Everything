@@ -1,24 +1,38 @@
 import AppKit
 import CNative
 
-struct FileEvent: Decodable, Identifiable {
-  let id: UInt64
+struct FileEvent: Decodable {
+  private static let actionNames: [Substring: String] = [
+    "ItemCreated": "新建", "ItemRemoved": "删除", "ItemRenamed": "重命名", "ItemModified": "修改",
+  ]
   let path: String
   let flags: String
+  let action: String
   let time: Double
   let name: String
   let folder: String
-  enum CodingKeys: String, CodingKey { case id, path, flags, time }
+  enum CodingKeys: String, CodingKey { case path, flags, time }
   init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
-    id = try values.decode(UInt64.self, forKey: .id)
     path = try values.decode(String.self, forKey: .path)
     flags = try values.decode(String.self, forKey: .flags)
+    let actions = flags.split { !$0.isLetter }.compactMap { Self.actionNames[$0] }
+    action = actions.isEmpty ? flags : actions.joined(separator: "、")
     time = try values.decode(Double.self, forKey: .time)
     // String-only parsing, computed once per event rather than per table render.
     name = (path as NSString).lastPathComponent
     folder = (path as NSString).deletingLastPathComponent
   }
+}
+
+struct EventRow: Identifiable {
+  struct ID: Hashable {
+    let indexEpoch: UInt64
+    let sequence: UInt64
+  }
+
+  let id: ID
+  let event: FileEvent
 }
 func jsonString<T: Encodable>(_ value: T) -> String {
   String(data: (try? JSONEncoder().encode(value)) ?? Data("null".utf8), encoding: .utf8)!
@@ -113,8 +127,7 @@ extension Model {
         }
         let processed = reply.processed_events ?? 0
         if let events = reply.events, self.activeTab == "events" {
-          self.events = events
-          self.eventsFetchedAt = processed
+          self.updateEvents(events, processed: processed)
         }
         let total = reply.total ?? self.indexedCount
         if self.indexedCount != total { self.indexedCount = total }
@@ -261,6 +274,16 @@ extension Model {
     }
   }
   /// A new engine restarts its event counter; drop the previous engine's list.
+  func updateEvents(_ snapshot: [FileEvent], processed: UInt64) {
+    guard processed >= UInt64(snapshot.count) else { return }
+    // The engine counts every logged event and sends the newest first.
+    // New events prepend, preserving previous sequence numbers even for identical FSEvents IDs.
+    events = snapshot.enumerated().map { offset, event in
+      EventRow(id: .init(indexEpoch: indexEpoch, sequence: processed - UInt64(offset)), event: event)
+    }
+    eventsFetchedAt = processed
+  }
+
   func resetEvents() {
     events = []
     eventsFetchedAt = nil

@@ -341,10 +341,10 @@ struct Sample: Codable {
   /// Folders changed by filesystem events are being read in the background.
   var walking = false
   var indexStatus = "Saved index"
-  var events: [FileEvent] = [] { didSet { filterEvents() } }
+  var events: [EventRow] = [] { didSet { filterEvents() } }
   var eventFilter = "" { didSet { if eventFilter != oldValue { filterEvents() } } }
   /// Events shown on the Events tab, recomputed only when its inputs change.
-  private(set) var filteredEvents: [FileEvent] = []
+  private(set) var filteredEvents: [EventRow] = []
   var activeTab = "files"
   /// Not published: a click's selection loads in milliseconds, and the window
   /// need not redraw for it.
@@ -460,7 +460,7 @@ struct Sample: Codable {
     let filter = eventFilter
     let options: String.CompareOptions = sensitive ? [] : [.caseInsensitive]
     filteredEvents = filter.isEmpty
-      ? events : events.filter { $0.path.range(of: filter, options: options) != nil }
+      ? events : events.filter { $0.event.path.range(of: filter, options: options) != nil }
   }
 
   /// Coalesces page and metadata arrivals into one table pass per main-loop turn.

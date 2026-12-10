@@ -1,6 +1,6 @@
 # Everything AI 开发指南
 
-面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.0.3` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.0.3 正式版](https://github.com/wondersus/Everything/releases/tag/v1.0.3)
+面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.0.4` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.0.4 正式版](https://github.com/wondersus/Everything/releases/tag/v1.0.4)
 
 ## 把这段发给你的 AI
 

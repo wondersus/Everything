@@ -1,6 +1,15 @@
-# Everything 1.0.3
+# Everything 1.0.4
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.4 索引动态的表格和选中状态（构建 50）
+
+- 「索引动态」与文件结果页采用一致的表格样式，取消交替行底色。「动态」列显示新建、删除、重命名、修改等常见操作。
+- 多条记录即使共用同一文件系统事件 ID，单击也只选中一行。实时插入新动态后，原记录仍保持选中。[验收记录](VALIDATION.md#104-索引动态)
+
+下载 `Everything-1.0.4-arm64.dmg`，将 Everything 拖入「应用程序」。系统若要求重新确认桌面读取权限，可在「设置 → 隐私」选择「授权桌面」。[安装与升级](RELEASE.md#安装字体和升级)
+
+**English summary.** The Index Activity table matches the file results, with a uniform row background and clear labels for common actions. Clicking a row selects only that record, even if multiple records share a filesystem event ID. New activity can appear above the selected record without moving the selection to another record.
 
 ## 1.0.3 修复启动时的窗口跳动（构建 49）
 
