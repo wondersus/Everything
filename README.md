@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.3/Everything-1.0.3-arm64.dmg">下载 Mac 版 ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.4/Everything-1.0.4-arm64.dmg">下载 Mac 版 ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=zh">看界面导览 ↗</a>
   · <a href="README.en.md">English</a>
 </p>
 
-<p align="center">1.0.3 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
+<p align="center">1.0.4 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>
@@ -52,7 +52,7 @@
 
 ## 装到你的 Mac
 
-1. 下载 **1.0.3** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.0.3) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
+1. 下载 **1.0.4** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.0.4) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
 2. 想搜桌面，在「设置 → 隐私」点「授权桌面…」。文稿和下载可单独授权；完全磁盘访问可扩大本地范围。音乐、照片图库和 iCloud 等系统托管位置会被排除。[搜索范围与权限](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质；**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 

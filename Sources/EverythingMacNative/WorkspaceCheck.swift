@@ -20,6 +20,37 @@ enum WorkspaceCheck {
           }
           return nil
         }
+        @MainActor func click(at point: NSPoint) throws {
+          for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let click = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [],
+              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+              context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+              throw messageError("无法生成窗口点击")
+            }
+            window.sendEvent(click)
+          }
+        }
+        if CommandLine.arguments.contains("--events-only") {
+          model.activeTab = "events"
+          let event = try JSONDecoder().decode(FileEvent.self, from: Data(
+            #"{"id":0,"path":"/tmp/event.txt","flags":"EventFlag(ItemModified | ItemIsFile)","time":1800000000}"#.utf8
+          ))
+          model.updateEvents([event, event], processed: 2)
+          try await wait { descendant(NSTableView.self, window.contentView)?.numberOfRows == 2 }
+          guard let eventTable = descendant(NSTableView.self, window.contentView),
+            !eventTable.usesAlternatingRowBackgroundColors
+          else { throw messageError("索引动态的表格底色未与结果表对齐") }
+          let row = eventTable.rect(ofRow: 0)
+          try click(at: eventTable.convert(NSPoint(x: row.midX, y: row.midY), to: nil))
+          try await wait { eventTable.selectedRowIndexes == IndexSet(integer: 0) }
+          model.updateEvents([event, event, event], processed: 3)
+          try await wait { eventTable.selectedRowIndexes == IndexSet(integer: 1) }
+          try await capture(window, output, "events-selection")
+          checked.append("Identical filesystem events select one row and retain selection after a live prepend")
+          try JSONEncoder().encode(checked).write(to: output.appendingPathComponent("ui-check.json"))
+          requestTermination()
+          return
+        }
         guard let table = descendant(ResultsView.self, window.contentView),
           let field = descendant(QueryTextField.self, window.contentView)
         else { throw messageError("Missing native results table or search field") }
@@ -131,15 +162,7 @@ enum WorkspaceCheck {
         }
         // Exercise the capsule's leading inset from the normal window event dispatcher.
         window.makeFirstResponder(table)
-        let point = inputView.convert(NSPoint(x: 7, y: inputView.bounds.midY), to: nil)
-        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-          guard let click = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
-            throw messageError("无法生成胶囊边缘点击")
-          }
-          window.sendEvent(click)
-        }
+        try click(at: inputView.convert(NSPoint(x: 7, y: inputView.bounds.midY), to: nil))
         do { try await wait { model.activeQueryEditor != nil } }
         catch {
           throw messageError("点击搜索框后编辑器未就绪 active=\(NSApp.isActive) key=\(window.isKeyWindow) responder=\(String(describing: window.firstResponder.map { type(of: $0) }))")
