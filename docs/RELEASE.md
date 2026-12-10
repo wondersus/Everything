@@ -1,6 +1,16 @@
-# Everything 1.0.2
+# Everything 1.0.3
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.3 修复启动时的窗口跳动（构建 49）
+
+SwiftUI 现在统一设置启动窗口的尺寸和位置，修复窗口显示后突然跳到另一位置的问题。打开窗口后仍可直接键入搜索。
+
+在 macOS 27.2.1 上复测了首次打开和两组已保存的窗口位置与尺寸。七次启动中窗口中心均保持稳定。[验收记录](VALIDATION.md#103-启动窗口位置)
+
+下载 `Everything-1.0.3-arm64.dmg`，将 Everything 拖入「应用程序」。系统若要求重新确认桌面读取权限，可在「设置 → 隐私」选择「授权桌面」。[安装与升级](RELEASE.md#安装字体和升级)
+
+**English summary.** The search window now opens at its default or restored position without jumping after it appears. You can still start typing as soon as it opens. Seven launch checks passed on macOS 27.2.1, covering a fresh window and two saved positions and sizes.
 
 ## 1.0.2 权限提示与 macOS 26 搜索框（构建 48）
 
