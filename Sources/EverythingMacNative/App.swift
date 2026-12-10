@@ -54,9 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       self, selector: #selector(searchWindowVisibilityChanged),
       name: NSWindow.didChangeOcclusionStateNotification, object: window)
     window.titleVisibility = .hidden
-    window.setContentSize(NSSize(width: 1140, height: 720))
-    if !model.snapshotOnly { window.setFrameAutosaveName("EverythingMacWindow") }
-    if model.snapshotOnly || !window.setFrameUsingName("EverythingMacWindow") { window.center() }
+    // The SwiftUI scene sizes and restores the window before it is shown.
     startIfReady()
   }
 
