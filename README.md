@@ -1,10 +1,21 @@
-# <img src="docs/showcase/brand.png" width="38" height="38" alt=""> Everything
+<p align="center">
+  <img src="docs/showcase/readme-icon.png" width="160" height="160" alt="">
+</p>
 
-**为 Mac 设计的原生 Liquid Glass 文件搜索。** 打开 Everything 就能直接键入。沿侧栏缩小范围，选中结果后按空格预览。
+<h1 align="center">Everything</h1>
 
-**[下载 Mac 版 ↓](https://github.com/wondersus/Everything/releases/download/v1.0.1/Everything-1.0.1-arm64.dmg)**　 [看界面导览 ↗](https://wondersus.github.io/Everything/?lang=zh)　 [English](README.en.md)
+<p align="center">
+  <strong>为 Mac 设计的原生 Liquid Glass 文件搜索。</strong><br>
+  打开 Everything 就能直接键入。沿侧栏缩小范围，选中结果后按空格预览。
+</p>
 
-1.0.1 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass
+<p align="center">
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.1/Everything-1.0.1-arm64.dmg">下载 Mac 版 ↓</a></strong>
+  · <a href="https://wondersus.github.io/Everything/?lang=zh">看界面导览 ↗</a>
+  · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">1.0.1 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>

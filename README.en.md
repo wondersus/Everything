@@ -1,10 +1,21 @@
-# <img src="docs/showcase/brand.png" width="38" height="38" alt=""> Everything
+<p align="center">
+  <img src="docs/showcase/readme-icon.png" width="160" height="160" alt="">
+</p>
 
-**Native Liquid Glass file search for Mac.** Open Everything and start typing. Narrow the results in the sidebar, then press Space to preview the selected file.
+<h1 align="center">Everything</h1>
 
-**[Download for Mac ↓](https://github.com/wondersus/Everything/releases/download/v1.0.1/Everything-1.0.1-arm64.dmg)**　 [Explore the interface ↗](https://wondersus.github.io/Everything/?lang=en)　 [简体中文](README.md)
+<p align="center">
+  <strong>Native Liquid Glass file search for Mac.</strong><br>
+  Open Everything and start typing. Narrow the results in the sidebar, then press Space to preview the selected file.
+</p>
 
-Version 1.0.1 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese
+<p align="center">
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.1/Everything-1.0.1-arm64.dmg">Download for Mac ↓</a></strong>
+  · <a href="https://wondersus.github.io/Everything/?lang=en">Explore the interface ↗</a>
+  · <a href="README.md">简体中文</a>
+</p>
+
+<p align="center">Version 1.0.1 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=en">
   <picture>
