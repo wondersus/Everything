@@ -28,14 +28,25 @@ extension View {
 
 @available(macOS 14, *)
 struct WindowMaterial: ViewModifier {
+  var workspace = false
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.colorScheme) private var scheme
 
   func body(content: Content) -> some View {
     if #available(macOS 26, *) {
-      let material = reduceTransparency
-        ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor))
+      let solid = reduceTransparency || (workspace && contrast == .increased)
+      let base = Color(nsColor: .windowBackgroundColor)
+      let material = solid
+        ? AnyShapeStyle(base)
         : AnyShapeStyle(Material.regular)
-      content.containerBackground(material, for: .window)
+      content
+        .background {
+          if workspace && !solid {
+            base.opacity(scheme == .dark ? 0.60 : 0.54).ignoresSafeArea()
+          }
+        }
+        .containerBackground(material, for: .window)
     } else {
       content
     }

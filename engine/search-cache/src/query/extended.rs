@@ -40,6 +40,37 @@ impl SearchCache {
         }
         let catalog_hash = self.is_catalog()
             && arg.is_some_and(|a| a.raw.to_lowercase().split(';').any(|p| p == "sha256"));
+        // Without a separator a path literal must match within one component.
+        // Structural ancestors are valid matches but never output rows.
+        if kind == Kind::Path && base.is_none() && !catalog_hash
+            && supports_literal_lookup(text) && !text.contains('/')
+        {
+            let matcher = RegexBuilder::new(&regex::escape(text))
+                .case_insensitive(options.case_insensitive).build()?;
+            let Some(mut ids) = self.name_index.matching_literal(
+                text, options.case_insensitive, &matcher, token,
+            ) else { return Ok(None) };
+            ids.retain(|&id| self.file_nodes[id].parent().is_some());
+            if ids.iter().all(|&id| self.file_nodes[id].children.is_empty()) {
+                self.exclude_strict_ancestors(&mut ids);
+                return Ok(token.is_cancelled().map(|()| ids));
+            }
+            let mut covered = NodeSet::default();
+            let mut visited = 0;
+            while let Some(id) = ids.pop() {
+                if token.is_cancelled_sparse(visited).is_none() {
+                    return Ok(None);
+                }
+                visited += 1;
+                if covered.insert(id) {
+                    ids.extend_from_slice(&self.file_nodes[id].children);
+                }
+            }
+            return Ok(self.search_empty(token).and_then(|mut nodes| {
+                nodes.retain(|&id| covered.contains(id));
+                token.is_cancelled().map(|()| nodes)
+            }));
+        }
         if base.is_none()
             && supports_literal_lookup(text)
             && (kind == Kind::Exact || (kind == Kind::Start && !catalog_hash))

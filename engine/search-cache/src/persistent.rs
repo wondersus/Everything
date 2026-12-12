@@ -1,10 +1,9 @@
 use crate::{
-    SlabIndex, SlabNode, ThinSlab, name_index::SortedSlabIndices, names, node_set::NodeSet,
+    SlabIndex, SlabNode, ThinSlab, name_map::NameMap, names, node_set::NodeSet,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
     fs::{self, File},
     io::{self, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
@@ -40,7 +39,7 @@ pub struct PersistentStorage {
     pub(crate) slab_root: SlabIndex,
     pub(crate) slab: ThinSlab<SlabNode>,
     #[serde(deserialize_with = "names::decode_name_index")]
-    pub(crate) name_index: BTreeMap<Box<str>, SortedSlabIndices>,
+    pub(crate) name_index: NameMap,
     /// The number of rescans emitted before this snapshot.
     pub rescan_count: u64,
 }
@@ -60,7 +59,7 @@ pub(crate) struct PersistentStorageRef<'a> {
     pub include_paths: &'a [PathBuf],
     pub slab_root: SlabIndex,
     pub slab: &'a ThinSlab<SlabNode>,
-    pub name_index: &'a BTreeMap<Box<str>, SortedSlabIndices>,
+    pub name_index: &'a NameMap,
     pub rescan_count: u64,
 }
 
@@ -84,7 +83,7 @@ struct StorageV9 {
     pub(crate) slab_root: SlabIndex,
     pub(crate) slab: ThinSlab<SlabNode>,
     #[serde(deserialize_with = "names::decode_name_index")]
-    pub(crate) name_index: BTreeMap<Box<str>, SortedSlabIndices>,
+    pub(crate) name_index: NameMap,
     /// The number of rescans emitted before this snapshot.
     pub rescan_count: u64,
 }
@@ -113,7 +112,7 @@ struct StorageV8 {
     slab_root: SlabIndex,
     slab: ThinSlab<SlabNode>,
     #[serde(deserialize_with = "names::decode_name_index")]
-    name_index: BTreeMap<Box<str>, SortedSlabIndices>,
+    name_index: NameMap,
     rescan_count: u64,
 }
 
@@ -147,7 +146,7 @@ struct LegacyStorage {
     slab_root: SlabIndex,
     slab: ThinSlab<SlabNode>,
     #[serde(deserialize_with = "names::decode_name_index")]
-    name_index: BTreeMap<Box<str>, SortedSlabIndices>,
+    name_index: NameMap,
     rescan_count: u64,
 }
 
@@ -155,7 +154,7 @@ fn decode_storage<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     let mut bytes = vec![0u8; 4 * 1024];
     let input = File::open(path).context("Failed to open cache file")?;
     let input = zstd::Decoder::new(input).context("Failed to create cache decoder")?;
-    let mut input = BufReader::new(input);
+    let mut input = BufReader::with_capacity(128 * 1024, input);
     let storage = names::decoding(|| postcard::from_io((&mut input, &mut bytes)))?.0;
     // zstd checks the frame's checksum only at its end, after the last value.
     io::copy(&mut input, &mut io::sink()).context("The index file is damaged or incomplete")?;
@@ -289,7 +288,7 @@ impl PersistentStorage {
         // Every live node is reachable. Consume its tree bit on its first
         // posting, so a duplicate is detected without a second bitmap.
         let mut postings = 0;
-        for (name, indices) in &self.name_index {
+        for (name, indices) in self.name_index.iter() {
             for &index in indices.iter() {
                 let node = slab.get(index).with_context(|| {
                     format!("the name index lists missing item {}", index.get())

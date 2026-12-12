@@ -369,7 +369,7 @@ struct EverythingMacApp: App {
       ContentView(model: delegate.model)
         .environmentObject(delegate.diskAccessReminder)
         .everythingTypography()
-        .modifier(WindowMaterial())
+        .modifier(WindowMaterial(workspace: true))
         .background(WindowReader { delegate.attachSearchWindow($0) })
         .onOpenURL { delegate.route($0) }
         .onChange(of: model.ready) { if model.ready, let url = delegate.pendingURL {

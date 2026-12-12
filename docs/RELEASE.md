@@ -1,6 +1,18 @@
-# Everything 1.0.4
+# Everything 1.0.5
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.5 空格预览、界面可读性与搜索性能（构建 51）
+
+- **空格预览**　修复 macOS 26 及以上系统中，快速查看文件夹时先闪出大空框再缩小的问题。文件夹、文本和图片仍由 Quick Look 按内容确定尺寸。
+- **明暗主题**　降低主窗口的背景透明度，减轻彩色壁纸对文件名、路径和日期的干扰。保留搜索框和工具栏的 Liquid Glass。启用「增强对比度」或「减少透明度」时，主窗口使用实色底。
+- **搜索与内存**　文件名和路径查询可以跳过无关的索引块。连续输入后退格时，应用可复用同一搜索范围内的近期结果。加载本地索引和 EFU 离线清单时减少内存分配。[测试条件与结果](VALIDATION.md#105-预览与搜索)
+
+下载 [Everything-1.0.5-arm64.dmg](https://github.com/wondersus/Everything/releases/download/v1.0.5/Everything-1.0.5-arm64.dmg)，将应用拖入「应用程序」。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[安装、字体和升级](RELEASE.md#安装字体和升级)
+
+**English summary**
+
+Quick Look opens folders without briefly showing an oversized empty panel on macOS 26 and later. Light and dark themes reduce wallpaper bleed through the search window. Selective name and path searches skip unrelated index blocks, and loading local indexes and offline EFU lists uses less memory. The Apple Silicon build is ad-hoc signed and has not been notarized by Apple.
 
 ## 1.0.4 索引动态的表格和选中状态（构建 50）
 

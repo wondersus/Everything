@@ -2,13 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
-cargo build --locked --release -p everything-native --lib
+# Keep multiple codegen units in the search engine for snapshot load speed.
+CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+  cargo build --config 'profile.release.package.search-cache.codegen-units=16' \
+    --locked --release -p everything-native --lib
 engine="$PWD/target/release/libeverything_native.dylib"
 # SwiftPM does not track libraries passed through the linker's search path.
 if [[ "$engine" -nt .build/native/release/Everything ]]; then
   rm -f .build/native/release/Everything
 fi
-swift build --build-system native --scratch-path .build/native -c release --sdk "$SDKROOT" \
+swift build --build-system native --scratch-path .build/native -c release -Xswiftc -Osize --sdk "$SDKROOT" \
   -Xlinker -L -Xlinker "$PWD/target/release" -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
 out="${EVERYTHING_BUILD_DIR:-build}"
 app="$out/Everything.app"

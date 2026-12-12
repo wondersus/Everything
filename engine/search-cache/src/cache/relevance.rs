@@ -257,6 +257,17 @@ fn order_literal_results(
         token.is_cancelled_sparse(i)?;
         ends[usize::from(rank)] += 1;
     }
+    if ends.contains(&results.len()) {
+        // A broad prefix often gives every row the same score. There is no
+        // need to scatter IDs into a second full-sized result buffer.
+        token.is_cancelled()?;
+        if results.len() <= PARALLEL_CHUNK {
+            results.sort_unstable();
+        } else {
+            results.par_sort_unstable();
+        }
+        return token.is_cancelled();
+    }
     let mut current = 0;
     for count in ends.iter_mut().rev() {
         let start = current;

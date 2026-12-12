@@ -67,6 +67,51 @@ fn apply_to_words(expr: Expr, flags: u8) -> Expr {
     }
 }
 impl SearchCache {
+    pub fn is_extension_category(category: &str) -> bool {
+        matches!(category, "doc:" | "pic:" | "audio:" | "video:" | "zip:" | "type:code" | "ext:app")
+    }
+
+    /// A category usually matches more names than a specific filename. Sample
+    /// a bounded number of slots to avoid reversing that order for broad terms.
+    /// The estimate only chooses the plan, never which items match.
+    fn selective_filename(&self, query: &str, options: SearchOptions) -> bool {
+        if query.contains(['/', '\\', '~', '"']) || !crate::segment::is_normalization_inert(query) {
+            return false;
+        }
+        let Ok(parsed) = parse_query(query) else { return false };
+        let text = match &parsed.expr {
+            Expr::Term(Term::Word(word)) => word.split(['*', '?']).next().unwrap_or(""),
+            Expr::Term(Term::Filter(Filter {
+                kind: FilterKind::Extended(ExtendedFilter::Exact | ExtendedFilter::Start),
+                argument: Some(arg),
+            })) => &arg.raw,
+            _ => return false,
+        };
+        if text.len() < 3 || !supports_literal_lookup(text)
+            || self.is_catalog() && text.split(';').any(|item| item.eq_ignore_ascii_case("sha256"))
+        {
+            return false;
+        }
+        let len = self.file_nodes.len();
+        let samples = len.min(61);
+        let mut seen = 0;
+        let mut hits = 0;
+        for i in 0..samples {
+            let Some(node) = self.file_nodes.get(SlabIndex::new(i * len / samples)) else {
+                continue;
+            };
+            seen += 1;
+            let name = node.name();
+            let matched = if options.case_insensitive {
+                name.as_bytes().windows(text.len()).any(|s| s.eq_ignore_ascii_case(text.as_bytes()))
+            } else {
+                name.contains(text)
+            };
+            hits += usize::from(matched);
+        }
+        hits * 8 < seen
+    }
+
     /// Match switches transform only text predicates. File properties retain their typed semantics.
     pub fn configured_search(
         &mut self,
@@ -77,6 +122,18 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<SearchOutcome> {
+        // Both predicates preserve name/posting order. Applying the category
+        // inside the transform keeps its extension list out of the highlights
+        // and reuses the normal file and package-directory rules.
+        if flags == 0 && directory.is_empty()
+            && Self::is_extension_category(category)
+            && self.selective_filename(query, options)
+            && let Ok(filter) = parse_query(category)
+        {
+            return self.search_with_expr_transform(query, None, options, token, |expr| {
+                Expr::And(vec![expr, filter.expr.clone()])
+            });
+        }
         // A single filename predicate has the same meaning with or without a
         // type filter. Reduce that candidate set before inspecting item types.
         if category == "folder:"
@@ -146,5 +203,50 @@ impl SearchCache {
                 apply_to_words(e, flags)
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selective_names_match_category_first_for_files_packages_and_efu_ancestors() {
+        let dir = tempdir::TempDir::new("category_names").unwrap();
+        let path = dir.path().join("names.efu");
+        let mut data = String::from("Filename,Attributes\n");
+        for i in 0..512 {
+            data.push_str(&format!("C:\\Data\\entry-{i}.txt,32\n"));
+        }
+        for parent in ["A", "B"] {
+            for (name, attr) in [
+                ("Report.pdf", 32), ("Report.pages", 16), ("Report.txt", 16),
+                ("Report.jpg", 32), ("Report.swift", 32), ("Report.zip", 32),
+                ("Report.app", 16), ("Report.mp3", 32), ("Report.MOV", 32),
+                ("Report-hidden.app\\child.txt", 32), ("工作计划.md", 32),
+            ] {
+                data.push_str(&format!("C:\\{parent}\\{name},{attr}\n"));
+            }
+        }
+        std::fs::write(&path, data).unwrap();
+        let mut cache = SearchCache::open_catalog(&path, &NEVER_STOPPED).unwrap();
+        let token = CancellationToken::noop();
+        for case_insensitive in [true, false] {
+            let options = SearchOptions { case_insensitive };
+            assert!(!cache.selective_filename("entry", options));
+            assert!(!cache.selective_filename("entry*.txt", options));
+            assert!(!cache.selective_filename("Report|entry", options));
+            assert!(!cache.selective_filename("exact:sha256", options));
+            for category in ["doc:", "pic:", "audio:", "video:", "zip:", "type:code", "ext:app"] {
+                let base = cache.search_with_options(category, options, token).unwrap();
+                for query in ["Report", "report*", "exact:Report.pdf", "startswith:Rep", "工作", "missing"] {
+                    assert!(cache.selective_filename(query, options), "{query}");
+                    let expected = cache.search_with_options_base(query, base.nodes.as_ref(), options, token).unwrap();
+                    let actual = cache.configured_search(query, "", category, 0, options, token).unwrap();
+                    assert_eq!(actual.nodes, expected.nodes, "{category} {query}");
+                    assert_eq!(actual.highlights, expected.highlights, "{category} {query}");
+                }
+            }
+        }
     }
 }

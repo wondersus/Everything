@@ -6,6 +6,7 @@ mod file_nodes;
 mod highlight;
 mod mounts;
 mod name_index;
+mod name_map;
 mod names;
 mod node_set;
 mod packages;

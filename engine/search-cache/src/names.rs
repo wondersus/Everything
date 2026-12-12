@@ -3,13 +3,13 @@
 //! is freed when its last item is removed (see `NameIndex`). While a walk or a
 //! saved index is turned into an index, `Names` holds each name for the items that
 //! share it until the name index takes it over, keeping its address.
-use crate::SortedSlabIndices;
+use crate::name_map::NameMap;
 use hashbrown::HashSet;
 use serde::{
     Deserializer,
     de::{self, DeserializeSeed, MapAccess, Visitor},
 };
-use std::{cell::RefCell, collections::BTreeMap, fmt};
+use std::{cell::RefCell, fmt};
 
 #[derive(Default)]
 pub(crate) struct Names(HashSet<Box<str>>);
@@ -93,7 +93,7 @@ impl Visitor<'_> for DecodeName {
 /// into, so that the items point at the keys.
 pub(crate) fn decode_name_index<'de, D: Deserializer<'de>>(
     deserializer: D,
-) -> Result<BTreeMap<Box<str>, SortedSlabIndices>, D::Error> {
+) -> Result<NameMap, D::Error> {
     struct Key;
 
     impl<'de> DeserializeSeed<'de> for Key {
@@ -121,24 +121,23 @@ pub(crate) fn decode_name_index<'de, D: Deserializer<'de>>(
     struct Index;
 
     impl<'de> Visitor<'de> for Index {
-        type Value = BTreeMap<Box<str>, SortedSlabIndices>;
+        type Value = NameMap;
 
         fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
             formatter.write_str("a name index")
         }
 
         fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-            // A damaged length must not reserve memory for it.
-            let mut entries = Vec::with_capacity(map.size_hint().unwrap_or(0).min(1 << 20));
+            let mut entries = NameMap::default();
             while let Some(name) = map.next_key_seed(Key)? {
                 // Saved from a map, so in order; a repeated key would drop the copy
                 // that items point at.
-                if entries.last().is_some_and(|(last, _)| *last >= name) {
+                if entries.last().is_some_and(|last| last >= name.as_ref()) {
                     return Err(de::Error::custom("the name index is out of order"));
                 }
-                entries.push((name, map.next_value()?));
+                entries.push_sorted((name, map.next_value()?));
             }
-            Ok(entries.into_iter().collect())
+            Ok(entries)
         }
     }
 
