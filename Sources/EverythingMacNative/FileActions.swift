@@ -11,18 +11,36 @@ final class PreviewController: NSObject, QLPreviewPanelDataSource, QLPreviewPane
   static let limit = 1_000
   var urls: [URL] = []
   var navigate: ((String) -> Void)?
+  private var placementFallback: DispatchWorkItem?
+
   func show(_ paths: [String]) {
     urls = paths.prefix(Self.limit).map(fileURL)
     guard !urls.isEmpty, let panel = QLPreviewPanel.shared() else { return }
-    panel.dataSource = self
-    panel.delegate = self
-    panel.reloadData()
+    let opening = !panel.isVisible
+    if !opening { panel.reloadData() }
     panel.makeKeyAndOrderFront(nil)
+    if #available(macOS 26, *), opening, panel.isVisible, !panel.isInFullScreenMode,
+      panel.dataSource === self, let right = NSScreen.screens.map({ $0.frame.maxX }).max() {
+      // Quick Look fades in an empty panel before placing the sized preview.
+      // Keep that temporary frame outside every display until it places the item.
+      let frame = panel.frame
+      panel.setFrameOrigin(NSPoint(x: right + frame.width, y: frame.minY))
+      placementFallback?.cancel()
+      // A provider can keep the initial size or take longer to load.
+      let fallback = DispatchWorkItem { [weak panel] in
+        guard let panel, panel.isVisible, !panel.isInFullScreenMode,
+          !NSScreen.screens.contains(where: { $0.frame.intersects(panel.frame) }) else { return }
+        panel.setFrameOrigin(frame.origin)
+      }
+      placementFallback = fallback
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(350), execute: fallback)
+    }
   }
   var isVisible: Bool {
     QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared()?.isVisible == true
   }
   func hide() {
+    placementFallback?.cancel()
     if QLPreviewPanel.sharedPreviewPanelExists() { QLPreviewPanel.shared()?.orderOut(nil) }
   }
   func update(_ paths: [String]) {
@@ -102,10 +120,8 @@ final class FileActions {
     }
     if model.error == "Selection is loading; try again." { model.error = nil }
     // Closing an already-visible Quick Look panel needs no path resolution.
-    if action == "preview", explicitPaths == nil,
-      QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared()?.isVisible == true
-    {
-      QLPreviewPanel.shared()?.orderOut(nil)
+    if action == "preview", explicitPaths == nil, preview.isVisible {
+      preview.hide()
       return
     }
     // Every action (double-click, Space, F2, F8, F9, copy) waits for a click's
@@ -201,8 +217,8 @@ final class FileActions {
     case "omit": model.library.omit(paths); model.submit()
     case "reveal": NSWorkspace.shared.activateFileViewerSelecting(paths.map(fileURL))
     case "preview":
-      if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared()?.isVisible == true {
-        QLPreviewPanel.shared()?.orderOut(nil)
+      if preview.isVisible {
+        preview.hide()
       } else {
         preview.show(paths)
       }

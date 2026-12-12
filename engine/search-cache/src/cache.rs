@@ -75,8 +75,7 @@ impl SlotGenerations {
 
 pub struct SearchCache {
     indexed_local_folders: Vec<PathBuf>,
-    pub(crate) catalog:
-        Option<std::collections::HashMap<SlabIndex, crate::file_list::CatalogEntry>>,
+    pub(crate) catalog: Option<crate::file_list::Catalog>,
     pub(crate) file_nodes: FileNodes,
     pub(crate) sort_indexes: crate::sort_index::SortIndexes,
     last_event_id: u64,
@@ -287,13 +286,13 @@ impl SearchCache {
     pub(crate) fn is_strict_ancestor(&self, index: SlabIndex) -> bool {
         self.catalog
             .as_ref()
-            .is_some_and(|c| !c.contains_key(&index))
+            .is_some_and(|c| !c.contains(index))
             || (!self.strict_ancestors.is_empty() && self.strict_ancestors.contains(&index))
     }
 
     pub(crate) fn exclude_strict_ancestors(&self, nodes: &mut Vec<SlabIndex>) {
         if let Some(c) = &self.catalog {
-            nodes.retain(|id| c.contains_key(id));
+            nodes.retain(|&id| c.contains(id));
         }
         if !self.strict_ancestors.is_empty() {
             nodes.retain(|index| !self.strict_ancestors.contains(index));
@@ -387,10 +386,9 @@ impl SearchCache {
         slab: FileNodes,
         last_event_id: u64,
         rescan_count: u64,
-        mut name_index: NameIndex,
+        name_index: NameIndex,
         cancel: &'static AtomicBool,
     ) -> Self {
-        name_index.refresh_splits();
         let strict_ancestors = compute_strict_ancestors(&slab);
         Self {
             indexed_local_folders: crate::mounts::local_scope(slab.path()),
@@ -975,7 +973,7 @@ impl SearchCache {
         }
         assert_eq!(reached, self.file_nodes.len(), "items outside the tree");
         let mut listed = 0;
-        for (name, indices) in self.name_index.map() {
+        for (name, indices) in self.name_index.map().iter() {
             assert!(!indices.is_empty(), "{name:?} is kept without items");
             for &index in indices.iter() {
                 let own = self.file_nodes[index].name();

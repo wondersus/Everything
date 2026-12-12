@@ -30,6 +30,7 @@ const MAX_DIRECT_SORT: usize = 4096;
 #[derive(Default)]
 pub(crate) struct SortIndexes {
     orders: [Option<Order>; 6],
+    name_revision: u64,
 }
 struct Order {
     ids: Vec<SlabIndex>,
@@ -154,6 +155,7 @@ impl SortIndexes {
 
     /// A node was inserted or removed (including a reused slab ID).
     pub(crate) fn changed(&mut self, id: SlabIndex) {
+        self.name_revision = self.name_revision.wrapping_add(1);
         self.mark(id, |_| true);
     }
 
@@ -161,6 +163,9 @@ impl SortIndexes {
     /// metadata, and name order only through the directory/file type hint, so a
     /// date/size backfill leaves both intact.
     pub(crate) fn metadata_changed(&mut self, id: SlabIndex, type_changed: bool) {
+        if type_changed {
+            self.name_revision = self.name_revision.wrapping_add(1);
+        }
         self.mark(id, |column| match column {
             SortColumn::FullPath => false,
             SortColumn::Filename => type_changed,
@@ -194,6 +199,12 @@ impl SortIndexes {
 }
 
 impl SearchCache {
+    /// An insertion, removal, replacement or type change invalidates name-only
+    /// results, including folder priority. Size and timestamp changes do not.
+    pub fn name_revision(&self) -> (u64, u64) {
+        (self.instance(), self.sort_indexes.name_revision)
+    }
+
     /// Prepare once while opening/scanning, before the engine becomes ready.
     /// Orders are derived data; the existing snapshot format remains compatible.
     pub fn prepare_sort_indexes(&mut self) {

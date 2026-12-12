@@ -1,7 +1,6 @@
 use crate::{SlabIndex, SlabNode, ThinSlab};
 use std::{
     cmp::Ordering,
-    ffi::OsStr,
     ops::{Deref, DerefMut},
     path::{Path, PathBuf},
 };
@@ -39,18 +38,19 @@ impl FileNodes {
     }
 
     pub fn node_path(&self, index: SlabIndex) -> Option<PathBuf> {
-        let mut current = index;
-        let mut segments = vec![];
-        while let Some(parent) = self.slab.get(current)?.parent() {
-            segments.push(self.slab.get(current)?.name());
-            current = parent;
+        let mut node = self.slab.get(index)?;
+        let mut segments = Vec::with_capacity(8);
+        let mut bytes = 1;
+        while let Some(parent) = node.parent() {
+            let name = node.name();
+            bytes += name.len() + 1;
+            segments.push(name);
+            node = self.slab.get(parent)?;
         }
-        Some(
-            std::iter::once("/")
-                .chain(segments.into_iter().rev())
-                .map(OsStr::new)
-                .collect(),
-        )
+        let mut path = PathBuf::with_capacity(bytes);
+        path.push("/");
+        path.extend(segments.into_iter().rev());
+        Some(path)
     }
 
     /// Writes the nodes from the top-level entry down to `index` itself, omitting

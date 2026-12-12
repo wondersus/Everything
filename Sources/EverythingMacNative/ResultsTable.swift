@@ -220,7 +220,9 @@ struct ResultsTable: NSViewRepresentable {
       coordinator?.visibleRowsChanged()
     }
     model.tableAction = { [weak coordinator = context.coordinator] in coordinator?.navigate($0) }
-    model.tableUpdate = { [weak coordinator = context.coordinator] in coordinator?.update() }
+    model.tableUpdate = { [weak coordinator = context.coordinator] in
+      coordinator?.update(drawVisibleResults: true)
+    }
     return scroll
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
@@ -291,7 +293,7 @@ struct ResultsTable: NSViewRepresentable {
     deinit {
       if let observer = scrollObserver { NotificationCenter.default.removeObserver(observer) }
     }
-    func update() {
+    func update(drawVisibleResults: Bool = false) {
       guard let table = table else { return }
       updateSortIndicator()
       guard revision != model.revision else { return }
@@ -353,6 +355,12 @@ struct ResultsTable: NSViewRepresentable {
         model.pendingDraw = nil
       }
       table.awaitingFirstDraw = model.pendingDraw != nil
+      // Only the direct foreground reply can draw now. SwiftUI layout, page
+      // fills and background refreshes keep their coalesced AppKit pass.
+      if drawVisibleResults, !model.backgroundResult, !table.inLiveResize,
+        table.window?.isKeyWindow == true, !table.isHiddenOrHasHiddenAncestor {
+        table.displayIfNeeded(table.visibleRect)
+      }
     }
     private func updateCells(_ table: ResultsView, replaced: Bool, trackDamage: Bool) -> NSRect {
       let dirty = model.dirtyRows

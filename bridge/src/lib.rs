@@ -43,13 +43,16 @@ struct LiteralSearch {
     query: String,
     case_sensitive: bool,
     sort_key: Option<sort::SortKeyPayload>,
-    folders_only: bool,
+    category: String,
+    revision: (u64, u64),
 }
 
 struct State {
     cache: SearchCache,
     results: Vec<SlabIndex>,
     last_literal: Option<LiteralSearch>,
+    // Only ancestors of the current edit, never an unbounded query cache.
+    prefixes: Vec<(String, Vec<SlabIndex>)>,
     omissions: Vec<std::path::PathBuf>,
     generation: u64,
     root: std::path::PathBuf,
@@ -116,6 +119,7 @@ impl State {
             watch_owner: std::sync::Weak::new(),
             results: vec![],
             last_literal: None,
+            prefixes: vec![],
             omissions: vec![],
             generation: 0,
             watcher: None,
@@ -387,28 +391,41 @@ pub unsafe extern "C" fn cn_search_ex(
             case_insensitive: !case_sensitive,
         };
         let started = Instant::now();
-        let folders_only = category == "folder:";
         let literal = sort.is_none()
             && flags == 0
-            && (category.is_empty() || folders_only)
+            && (category.is_empty() || category == "folder:" || SearchCache::is_extension_category(&category))
             && directory.is_empty()
             && !query.is_empty()
-            && query
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
-        let refine = literal
+            && query.len() <= 256
+            && query.chars().all(|c| c.is_ascii_alphanumeric()
+                || matches!(c, '.' | '_' | '-' | '一'..='鿿'));
+        let same_scope = literal
             && state.generation != 0
-            && state.results.len() <= state.cache.get_total_files() / 8
-            && state
-                .last_literal
-                .as_ref()
-                .is_some_and(|previous| {
-                    previous.case_sensitive == case_sensitive
-                        && previous.sort_key == sort_key
-                        && previous.folders_only == folders_only
-                        && query.len() > previous.query.len()
-                        && query.starts_with(&previous.query)
-                });
+            && state.last_literal.as_ref().is_some_and(|previous| {
+                previous.case_sensitive == case_sensitive
+                    && previous.sort_key == sort_key
+                    && previous.category == category
+                    && previous.revision == state.cache.name_revision()
+            });
+        let extending = same_scope && state.last_literal.as_ref().is_some_and(|previous| {
+            query.len() > previous.query.len() && query.starts_with(&previous.query)
+        });
+        let refine = extending && state.results.len() <= state.cache.get_total_files() / 8;
+        // Each saved prefix is already filtered and ranked for that exact text.
+        // Only move its buffer once we can publish the new generation.
+        if same_scope && let Some(i) = state.prefixes.iter().position(|(text, _)| text == &query) {
+            if token.is_cancelled().is_none() {
+                return Ok(json!({"status":"cancelled"}));
+            }
+            let (text, ids) = state.prefixes.remove(i);
+            state.prefixes.truncate(i);
+            state.last_literal.as_mut().unwrap().query = text;
+            state.results = ids;
+            state.generation = generation;
+            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+            return Ok(json!({"status":"ok", "generation":generation, "total":state.results.len(),
+                "search_ms":elapsed, "search_and_sort_ms":elapsed, "highlights":[query.to_ascii_lowercase()]}));
+        }
         let (nodes, highlights, search_ms) = match sort {
             _ if refine => {
                 let ids = state
@@ -417,7 +434,7 @@ pub unsafe extern "C" fn cn_search_ex(
                     .map_err(|e| format!("{e:#}"))?;
                 (
                     ids,
-                    vec![query.clone()],
+                    vec![query.to_ascii_lowercase()],
                     started.elapsed().as_secs_f64() * 1000.0,
                 )
             }
@@ -482,13 +499,24 @@ pub unsafe extern "C" fn cn_search_ex(
         if ranked.is_none() {
             return Ok(json!({"status":"cancelled"}));
         }
-        state.last_literal = literal.then_some(LiteralSearch {
-            query,
-            case_sensitive,
-            sort_key,
-            folders_only,
+        let previous = std::mem::replace(&mut state.results, results);
+        if same_scope {
+            state.prefixes.retain(|(text, _)| query.starts_with(text));
+            // At most six 16 KiB buffers. Check capacity, since an exclusion
+            // can leave a short list backed by a very large allocation.
+            if extending && previous.capacity() <= 4096 {
+                if state.prefixes.len() == 6 {
+                    state.prefixes.remove(0);
+                }
+                let previous_query = state.last_literal.take().unwrap().query;
+                state.prefixes.push((previous_query, previous));
+            }
+        } else {
+            state.prefixes.clear();
+        }
+        state.last_literal = literal.then(|| LiteralSearch {
+            query, case_sensitive, sort_key, category, revision: state.cache.name_revision(),
         });
-        state.results = results;
         state.generation = generation;
         let search_and_sort_ms = started.elapsed().as_secs_f64() * 1000.0;
         Ok(
@@ -1035,6 +1063,72 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn backspacing_restores_only_compatible_current_prefixes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for name in ["年度", "年度报告.pdf", "年度计划.txt", "年度表.swift", "Report.md"] {
+            fs::write(root.join(name), "").unwrap();
+        }
+        for i in 0..64 {
+            fs::write(root.join(format!("other-{i}")), "").unwrap();
+        }
+        let mut engine = Engine(Arc::new(Mutex::new(State::new(
+            SearchCache::walk_fs(&root), root.clone(),
+        ))));
+        let request = Request(CancellationToken::noop(), Arc::default());
+        let mut generation = 0;
+        let mut run = |engine: &mut Engine, query: &str, category: &CStr| {
+            generation += 1;
+            let query = CString::new(query).unwrap();
+            unsafe {
+                let response = reply(cn_search_ex(
+                    engine, &request, generation, query.as_ptr(), c"".as_ptr(), false, 0,
+                    category.as_ptr(),
+                ));
+                assert_eq!(response["status"], "ok");
+                assert_eq!(reply(cn_rows(engine, generation - 1, 0, 1))["status"], "stale");
+                let page = reply(cn_rows(engine, generation, 0, 128));
+                (response["highlights"].clone(), page["rows"].clone())
+            }
+        };
+        unsafe {
+            reply(live::cn_sort(&mut engine, c"{\"key\":\"relevance\",\"direction\":\"desc\"}".as_ptr()));
+        }
+        let full = run(&mut engine, "年度", c"");
+        assert_eq!(full.1.as_array().unwrap().len(), 4);
+        run(&mut engine, "年度报", c"");
+        run(&mut engine, "年度报告", c"");
+        assert_eq!(engine.0.lock().unwrap().prefixes.len(), 2);
+        assert_eq!(run(&mut engine, "年度", c""), full);
+        assert!(engine.0.lock().unwrap().prefixes.is_empty());
+        run(&mut engine, "年度报", c"");
+        assert_eq!(run(&mut engine, "年度", c"doc:").1.as_array().unwrap().len(), 2);
+        run(&mut engine, "年度表", c"doc:");
+        assert_eq!(run(&mut engine, "年度", c""), full);
+        run(&mut engine, "年度报", c"");
+        let paths = CString::new(json!([root.join("年度报告.pdf")]).to_string()).unwrap();
+        unsafe { reply(export::cn_set_omissions(&mut engine, paths.as_ptr())); }
+        assert_eq!(run(&mut engine, "年度", c"").1.as_array().unwrap().len(), 3);
+        unsafe { reply(export::cn_set_omissions(&mut engine, c"[]".as_ptr())); }
+        assert_eq!(run(&mut engine, "年度", c""), full);
+        run(&mut engine, "年度报", c"");
+        {
+            let mut state = engine.0.lock().unwrap();
+            let path = root.join("年度计划.txt");
+            fs::remove_file(&path).unwrap();
+            let id = state.cache.last_event_id() + 1;
+            assert!(state.cache.handle_fs_events(vec![everything_mac_sdk::FsEvent {
+                path, id, flag: everything_mac_sdk::EventFlag::ItemRemoved,
+            }]).unwrap());
+        }
+        let after = run(&mut engine, "年度", c"");
+        assert_eq!(after.1.as_array().unwrap().len(), 3);
+        assert!(!after.1.to_string().contains("年度计划"));
+        run(&mut engine, "Rep", c"");
+        assert_eq!(run(&mut engine, "Report", c"").0, json!(["report"]));
     }
 
     #[test]

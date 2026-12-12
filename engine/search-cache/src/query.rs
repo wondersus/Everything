@@ -184,6 +184,20 @@ impl SearchCache {
                 prefix, NameLookup::Wildcard(regex), options.case_insensitive, token,
             )?);
         }
+        // A literal first path component is required even for a suffix match.
+        // Keep intermediate ancestors available for the remaining components.
+        if base.is_none()
+            && let Some(query_segmentation::Segment::Concrete(first)) = segments.first()
+            && let Some(SegmentMatcher::Concrete(SegmentMatcherConcrete::Regex { regex })) = matchers.first()
+            && !first.as_value().contains(['*', '?'])
+        {
+            let Some(nodes) = self.name_index.matching_literal(
+                first.as_value(), options.case_insensitive, regex, token,
+            ) else {
+                return Ok(None);
+            };
+            return Ok(self.execute_matchers(&matchers[1..], Some(nodes), token));
+        }
         Ok(self.match_scoped_segments(&matchers, base, token))
     }
 
@@ -199,7 +213,7 @@ impl SearchCache {
         {
             return self.match_candidates(matcher, base, token);
         }
-        let mut nodes = self.execute_matchers(matchers, token)?;
+        let mut nodes = self.execute_matchers(matchers, None, token)?;
         if let Some(base) = base {
             intersect_in_place(&mut nodes, base, token)?;
         }
@@ -272,13 +286,11 @@ impl SearchCache {
     fn execute_matchers(
         &self,
         matchers: &[SegmentMatcher],
+        mut node_set: Option<Vec<SlabIndex>>,
         token: CancellationToken,
     ) -> Option<Vec<SlabIndex>> {
-        // node_set of matching nodes, sorted by file path
-        let mut node_set: Option<Vec<SlabIndex>> = None;
-
         let mut pending_globstar = false;
-        let mut saw_matcher = false;
+        let mut saw_matcher = node_set.is_some();
         let mut saw_globstar = false;
         for (idx, matcher) in matchers.iter().enumerate() {
             let has_following = idx + 1 < matchers.len();
@@ -368,7 +380,8 @@ impl SearchCache {
                 }
                 SegmentKind::Substr => {
                     let finder = memchr::memmem::Finder::new(needle.as_bytes());
-                    index.matching_nodes(
+                    index.scan_blocks(
+                        &crate::name_map::Block::required_pairs(needle, false),
                         || |name: &str| finder.find(name.as_bytes()).is_some(),
                         token,
                     )
@@ -491,7 +504,7 @@ impl SearchCache {
         let concrete = crate::segment::build_regex_matcher(pattern, options)
             .map_err(|err| anyhow!("Invalid regex pattern: {err}"))?;
         let matcher = SegmentMatcher::Concrete(concrete);
-        Ok(self.execute_matchers(std::slice::from_ref(&matcher), token))
+        Ok(self.execute_matchers(std::slice::from_ref(&matcher), None, token))
     }
 
     fn evaluate_regex_with_base(
@@ -711,6 +724,18 @@ impl SearchCache {
         let names_matched = base.is_none();
         let nodes = match base {
             Some(nodes) => nodes,
+            None if extensions.len() == 1 && extensions[0].is_ascii() && !extensions[0].contains('.') => {
+                let suffix = format!(".{}", extensions[0]);
+                let bytes = suffix.as_bytes();
+                self.name_index.scan_blocks(
+                    &crate::name_map::Block::required_pairs(&suffix, false),
+                    || |name: &str| {
+                        name.len() >= bytes.len()
+                            && name.as_bytes()[name.len() - bytes.len()..].eq_ignore_ascii_case(bytes)
+                    },
+                    token,
+                )?
+            }
             None => self.name_index.matching_nodes(
                 || |name: &str| listed(&extensions, &non_ascii_exts, name),
                 token,
@@ -1986,8 +2011,7 @@ mod candidate_matching_tests {
 
     #[test]
     fn initial_segment_matches_a_serial_scan_of_live_names() {
-        let (_dir, mut cache) = fixture();
-        cache.name_index.refresh_splits();
+        let (_dir, cache) = fixture();
         let mut matchers = vec![];
         for kind in [
             SegmentKind::Substr,

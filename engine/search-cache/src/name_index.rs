@@ -1,4 +1,4 @@
-use crate::{FileNodes, SlabIndex, SlabNode, ThinSlab, names::Names};
+use crate::{FileNodes, SlabIndex, SlabNode, ThinSlab, name_map::{Block, NameMap}, names::Names};
 use hashbrown::HashSet;
 use rayon::prelude::*;
 use regex_syntax::{
@@ -7,11 +7,7 @@ use regex_syntax::{
 };
 use search_cancel::CancellationToken;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use std::{
-    collections::BTreeMap,
-    fmt,
-    ops::Bound::{Excluded, Included, Unbounded},
-};
+use std::fmt;
 use thin_vec::ThinVec;
 
 /// Bounds case-variant traversal depth; longer catalog names use the regex path.
@@ -224,31 +220,10 @@ impl<'de> Deserialize<'de> for SortedSlabIndices {
 /// (see `remove_unused`).
 #[derive(Default)]
 pub struct NameIndex {
-    map: BTreeMap<Box<str>, SortedSlabIndices>,
-    /// Boundaries splitting `map` into ranges that `matching_nodes` scans in
-    /// parallel. They are copies, so they outlive names that are removed. Stale
-    /// boundaries still cover every name; they only unbalance the ranges.
-    splits: Vec<Box<str>>,
-    /// `map.len()` when `splits` were chosen.
-    splits_len: usize,
+    map: NameMap,
 }
 
 impl NameIndex {
-    /// Chooses evenly spaced range boundaries for `matching_nodes`.
-    pub(crate) fn refresh_splits(&mut self) {
-        let parts = rayon::current_num_threads().max(1) * 4;
-        let step = self.map.len().div_ceil(parts).max(1);
-        self.splits = self.map.keys().skip(step).step_by(step).cloned().collect();
-        self.splits_len = self.map.len();
-    }
-
-    /// Rebalances the scan ranges once live changes have added or removed many names.
-    fn names_changed(&mut self) {
-        if self.map.len().abs_diff(self.splits_len) > self.splits_len / 4 + 1024 {
-            self.refresh_splits();
-        }
-    }
-
     /// Postings of every name the matcher accepts, in name order. Ranges of names
     /// are scanned in parallel, each with its own matcher from `matcher`.
     pub(crate) fn matching_nodes<M: FnMut(&str) -> bool>(
@@ -256,27 +231,49 @@ impl NameIndex {
         matcher: impl Fn() -> M + Sync,
         token: CancellationToken,
     ) -> Option<Vec<SlabIndex>> {
-        let parts: Vec<Option<Vec<SlabIndex>>> = (0..=self.splits.len())
-            .into_par_iter()
-            .map(|part| {
-                let lower = part
-                    .checked_sub(1)
-                    .map_or(Unbounded, |i| Included(&*self.splits[i]));
-                let upper = self
-                    .splits
-                    .get(part)
-                    .map_or(Unbounded, |name| Excluded(&**name));
-                let mut matches = matcher();
+        self.scan_blocks(&[], matcher, token)
+    }
+
+    pub(crate) fn matching_literal(
+        &self, text: &str, insensitive: bool, regex: &regex::Regex, token: CancellationToken,
+    ) -> Option<Vec<SlabIndex>> {
+        let pairs = Block::required_pairs(text, insensitive);
+        self.scan_blocks(&pairs, || {
+            let regex = regex.clone();
+            move |name: &str| regex.is_match(name)
+        }, token)
+    }
+
+    pub(crate) fn scan_blocks<M: FnMut(&str) -> bool>(
+        &self, required: &[usize], matcher: impl Fn() -> M + Sync, token: CancellationToken,
+    ) -> Option<Vec<SlabIndex>> {
+        token.is_cancelled()?;
+        let blocks = &self.map.blocks;
+        let chunk = blocks.len().div_ceil(rayon::current_num_threads() * 4).max(1);
+        let parts: Vec<Option<Vec<SlabIndex>>> = blocks
+            .par_chunks(chunk)
+            .map(|range| {
+                let mut matcher_local = None;
                 let mut nodes = Vec::new();
-                for (i, (name, indices)) in self.map.range::<str, _>((lower, upper)).enumerate() {
-                    token.is_cancelled_sparse(i)?;
-                    if matches(name) {
-                        nodes.extend(indices.iter().copied());
+                for block in range {
+                    token.is_cancelled()?;
+                    if !block.may_contain(required) {
+                        continue;
+                    }
+                    let matches = matcher_local.get_or_insert_with(&matcher);
+                    for (name, indices) in &block.entries {
+                        if matches(name) {
+                            match indices.as_slice() {
+                                [only] => nodes.push(*only),
+                                ids => nodes.extend_from_slice(ids),
+                            }
+                        }
                     }
                 }
                 Some(nodes)
             })
             .collect();
+        token.is_cancelled()?;
         let mut nodes = Vec::with_capacity(parts.iter().flatten().map(Vec::len).sum());
         for part in parts {
             nodes.extend(part?);
@@ -315,16 +312,12 @@ impl NameIndex {
         // A wildcard must still test each name in the range. If it spans at
         // least a quarter of our parallel scan partitions, use the parallel
         // matcher instead of walking a large part of the dictionary serially.
-        if verifier.is_some() && !self.splits.is_empty() {
-            let first = self.splits.partition_point(|split| split.as_ref() < prefix);
-            let quarter = (self.splits.len() + 1).div_ceil(4);
-            if self.splits.get(first + quarter - 1).is_some_and(|s| s.starts_with(prefix)) {
-                return None;
-            }
+        if verifier.is_some() && self.map.dense_prefix(prefix) {
+            return None;
         }
         let names = self
             .map
-            .range::<str, _>((Included(prefix), Unbounded))
+            .from(prefix)
             .take_while(|(name, _)| name.starts_with(prefix));
         for (i, (name, indices)) in names.enumerate() {
             token.is_cancelled_sparse(i)?;
@@ -443,7 +436,7 @@ impl NameIndex {
         if !prefix.is_empty()
             && !self
                 .map
-                .range::<str, _>((Included(prefix.as_str()), Unbounded))
+                .from(prefix)
                 .next()
                 .is_some_and(|(name, _)| name.starts_with(prefix.as_str()))
         {
@@ -470,15 +463,15 @@ impl NameIndex {
     }
 
     pub(crate) fn groups(&self) -> impl Iterator<Item = &SortedSlabIndices> {
-        self.map.values()
+        self.map.iter().map(|(_, indices)| indices)
     }
 
     pub fn len(&self) -> usize {
-        self.map.len()
+        self.map.len
     }
 
     pub fn is_empty(&self) -> bool {
-        self.map.is_empty()
+        self.map.len == 0
     }
 
     /// Every indexed node in name order, collected from ranges of names in parallel.
@@ -491,7 +484,7 @@ impl NameIndex {
     }
 
     pub fn get_mut(&mut self, name: &str) -> Option<&mut SortedSlabIndices> {
-        self.map.get_mut(name)
+        self.map.entry_mut(name).map(|(_, indices)| indices)
     }
 
     /// Builds the index from the address of every node's name, interned in
@@ -531,10 +524,11 @@ impl NameIndex {
                 .all(|&index| slab[index].name().as_ptr() == name.as_ptr())
         }));
         names.par_sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        Self {
-            map: names.into_iter().collect(),
-            ..Self::default()
+        let mut map = NameMap::default();
+        for entry in names {
+            map.push_sorted(entry);
         }
+        Self { map }
     }
 
     /// The key of an indexed name, for a new item to point at, and its postings.
@@ -543,10 +537,7 @@ impl NameIndex {
         &mut self,
         name: &str,
     ) -> Option<(&'static str, &mut SortedSlabIndices)> {
-        let (key, postings) = self
-            .map
-            .range_mut::<str, _>((Included(name), Included(name)))
-            .next()?;
+        let (key, postings) = self.map.entry_mut(name)?;
         let key = unsafe { std::str::from_raw_parts(key.as_ptr(), key.len()) };
         Some((key, postings))
     }
@@ -554,9 +545,7 @@ impl NameIndex {
     /// Adds a name that is not indexed yet with its first item, which points at
     /// `name`'s text.
     pub(crate) fn add_name(&mut self, name: Box<str>, index: SlabIndex) {
-        let previous = self.map.insert(name, SortedSlabIndices::new(index));
-        debug_assert!(previous.is_none());
-        self.names_changed();
+        self.map.insert(name, SortedSlabIndices::new(index));
     }
 
     /// # Safety
@@ -564,7 +553,7 @@ impl NameIndex {
     /// The index must be inserted with it's full path ordered.
     #[cfg(test)]
     pub(crate) unsafe fn add_index_ordered(&mut self, name: &str, index: SlabIndex) {
-        if let Some(existing) = self.map.get_mut(name) {
+        if let Some(existing) = self.get_mut(name) {
             unsafe {
                 existing.insert_ordered(index);
             }
@@ -594,7 +583,7 @@ impl NameIndex {
         ids: &[SlabIndex],
         slab: &FileNodes,
     ) -> (usize, bool) {
-        let Some(indices) = self.map.get_mut(name) else {
+        let Some(indices) = self.get_mut(name) else {
             return (0, false);
         };
         let count = match ids {
@@ -609,21 +598,16 @@ impl NameIndex {
     /// reads their names.
     pub(crate) fn remove_unused(&mut self, name: &str) {
         // `name` may be the key's own text; it is not read once found.
-        let removed = self.map.remove(name);
-        debug_assert!(removed.is_some_and(|indices| indices.is_empty()));
-        self.names_changed();
+        let removed = self.map.remove_entry(name);
+        debug_assert!(removed.is_some_and(|(_, indices)| indices.is_empty()));
     }
 
-    pub(crate) fn map(&self) -> &BTreeMap<Box<str>, SortedSlabIndices> {
+    pub(crate) fn map(&self) -> &NameMap {
         &self.map
     }
 
-    /// The name index of a decoded index, whose items point at its keys.
-    pub(crate) fn from_persistent(map: BTreeMap<Box<str>, SortedSlabIndices>) -> Self {
-        Self {
-            map,
-            ..Default::default()
-        }
+    pub(crate) fn from_persistent(map: NameMap) -> Self {
+        Self { map }
     }
 }
 
@@ -649,6 +633,12 @@ mod tests {
     }
 
     fn check_matches(index: &NameIndex) {
+        for needle in ["a", "BETA-1", "中文", "Été", "kelvin", "song", "missing", "added-9"] {
+            let regex = regex::RegexBuilder::new(needle).case_insensitive(true).build().unwrap();
+            let expected = serial(index, |name| regex.is_match(name));
+            let actual = index.matching_literal(needle, true, &regex, CancellationToken::noop()).unwrap();
+            assert_eq!(actual, expected, "{needle}");
+        }
         for needle in ["a", "beta-1", "É", "中", "zzz", ""] {
             let expected = serial(index, |name| name.contains(needle));
             let actual = index
@@ -666,18 +656,15 @@ mod tests {
     }
 
     #[test]
-    fn parallel_matching_equals_a_serial_scan_with_any_boundaries() {
+    fn parallel_matching_equals_a_serial_scan_across_live_block_edits() {
         let names: Vec<String> = (0..6_000)
-            .map(|i| format!("{}-{i}", ["alpha", "beta", "gamma", "ÉTÉ", "中文"][i % 5]))
+            .map(|i| format!("{}-{i}", ["alpha", "beta", "gamma", "ÉTÉ", "中文", "Kelvin", "ſong"][i % 7]))
             .collect();
         let mut index = index_with(&names);
-        check_matches(&index); // No boundaries: a single range.
-        index.refresh_splits();
-        assert!(!index.splits.is_empty());
+        assert!(index.map.blocks.len() > 1);
         check_matches(&index);
-        // Removing names (including boundaries) and adding others leaves them stale.
         for name in names.iter().step_by(3) {
-            index.map.remove(name.as_str());
+            index.map.remove_entry(name.as_str());
         }
         let added: Vec<String> = (0..2_000).map(|i| format!("added-{i}")).collect();
         for (i, name) in added.iter().enumerate() {
@@ -689,8 +676,7 @@ mod tests {
     #[test]
     fn cancelled_matching_returns_none() {
         let names: Vec<String> = (0..100).map(|i| format!("name-{i}")).collect();
-        let mut index = index_with(&names);
-        index.refresh_splits();
+        let index = index_with(&names);
         let token = CancellationToken::new_search();
         let _ = CancellationToken::new_search();
         assert!(index.matching_nodes(|| |_: &str| true, token).is_none());
@@ -754,8 +740,7 @@ mod tests {
             })
             .collect();
         names.push("AAAAAAAAAA-suffix".to_owned());
-        let mut index = index_with(&names);
-        index.refresh_splits();
+        let index = index_with(&names);
         let wildcard = regex::Regex::new("(?i)^aaaaaaaaaa.*suffix$").unwrap();
         for (lookup, pattern) in [
             (NameLookup::Exact, "(?i)^aaaaaaaaaa$"),
@@ -774,8 +759,7 @@ mod tests {
     fn dense_wildcard_prefix_preserves_case_and_order_across_parallel_ranges() {
         let mut names: Vec<String> = (0..6_000).map(|i| format!("IMG-{i:04}")).collect();
         names.extend(["Img-0001".to_owned(), "img-0001".to_owned(), "IMG-0001".to_owned()]);
-        let mut index = index_with(&names);
-        index.refresh_splits();
+        let index = index_with(&names);
         for insensitive in [false, true] {
             let regex = regex::RegexBuilder::new("^IMG-.*1$")
                 .case_insensitive(insensitive)
