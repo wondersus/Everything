@@ -8,6 +8,21 @@ enum FullDiskAccessStatus: Int32 {
   case granted = 1
 }
 
+struct DiskAccessGuide {
+  let majorVersion: Int
+  var settingsName: String { majorVersion < 13 ? "系统偏好设置" : "系统设置" }
+  var path: String {
+    majorVersion < 13 ? "安全性与隐私 → 隐私 → 完全磁盘访问权限" : "隐私与安全性 → 完全磁盘访问权限"
+  }
+  var enable: String {
+    let action = majorVersion < 13 ? "点左下角的锁解锁，勾选 Everything。" : "开启 Everything 旁的开关。"
+    return action + "找不到时，点「＋」从「应用程序」添加。"
+  }
+  var folderAccess: String {
+    majorVersion < 14 || CommandLine.arguments.contains("--classic-ui") ? "窗口底部的「搜索范围…」" : "「设置 → 隐私」"
+  }
+}
+
 @MainActor
 final class FullDiskAccessReminder: NSObject, ObservableObject {
   @Published private(set) var needsAttention = false
@@ -16,14 +31,16 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
   private let probe: @Sendable () -> FullDiskAccessStatus
   private let openSettings: @MainActor @Sendable () -> Void
   private let marker: URL
-  private var firstLaunch: Bool
+  private let guide: DiskAccessGuide
+  private var firstLaunch = false
   private var requestedByUser = false
   private var checking = false
   private var checkAgain = false
+  private var status: FullDiskAccessStatus?
 
-  /// Capture the profile state before either window implementation writes preferences.
   nonisolated init(
     profile: URL = URL(fileURLWithPath: AppProfile.directory, isDirectory: true),
+    guide: DiskAccessGuide = DiskAccessGuide(majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
     probe: @escaping @Sendable () -> FullDiskAccessStatus = {
       FullDiskAccessStatus(rawValue: cn_full_disk_access_status()) ?? .unknown
     },
@@ -31,16 +48,21 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
   ) {
     self.probe = probe
     self.openSettings = openSettings
-    marker = profile.appendingPathComponent("full-disk-reminder-seen")
-    let existing = ["preferences.json", IndexLocation.filename, IndexLocation.legacyFilename]
-    firstLaunch = !FileManager.default.fileExists(atPath: marker.path)
-      && !existing.contains { FileManager.default.fileExists(atPath: profile.appendingPathComponent($0).path) }
+    self.guide = guide
+    // The legacy marker was also written for a probe result, without showing any UI.
+    marker = profile.appendingPathComponent("full-disk-onboarding-v2")
     super.init()
   }
 
   nonisolated static func openSystemSettings() {
-    NSWorkspace.shared.open(
-      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+    let workspace = NSWorkspace.shared
+    let pane = "x-apple.systempreferences:com.apple.preference.security"
+    for address in [pane + "?Privacy_AllFiles", pane] {
+      if let url = URL(string: address), workspace.open(url) { return }
+    }
+    if let app = workspace.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") {
+      workspace.open(app)
+    }
   }
 
   func start(in window: NSWindow) {
@@ -48,17 +70,36 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
     let center = NotificationCenter.default
     center.removeObserver(self)
     self.window = window
+    firstLaunch = !FileManager.default.fileExists(atPath: marker.path)
     center.addObserver(self, selector: #selector(applicationActivated(_:)),
                        name: NSApplication.didBecomeActiveNotification, object: NSApp)
-    center.addObserver(self, selector: #selector(windowChanged(_:)),
-                       name: NSWindow.didBecomeKeyNotification, object: window)
-    center.addObserver(self, selector: #selector(windowChanged(_:)),
-                       name: NSWindow.didEndSheetNotification, object: window)
+    for event in [NSWindow.didBecomeKeyNotification, NSWindow.didEndSheetNotification,
+                  NSWindow.didDeminiaturizeNotification, NSWindow.didChangeOcclusionStateNotification] {
+      center.addObserver(self, selector: #selector(windowChanged(_:)), name: event, object: window)
+    }
     refresh()
+    // Give a fast probe a chance to tailor the primary button. A stalled probe cannot block onboarding.
+    if firstLaunch {
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(200)) { [weak self] in
+        guard let self, self.status == nil else { return }
+        self.status = .unknown
+        self.showIfReady()
+      }
+    }
   }
 
-  @objc private func applicationActivated(_ notification: Notification) { refresh() }
-  @objc private func windowChanged(_ notification: Notification) { showIfReady() }
+  @objc private func applicationActivated(_ notification: Notification) {
+    refresh()
+    schedulePresentation()
+  }
+
+  @objc private func windowChanged(_ notification: Notification) { schedulePresentation() }
+
+  private func schedulePresentation() {
+    guard firstLaunch || requestedByUser else { return }
+    // AppKit can deliver didEndSheet before the parent is key again.
+    DispatchQueue.main.async { [weak self] in self?.showIfReady() }
+  }
 
   func refresh() {
     guard window != nil else { return }
@@ -67,56 +108,91 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
     checking = true
     let read = probe
     Task { [self] in
-      // A foreground transition during the read invalidates its result.
-      var status: FullDiskAccessStatus
+      var result: FullDiskAccessStatus
       repeat {
         checkAgain = false
-        status = await Task.detached(priority: .utility, operation: read).value
+        result = await Task.detached(priority: .utility, operation: read).value
       } while checkAgain
       checking = false
-      // Older systems and relocated homes can return an inconclusive probe.
-      // The reminder offers setup help until access is confirmed.
-      let offerHelp = status != .granted
-      if needsAttention != offerHelp { needsAttention = offerHelp }
-      if status == .granted {
-        recordFirstLaunch()
-        if let window, let sheet = reminderSheet, window.attachedSheet === sheet {
-          window.endSheet(sheet, returnCode: .abort)
-        }
-      }
-      if !offerHelp { requestedByUser = false }
+      status = result
+      if needsAttention != (result != .granted) { needsAttention = result != .granted }
       showIfReady()
     }
   }
 
   func present() {
-    guard needsAttention, reminderSheet == nil else { return }
+    guard reminderSheet == nil else { return }
     requestedByUser = true
     showIfReady()
   }
 
   private func showIfReady() {
-    guard needsAttention, firstLaunch || requestedByUser, !checking,
-          let window, window.isVisible, window.isKeyWindow, NSApp.isActive,
+    guard (firstLaunch && status != nil) || requestedByUser,
+          let window, window.isVisible, !window.isMiniaturized, window.isKeyWindow, NSApp.isActive,
           window.attachedSheet == nil, reminderSheet == nil else { return }
+    let welcome = firstLaunch
+    firstLaunch = false
     requestedByUser = false
-    recordFirstLaunch()
+    let canSearch = status == .granted
     let alert = NSAlert()
     alert.alertStyle = .informational
-    alert.messageText = "要扩大本机搜索范围吗？"
-    alert.informativeText = "在系统设置的“完全磁盘访问权限”中打开 Everything，然后重新打开应用。应用会按你的搜索范围设置建立索引，并继续跳过音乐、照片图库和 iCloud。需要时可点左上角的感叹号再次查看。"
-    alert.addButton(withTitle: "打开系统设置")
-    alert.addButton(withTitle: "稍后").keyEquivalent = "\u{1b}"
+    alert.messageText = welcome ? "欢迎使用 Everything" : "完全磁盘访问指南"
+    alert.informativeText = canSearch
+      ? "如果已开启完全磁盘访问权限，就可以直接搜索。想确认搜索范围，可按下面的步骤检查。"
+      : "开启完全磁盘访问权限，可扩大本地搜索范围。选「稍后」也能搜索当前可读的文件。"
+    alert.accessoryView = instructions()
+    let settings = "打开" + guide.settingsName
+    alert.addButton(withTitle: canSearch ? "开始搜索" : settings)
+    alert.addButton(withTitle: canSearch ? settings : "稍后")
+    if !canSearch { alert.buttons[1].keyEquivalent = "\u{1b}" }
+    let settingsResponse: NSApplication.ModalResponse = canSearch ? .alertSecondButtonReturn : .alertFirstButtonReturn
     reminderSheet = alert.window
     alert.beginSheetModal(for: window) { [weak self] response in
-      self?.reminderSheet = nil
-      if response == .alertFirstButtonReturn { self?.openSettings() }
+      guard let self else { return }
+      self.reminderSheet = nil
+      guard response == .alertFirstButtonReturn || response == .alertSecondButtonReturn else { return }
+      if welcome { self.recordChoice() }
+      if response == settingsResponse { self.openSettings() }
     }
   }
 
-  private func recordFirstLaunch() {
-    guard firstLaunch else { return }
-    firstLaunch = false
+  private func instructions() -> NSView {
+    let stack = NSStackView()
+    stack.orientation = .vertical
+    stack.alignment = .leading
+    stack.spacing = 10
+    let width: CGFloat = 326
+    func label(_ text: String, width: CGFloat) -> NSTextField {
+      let field = NSTextField(wrappingLabelWithString: text)
+      field.preferredMaxLayoutWidth = width
+      field.widthAnchor.constraint(equalToConstant: width).isActive = true
+      return field
+    }
+    let steps = [guide.path, guide.enable, "退出并重新打开 Everything，更新搜索范围。"]
+    for (index, step) in steps.enumerated() {
+      let number = NSTextField(labelWithString: String(index + 1))
+      number.font = .systemFont(ofSize: 13, weight: .semibold)
+      number.textColor = .controlAccentColor
+      number.alignment = .center
+      number.widthAnchor.constraint(equalToConstant: 16).isActive = true
+      let row = NSStackView(views: [number, label(step, width: width - 22)])
+      row.spacing = 6
+      row.alignment = .firstBaseline
+      stack.addArrangedSubview(row)
+    }
+    let separator = NSBox()
+    separator.boxType = .separator
+    separator.widthAnchor.constraint(equalToConstant: width).isActive = true
+    stack.addArrangedSubview(separator)
+    let footnote = label("只需桌面、文稿或下载？可在" + guide.folderAccess + "单独授权。音乐、照片图库和 iCloud 仍会跳过。", width: width)
+    footnote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    footnote.textColor = .secondaryLabelColor
+    stack.addArrangedSubview(footnote)
+    stack.frame.size = stack.fittingSize
+    return stack
+  }
+
+  private func recordChoice() {
     do {
       try Data().write(to: marker, options: .atomic)
     } catch {

@@ -512,11 +512,24 @@ private struct WorkspaceResults: View {
               .everythingButtonStyle()
             }
           }
-        } else if !model.ready && !model.needsIndex && model.error == nil {
-          VStack(spacing: 12) {
-            ProgressView().controlSize(.small)
-            Text(model.scanning ? "正在建立索引 · \(model.indexedCount.formatted()) 项" : "正在打开索引")
-              .font(BrandType.body).foregroundStyle(.secondary)
+        } else if !model.ready {
+          if model.scanning || model.loading {
+            VStack(spacing: 8) {
+              ProgressView().controlSize(.small)
+              Text(model.scanning ? "正在建立索引 · \(model.indexedCount.formatted()) 项" : "正在打开索引")
+                .font(BrandType.body).monospacedDigit()
+              Text("可先输入文件名或路径，索引就绪后自动搜索。")
+                .font(BrandType.caption).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center).padding(.horizontal)
+          } else if model.needsIndex && !model.snapshotOnly {
+            ContentUnavailableView {
+              Label("索引尚未建立", systemImage: "externaldrive")
+            } description: {
+              Text("重新扫描会保留当前搜索条件。")
+            } actions: {
+              Button("重新扫描") { model.rescan() }.everythingButtonStyle()
+            }
           }
         }
       }
@@ -548,23 +561,25 @@ private struct WorkspaceStatus: View {
   let model: Model
   let isFiles: Bool
   private var count: Int { isFiles ? model.total : model.filteredEvents.count }
+  private var indexState: String {
+    if model.updatingIndex { return model.ready ? "正在更新索引" : "正在建立索引" }
+    if model.loading { return "正在载入" }
+    if model.rescanNeeded || model.needsIndex { return "需要重建索引" }
+    if !model.ready { return "索引未就绪" }
+    if model.walking { return "正在同步" }
+    if model.snapshotOnly { return "只读索引" }
+    return model.live ? "实时更新" : "已暂停"
+  }
   var body: some View {
     HStack(spacing: 7) {
       if model.updatingIndex || model.walking || model.loading {
         ProgressView().controlSize(.mini)
       } else {
         Circle().fill(
-          model.rescanNeeded || model.needsIndex ? Color.orange : model.live ? .green : .secondary
+          model.rescanNeeded || model.needsIndex ? Color.orange : model.ready && model.live ? .green : .secondary
         ).frame(width: 7, height: 7)
       }
-      Text(
-        model.updatingIndex
-          ? (model.ready ? "正在更新索引" : "正在索引")
-          : model.loading
-            ? "正在载入"
-            : model.rescanNeeded || model.needsIndex
-              ? "需要重建索引"
-              : model.walking ? "正在同步" : model.snapshotOnly ? "只读索引" : model.live ? "实时更新" : "已暂停")
+      Text(indexState)
       if !model.snapshotOnly {
         Button {
           if model.scanning { cn_cancel_scan() } else { model.rescan() }

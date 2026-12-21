@@ -14,6 +14,7 @@ final class FeatureCheck {
   let output: String
   var checks: [String] = []
   private var failure: String?
+  private var completed = false
   init(model: Model, window: NSWindow, delegate: AppDelegate, output: String) {
     self.model = model
     self.window = window
@@ -42,12 +43,12 @@ final class FeatureCheck {
   func checkDiskAccessReminder(in profile: URL) async throws {
     let files = FileManager.default
     try files.createDirectory(at: profile, withIntermediateDirectories: true)
-    let marker = profile.appendingPathComponent("full-disk-reminder-seen")
+    let marker = profile.appendingPathComponent("full-disk-onboarding-v2")
     let status = OSAllocatedUnfairLock(initialState: FullDiskAccessStatus.denied)
     let reads = OSAllocatedUnfairLock(initialState: 0)
     var settingsOpens = 0
-    func reminder(_ directory: URL) -> FullDiskAccessReminder {
-      FullDiskAccessReminder(profile: directory, probe: {
+    func reminder(_ directory: URL, version: Int = 27) -> FullDiskAccessReminder {
+      FullDiskAccessReminder(profile: directory, guide: DiskAccessGuide(majorVersion: version), probe: {
         reads.withLock { $0 += 1 }
         return status.withLock { $0 }
       }, openSettings: { settingsOpens += 1 })
@@ -70,7 +71,8 @@ final class FeatureCheck {
     window.makeKeyAndOrderFront(nil)
     try await waitFor { self.window.isKeyWindow && NSApp.isActive }
     do {
-      let fresh = reminder(profile)
+      let fresh = reminder(profile, version: 12)
+      model.focusSearch()
       let blocker = NSAlert()
       blocker.messageText = "测试窗口"
       blocker.beginSheetModal(for: window) { _ in }
@@ -80,10 +82,16 @@ final class FeatureCheck {
                 "The first permission reminder waits for the current sheet")
       window.endSheet(blocker.window)
       try await waitFor { self.window.attachedSheet != nil && self.window.attachedSheet !== blocker.window }
-      try check(files.fileExists(atPath: marker.path), "First denied launch records the displayed reminder")
+      try check(!files.fileExists(atPath: marker.path) &&
+        button("打开系统偏好设置", in: window.attachedSheet?.contentView) != nil,
+        "Monterey uses System Preferences and showing the sheet alone does not mark it complete")
+      if let sheet = window.attachedSheet { try render(sheet, suffix: "monterey-guide") }
       try press("稍后")
       try await waitFor { self.window.attachedSheet == nil }
-      try check(fresh.needsAttention && settingsOpens == 0, "Later keeps the badge and leaves Settings closed")
+      try check(fresh.needsAttention && settingsOpens == 0 && files.fileExists(atPath: marker.path),
+        "Later acknowledges the guide, keeps the badge and leaves Settings closed")
+      try await waitFor { self.window.isKeyWindow }
+      try check(model.activeQueryEditor != nil, "The search field regains focus after Later")
     }
     do {
       let returning = reminder(profile)
@@ -107,49 +115,60 @@ final class FeatureCheck {
       try check(reads.withLock { $0 } == readsAtLaunch + 1,
                 "Focus changes and opening or closing the reminder do not repeat the permission probe")
     }
-    try files.removeItem(at: marker)
-    status.withLock { $0 = .unknown }
-    do {
-      let unconfirmed = reminder(profile)
-      unconfirmed.start(in: window)
-      try await waitFor { unconfirmed.needsAttention && self.window.attachedSheet != nil }
-      try check(files.fileExists(atPath: marker.path), "An inconclusive first launch offers setup guidance once")
-      try press("稍后")
-      try await waitFor { self.window.attachedSheet == nil }
+    for major in [12, 13, 14, 15, 26, 27] {
+      let guide = DiskAccessGuide(majorVersion: major)
+      try check(guide.path.contains("完全磁盘访问权限") &&
+        guide.path.hasPrefix(major == 12 ? "安全性与隐私 → 隐私" : "隐私与安全性") &&
+        guide.enable.contains("解锁") == (major == 12) &&
+        guide.folderAccess.contains("搜索范围") == (major < 14),
+        "macOS \(major) uses the matching privacy path and folder entry")
     }
     try files.removeItem(at: marker)
+    for name in ["preferences.json", IndexLocation.filename, IndexLocation.legacyFilename, "full-disk-reminder-seen"] {
+      try Data().write(to: profile.appendingPathComponent(name))
+    }
+    status.withLock { $0 = .unknown }
+    do {
+      let upgraded = reminder(profile, version: 13)
+      let hidden = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 480),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+      hidden.center()
+      upgraded.start(in: hidden)
+      try await waitFor { upgraded.needsAttention }
+      try check(hidden.attachedSheet == nil, "Setup waits for a hidden window to return")
+      hidden.makeKeyAndOrderFront(nil)
+      try await waitFor { hidden.attachedSheet != nil }
+      try check(button("打开系统设置", in: hidden.attachedSheet?.contentView) != nil,
+        "An inconclusive check, old profile, indexes and legacy marker do not suppress the Ventura guide")
+      hidden.endSheet(hidden.attachedSheet!, returnCode: .abort)
+      try await waitFor { hidden.attachedSheet == nil && hidden.isKeyWindow }
+      try check(!files.fileExists(atPath: marker.path), "An interrupted sheet is retried on the next launch")
+      hidden.orderOut(nil)
+      window.makeKeyAndOrderFront(nil)
+    }
     status.withLock { $0 = .granted }
     do {
       let allowed = reminder(profile)
       allowed.start(in: window)
-      try await waitFor { files.fileExists(atPath: marker.path) }
-      try check(!allowed.needsAttention && window.attachedSheet == nil,
-                "A granted first launch completes onboarding silently")
+      try await waitFor { self.window.attachedSheet != nil }
+      if let sheet = window.attachedSheet { try render(sheet, suffix: "welcome") }
+      try press("开始搜索")
+      try await waitFor { self.window.attachedSheet == nil && files.fileExists(atPath: marker.path) }
+      try check(!allowed.needsAttention && settingsOpens == 1,
+        "A positive probe offers immediate search without silently skipping setup")
+      allowed.present()
+      try await waitFor { self.window.attachedSheet != nil }
+      try press("打开系统设置")
+      try await waitFor { self.window.attachedSheet == nil && settingsOpens == 2 }
+      try check(!allowed.needsAttention, "Help can open Settings even without a badge")
       status.withLock { $0 = .denied }
       NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
       try await waitFor { allowed.needsAttention && self.window.isKeyWindow && NSApp.isActive }
       try check(window.attachedSheet == nil, "Revoking access after onboarding shows only the badge")
-      allowed.present()
-      try await waitFor { self.window.attachedSheet != nil }
-      status.withLock { $0 = .granted }
-      allowed.refresh()
-      try await waitFor { self.window.attachedSheet == nil && !allowed.needsAttention }
-      try check(settingsOpens == 1, "Granting access dismisses an open reminder and clears its badge")
-    }
-    try files.removeItem(at: marker)
-    status.withLock { $0 = .denied }
-    for filename in ["preferences.json", IndexLocation.filename, IndexLocation.legacyFilename] {
-      let previous = profile.appendingPathComponent(filename)
-      try Data().write(to: previous)
-      let upgraded = reminder(profile)
-      upgraded.start(in: window)
-      try await waitFor { upgraded.needsAttention }
-      try check(window.attachedSheet == nil, "An upgrade with " + filename + " shows only the badge")
-      try files.removeItem(at: previous)
     }
 
-    // Hold one read open across several foreground notifications. Its obsolete
-    // denial must never become visible or interrupt a newly authorized user.
+    try files.removeItem(at: marker)
+    // A stalled check must not block first use or publish a stale denial.
     let attempts = OSAllocatedUnfairLock(initialState: 0)
     let releaseRead = DispatchSemaphore(value: 0)
     let racing = FullDiskAccessReminder(profile: profile, probe: {
@@ -168,8 +187,11 @@ final class FeatureCheck {
     for _ in 0..<8 {
       NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
     }
+    try await waitFor { self.window.attachedSheet != nil }
+    try check(!files.fileExists(atPath: marker.path), "A stalled probe still shows the guide")
+    try press("稍后")
     releaseRead.signal()
-    try await waitFor { files.fileExists(atPath: marker.path) }
+    try await waitFor { attempts.withLock { $0 } == 2 && self.window.attachedSheet == nil && files.fileExists(atPath: marker.path) }
     try check(attempts.withLock { $0 } == 2 && !publishedDenial && window.attachedSheet == nil,
               "Overlapping foreground checks read once more and discard the obsolete denial")
   }
@@ -824,6 +846,7 @@ final class FeatureCheck {
         suffix + ".png"))
   }
   func finish(_ error: String?) {
+    completed = true
     failure = error
     if let error = error { fputs("Feature check failed: \(error)\n", stderr) }
     // Exercise SwiftUI's forwarding to the application delegate and its async
@@ -834,7 +857,7 @@ final class FeatureCheck {
   }
   func didFinishTermination(_ error: Error?) {
     if model.closeFinished { checks.append("Application quit waits for engine shutdown") }
-    let outcome = failure ?? error?.localizedDescription
+    let outcome = failure ?? error?.localizedDescription ?? (completed ? nil : "Feature check interrupted")
       ?? (model.closeFinished ? nil : "Engine shutdown incomplete")
     let report: [String: Any] = ["checks": checks, "error": outcome as Any? ?? NSNull()]
     if let data = try? JSONSerialization.data(

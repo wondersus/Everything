@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix="wx-live-") as directory:
     source, profile = base/"source", base/"profile"
     source.mkdir()
     profile.mkdir()
+    (profile/"full-disk-onboarding-v2").touch()
     (profile/"preferences.json").write_text(json.dumps({"root": str(source), "shortcutEnabled": False}))
     env = {**os.environ, "EVERYTHING_PROFILE": str(profile)}
     def launch():
