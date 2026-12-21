@@ -13,7 +13,7 @@
   <meta property="og:url" content="https://wondersus.github.io/Everything/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="showcase/brand.png?v=1.0.1" type="image/png">
-  <link rel="stylesheet" href="showcase/tour.css?v=1.0.1">
+  <link rel="stylesheet" href="showcase/tour.css?v=1.0.6">
   <script src="showcase/tour.js" defer></script>
 </head>
 <body>
@@ -32,9 +32,12 @@
         <h1 id="title"><span class="glass-word">Liquid Glass</span><br><span data-en="File search for Mac">Mac 文件搜索</span></h1>
       </div>
       <div class="primary">
-        <p data-en="Open Everything and start typing. Narrow results in the sidebar and open a file’s details in the same window.">打开 Everything 就能在玻璃搜索框里直接键入。沿侧栏缩小范围，选中结果就在原处查看文件详情。</p>
-        <a class="download" href="https://github.com/wondersus/Everything/releases/download/v1.0.5/Everything-1.0.5-arm64.dmg"><span aria-hidden="true">↓</span> <span data-en="Download for Mac">下载 Mac 版</span></a>
-        <small data-en="Version 1.0.5 · Apple Silicon">1.0.5 正式版 · Apple Silicon</small>
+        <p data-en="Type a file name or path to search your Mac. Narrow results in the sidebar and see file details in the same window.">输入文件名或路径，查找 Mac 上的文件。用侧栏缩小范围，选中结果就能在原处查看详情。</p>
+        <div class="actions">
+          <a class="download" href="https://github.com/wondersus/Everything/releases/download/v1.0.6/Everything-1.0.6-arm64.dmg"><span aria-hidden="true">↓</span> <span data-en="Download for Mac">下载 Mac 版</span></a>
+          <a href="#start" data-en="Get started">首次使用</a>
+        </div>
+        <small data-en="Version 1.0.6 · Apple Silicon · macOS 12+">1.0.6 正式版 · Apple Silicon · macOS 12+</small>
       </div>
     </section>
 
@@ -82,12 +85,34 @@
       </div>
     </section>
 
-    <aside class="install">
-      <h2 data-en="Install on your Mac">安装与系统要求</h2>
-      <div><p data-en="Requires Apple Silicon and macOS 12 or later. System Liquid Glass is available on macOS 26 and later. macOS 14–15 uses standard materials, and macOS 12–13 opens the classic AppKit window. The app’s interface is in Simplified Chinese.">适用于 Apple Silicon 和 macOS 12 及以上。macOS 26 起使用系统 Liquid Glass；macOS 14–15 使用标准材质，macOS 12–13 提供 AppKit 经典窗口。应用界面为简体中文。</p>
-      <p data-en="Drag Everything from the DMG into Applications. The public build is ad-hoc signed and has not been notarized by Apple.">打开 DMG，将 Everything 拖入「应用程序」。公开版采用 ad-hoc 签名，尚未经 Apple 公证。</p>
-      <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.5" data-en="Release notes and checksums ↗">发行说明与文件校验 ↗</a></div>
-    </aside>
+    <section class="install" id="start" aria-labelledby="start-title">
+      <div class="section-copy">
+        <h2 id="start-title" data-en="Get started">首次使用</h2>
+        <p data-en="For Apple Silicon Macs running macOS 12 or later. The app is in Simplified Chinese.">适用于运行 macOS 12 及以上的 Apple Silicon Mac。应用界面为简体中文。</p>
+        <p data-en="macOS 26 and later use Liquid Glass. macOS 14–15 use standard materials. macOS 12–13 open a classic AppKit window.">macOS 26 起使用系统 Liquid Glass。macOS 14–15 使用标准材质，macOS 12–13 提供 AppKit 经典窗口。</p>
+        <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.6" data-en="Release notes and checksums ↗">发行说明与文件校验 ↗</a>
+      </div>
+      <ol>
+        <li>
+          <h3 data-en="Open from Applications">从「应用程序」启动</h3>
+          <p data-en="Open the DMG, drag Everything into Applications, then open it from there. This build is ad-hoc signed and has not been notarized by Apple.">打开 DMG，将 Everything 拖入「应用程序」，再从那里打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。</p>
+        </li>
+        <li>
+          <h3 data-en="Choose what to search">选择搜索范围</h3>
+          <p data-en="Choose Later (稍后) to search local files the app can already read. For more coverage, follow the prompt to enable Full Disk Access for Everything, then reopen the app.">首次打开时可选「稍后」，先搜索已有权限读取的本地文件。想扩大范围，可按引导为 Everything 打开「完全磁盘访问权限」，再按系统提示重新打开应用。</p>
+          <details>
+            <summary data-en="Where is Full Disk Access?">在哪里开启完全磁盘访问权限？</summary>
+            <p><strong data-en="macOS 13 and later">macOS 13 及以上</strong><br><span data-en="System Settings → Privacy &amp; Security → Full Disk Access">系统设置 → 隐私与安全性 → 完全磁盘访问权限</span></p>
+            <p><strong>macOS 12</strong><br><span data-en="System Preferences → Security &amp; Privacy → Privacy → Full Disk Access">系统偏好设置 → 安全性与隐私 → 隐私 → 完全磁盘访问权限</span></p>
+            <p data-en="If Everything is missing, click + and choose Everything in Applications. To return to the guide, choose 帮助 → 完全磁盘访问指南… (Help → Full Disk Access Guide).">找不到 Everything 时，点「＋」添加「应用程序」里的 Everything。可随时从「帮助 → 完全磁盘访问指南…」重新打开引导。</p>
+          </details>
+        </li>
+        <li>
+          <h3 data-en="Find your first file">查找第一个文件</h3>
+          <p data-en="Type part of a file name. On macOS 14 and later, select a result and press Space to preview it.">输入文件名的一部分即可搜索。macOS 14 及以上可选中结果，按空格键预览。</p>
+        </li>
+      </ol>
+    </section>
   </main>
   <footer><b>Everything</b><div><a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md" data-en="User guide (Chinese)">使用手册</a><a href="https://github.com/wondersus/Everything/issues/new/choose" data-en="Feedback">反馈问题</a><a href="https://github.com/wondersus/Everything/blob/main/LICENSE">MIT</a></div></footer>
 </body>

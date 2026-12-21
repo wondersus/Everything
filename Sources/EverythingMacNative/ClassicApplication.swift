@@ -14,7 +14,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
   private let field = NSSearchField()
   private let table = NSTableView()
-  private let status = NSTextField(labelWithString: "正在载入索引…")
+  private let status = NSTextField(labelWithString: "正在准备搜索…")
+  private let retryScan = NSButton(title: "重新扫描", target: nil, action: nil)
   private let folders = NSButton(checkboxWithTitle: "仅显示文件夹", target: nil, action: nil)
   private let accessReminder = FullDiskAccessReminder()
   private let accessWarning = NSButton()
@@ -65,8 +66,10 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
           NSApp.terminate(nil)
           return
         }
+        accessReminder.start(in: window)
         try IndexLocation.migrate(in: AppProfile.directory)
-        _ = try decode(cn_ipc_start(AppProfile.directory + "/search.sock"))
+        do { _ = try decode(cn_ipc_start(AppProfile.directory + "/search.sock")) }
+        catch { Log.app.error("Local query interface unavailable: \(error.localizedDescription, privacy: .public)") }
         if FileManager.default.fileExists(atPath: AppProfile.preferences.path) {
           if let values = readDictionary(AppProfile.preferences) { preferences = values }
           else { preferencesWritable = false }
@@ -77,7 +80,6 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       status.stringValue = error.localizedDescription
       return
     }
-    if checkOutput == nil { accessReminder.start(in: window) }
     let grants = checkOutput == nil ? PersonalFolderAccess.confirmedMask() : 0
     engine.configureLocalSearch(checkOutput == nil && (preferences["localSearchEnabled"] as? Bool ?? true), granted: grants) {
       [weak self] _ in
@@ -183,9 +185,13 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     privacy.bezelStyle = .rounded
     status.lineBreakMode = .byTruncatingTail
     status.textColor = .secondaryLabelColor
-    let footer = NSStackView(views: [status, privacy])
+    retryScan.target = self
+    retryScan.action = #selector(rescan)
+    retryScan.isHidden = true
+    let footer = NSStackView(views: [status, retryScan, privacy])
     footer.distribution = .fill
     status.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     let content = NSStackView(views: [toolbar, scroll, footer])
     content.orientation = .vertical
     content.alignment = .leading
@@ -216,6 +222,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       ("返回本机索引", #selector(openLocalIndex), ""), ("重新扫描", #selector(rescan), "")])
     addMenu("搜索", [("定位搜索框", #selector(focusSearch), "f"),
       ("切换文件夹筛选", #selector(toggleFolders), ""), ("按相关性排序", #selector(toggleRelevance), "")])
+    addMenu("帮助", [("完全磁盘访问指南…", #selector(showAccessReminder), "")])
     NSApp.mainMenu = menu
   }
 
@@ -231,7 +238,11 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   @objc private func focusSearch() { window.makeFirstResponder(field) }
-  @MainActor @objc private func showAccessReminder() { accessReminder.present() }
+  @MainActor @objc private func showAccessReminder() {
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    window.makeKeyAndOrderFront(nil)
+    accessReminder.present()
+  }
   @objc private func toggleFolders() {
     folders.state = folders.state == .on ? .off : .on
     submit()
@@ -298,6 +309,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private func openIndex(_ path: String, readOnly: Bool, activatingFolder: PersonalFolder? = nil) {
     guard !busy else { return }
     busy = true
+    retryScan.isHidden = true
+    if !ready { status.stringValue = "正在打开索引，可先输入文件名或路径…" }
     engine.open(path, keepCurrent: ready, saveCurrent: ready && !self.readOnly, updatePersonalScope: !readOnly,
       activatingFolder: activatingFolder) { [weak self] result in
       guard let self, !self.quitting else { return }
@@ -321,10 +334,11 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   @objc private func rescan() {
     guard !busy, checkOutput == nil else { return }
     busy = true
-    status.stringValue = "正在索引…"
+    retryScan.isHidden = true
+    showScanProgress(0)
     let root = preferences["root"] as? String ?? "/"
     engine.scan(root: root, ignores: lines("ignores"), includes: lines("includes"), patterns: lines("patterns"),
-      progress: { [weak self] count in self?.status.stringValue = "正在索引 · \(count) 项" }) {
+      progress: { [weak self] count in self?.showScanProgress(count) }) {
       [weak self] result in
       guard let self, !self.quitting else { return }
       self.busy = false
@@ -332,10 +346,20 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       case .success(let reply) where reply.status == "ok":
         self.offlineCatalog = false
         self.accept(reply, readOnly: false)
-      case .failure(let error): self.status.stringValue = error.localizedDescription
-      default: self.status.stringValue = "索引已取消"
+      case .failure(let error):
+        self.status.stringValue = error.localizedDescription
+        self.retryScan.isHidden = self.ready
+      default:
+        self.status.stringValue = "扫描已取消"
+        self.retryScan.isHidden = self.ready
       }
     }
+  }
+
+  private func showScanProgress(_ count: Int) {
+    status.stringValue = ready
+      ? "正在更新索引 · \(count.formatted()) 项"
+      : "正在建立索引 · \(count.formatted()) 项 · 可先输入关键词"
   }
 
   private func accept(_ reply: Reply, readOnly: Bool) {

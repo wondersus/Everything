@@ -1,6 +1,6 @@
 # Everything AI 开发指南
 
-面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.0.5` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.0.5 正式版](https://github.com/wondersus/Everything/releases/tag/v1.0.5)
+面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.0.6` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.0.6 正式版](https://github.com/wondersus/Everything/releases/tag/v1.0.6)
 
 ## 把这段发给你的 AI
 
@@ -143,7 +143,7 @@ Swift 文件短名均位于 [Sources/EverythingMacNative](../Sources/EverythingM
 ### 原生 Liquid Glass、键盘和中文输入
 
 1. 先读[项目的界面指南](LIQUID_GLASS_GUIDE.md)。主窗口用 SwiftUI 安排结构，用 AppKit 接管搜索编辑器和结果表；设置界面是独立窗口。使用 `NativeStyles.swift` 现有平台分支，保留原生玻璃、旧系统材质和降低透明度时的实色。辅以[独立 Liquid Glass 工作流及可选 Codex Skill](https://github.com/wondersus/liquid-glass-agent-playbook)。
-2. 冷启动优先检查 `WindowReader` → `AppDelegate.startIfReady()` → `showWindow()` → 实际 `NSWindow.firstResponder`。窗口装好后 AppKit 编辑器才可接收键入。测新启动、从 Dock 恢复和关窗重开。首次启动的权限说明应保有自己的键盘操作，关闭后再检查主窗口输入。另测从表格返回、设置窗口、弹层和减少动态效果。
+2. 冷启动检查 `WindowReader` → `AppDelegate.startIfReady()` → `showWindow()` → 实际 `NSWindow.firstResponder`。经典窗口从 `ClassicApplication` 进入。两端共用 `FullDiskAccessReminder`。只有明确选择按钮才创建配置内的 `full-disk-onboarding-v2`。旧标记、偏好、索引和探测结果都不能代表已看过指南。用空临时配置测首启，用同一配置测再次打开。需要跳过引导的自动化只在其独立配置内预置新标记。检查引导的键盘操作、关闭后的输入、从 Dock 恢复、关窗重开、设置窗口和减少动态效果。
 3. 搜索框保持同一个 AppKit 宿主和编辑器。第一个 marked character 进入 TextStorage 时隐藏占位文字，组合时让输入法处理候选键，提交后再用查询。检验空占位、正在组字、选字、取消、失焦和清除。将中英文混排、首次点击、长路径和窄窗口列入回归。沿用 `SearchInkCheck.swift` 的实窗测量，在现有检查中比较墨迹中心偏差（不超过 1 pt）、对比度（至少 4.5）以及图标、编辑区、清除按钮的净距。
 4. 在浅色、深色、失焦和窄窗检查侧栏和详情。宽窗详情滑出，窄窗用弹层，减少动态效果时验证转场分支。检查键盘可达和 Accessibility 语义。修改字体时，用 PostScript 名称核对实际 NSTextField 和 NSTableCellView 的字重。公开版可在没有随包字体时构建，已安装 Smartisan Compact CNS 时可以使用它。测试真实系统字体回退时，用未安装该字体的环境。
 

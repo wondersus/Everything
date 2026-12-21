@@ -446,6 +446,10 @@ struct EverythingMacApp: App {
         Button("取消扫描") { cn_cancel_scan() }.disabled(!model.scanning)
       }
       CommandGroup(replacing: .help) {
+        Button("完全磁盘访问指南…") {
+          delegate.showWindow()
+          delegate.diskAccessReminder.present()
+        }.disabled(model.prefs.isolated)
         Button("搜索语法与快捷键") { delegate.showSearchHelp() }
           .keyboardShortcut("/")
         Button("完整使用手册") {
