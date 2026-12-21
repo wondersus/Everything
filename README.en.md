@@ -12,6 +12,7 @@
 <p align="center">
   <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.6/Everything-1.0.6-arm64.dmg">Download for Mac ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=en">Explore the interface ↗</a>
+  · <a href="docs/handbook/README.md">Developer handbook (中文)</a>
   · <a href="README.md">简体中文</a>
 </p>
 
@@ -57,6 +58,8 @@ New profiles sort by relevance. The local index follows moves and renames, and y
 3. **macOS 26 and later** uses system Liquid Glass. **macOS 14–15** uses standard system materials. **macOS 12–13** has a classic AppKit window with folder permissions under 搜索范围… (Search Scope). The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 
 ## Continue development with an AI agent
+
+Follow one query from a [ten-row EFU fixture](docs/handbook/example.efu) through indexing, ranking, and a native window. The [developer handbook in Chinese](docs/handbook/README.md) includes seven chapters, a [machine-readable task map](docs/handbook/routes.json), [performance experiments](docs/handbook/PERFORMANCE.md), and the [product site sources](site/README.md). [Download the current development ZIP](https://github.com/wondersus/Everything/archive/refs/heads/main.zip) for source and guides added after the release. The tagged archive preserves the original release source.
 
 Give your agent a task and the starter prompt. The guide walks it through a clean build, synthetic test data, the relevant code paths, and verification in a real macOS window. It includes an English starter prompt and tested commands. [AI developer guide](docs/AGENT_GUIDE.md) · [Repository agent instructions](AGENTS.md)
 

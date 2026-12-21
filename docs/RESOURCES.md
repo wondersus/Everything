@@ -40,6 +40,11 @@ shasum -a 256 -c SHA256SUMS
 
 | 文件 | 内容 |
 | --- | --- |
+| [分章手册](handbook/README.md) · [任务路线](handbook/routes.json) | 七章实现详解，按用户动作映射到源码、测试和验收条件 |
+| [示例 EFU](handbook/example.efu) · [检查器](../Tests/handbook.py) | 十行 UTF-8 清单与隔离的命令行验证 |
+| [优化实录](handbook/PERFORMANCE.md) · [历史样本](handbook/data/1.0.5.json) | 跨版本实测、退化场景与指标复算 |
+| [逐页差分](../Tests/benchmark_replay.py) · [内存探针](../Tests/open_memory.c) | 在相同快照、EFU 和查询序列上验证两个构建 |
+| [独立双语官网](../site/README.md) · [站点打包](../scripts/prepare-site.py) | 可公开的网页、样式、脚本、截图和视频，下载镜像由发行附件校验产生 |
 | [benchmarks.json](benchmarks.json) | 查询、排序与索引的测量结果 |
 | [ui-measurements.json](ui-measurements.json) | 侧栏、分栏、字形间距与对比度 |
 | [search-ui-iterations.json](search-ui-iterations.json) | 五轮界面优化与交替复测的采样 |

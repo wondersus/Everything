@@ -11,7 +11,7 @@ import tarfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIVATE_PARTS = {".git", ".build", ".toolchains", "target", "build", "design", ".ds_store"}
+PRIVATE_PARTS = {".git", ".build", ".toolchains", "target", "build", "design", ".ds_store", ".trae"}
 PRIVATE_SUFFIXES = {".ttf", ".ttc", ".otf", ".woff", ".woff2", ".db", ".sqlite",
                     ".sqlite3", ".dmg", ".zip", ".p12", ".pem", ".key", ".mobileprovision"}
 
@@ -20,7 +20,8 @@ def check_path(name):
     path = PurePosixPath(name)
     parts = tuple(p.lower() for p in path.parts)
     if (path.is_absolute() or not parts or ".." in parts or PRIVATE_PARTS.intersection(parts)
-            or parts[:2] == ("resources", "fonts") or path.suffix.lower() in PRIVATE_SUFFIXES
+            or parts[:2] == ("resources", "fonts") or parts[:3] == ("site", "public", "downloads")
+            or path.suffix.lower() in PRIVATE_SUFFIXES
             or any(p == ".env" or p.startswith(".env.") for p in parts)):
         raise ValueError(f"Private or invalid public path: {name}")
 

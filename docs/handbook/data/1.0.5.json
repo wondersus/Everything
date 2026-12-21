@@ -1,0 +1,3937 @@
+{
+  "baseline": "1.0.4",
+  "candidate": "1.0.5",
+  "status": "Historical observations on synthetic data. No private snapshot, absolute paths or app state.",
+  "rayon_threads": 4,
+  "search_columns": [
+    "hits",
+    "base_engine_median_ms",
+    "base_engine_p95_ms",
+    "candidate_engine_median_ms",
+    "candidate_engine_p95_ms",
+    "base_first_page_median_ms",
+    "candidate_first_page_median_ms"
+  ],
+  "search": {
+    "sample.db": {
+      "single": [
+        2,
+        2.2096,
+        3.627,
+        0.2158,
+        0.2566,
+        2.246,
+        0.2408
+      ],
+      "path": [
+        1,
+        1.147,
+        1.4891,
+        0.2241,
+        0.2572,
+        1.1788,
+        0.2468
+      ],
+      "word": [
+        6897,
+        2.8079,
+        4.1533,
+        1.1433,
+        1.4213,
+        2.9134,
+        1.2225
+      ],
+      "wide": [
+        193103,
+        7.7234,
+        9.5276,
+        7.5364,
+        8.9998,
+        7.862,
+        7.6841
+      ],
+      "cn": [
+        480,
+        1.5257,
+        2.1125,
+        0.1596,
+        0.2189,
+        1.6754,
+        0.2544
+      ],
+      "cn_extend": [
+        480,
+        1.3053,
+        1.8145,
+        0.0883,
+        0.11,
+        1.4163,
+        0.1592
+      ],
+      "cn_back": [
+        480,
+        1.3182,
+        2.1802,
+        0.0008,
+        0.0011,
+        1.4369,
+        0.0696
+      ],
+      "prefix": [
+        345,
+        2.3316,
+        2.9035,
+        0.7425,
+        0.948,
+        2.4424,
+        0.8388
+      ],
+      "extend": [
+        34,
+        0.1916,
+        0.204,
+        0.2031,
+        0.2751,
+        0.2303,
+        0.2374
+      ],
+      "back": [
+        345,
+        2.2412,
+        3.2747,
+        0.0005,
+        0.0011,
+        2.3458,
+        0.0678
+      ],
+      "doc": [
+        129,
+        6.0699,
+        7.5087,
+        0.6567,
+        0.7296,
+        6.1865,
+        0.7494
+      ],
+      "doc_exact": [
+        1,
+        3.1394,
+        4.1665,
+        0.0506,
+        0.0587,
+        3.1832,
+        0.073
+      ],
+      "ext": [
+        25000,
+        1.0625,
+        1.5404,
+        0.7893,
+        1.0507,
+        1.1865,
+        0.9013
+      ],
+      "path_filter": [
+        1,
+        43.0051,
+        47.603,
+        0.1646,
+        0.1946,
+        43.0619,
+        0.1996
+      ],
+      "path_folder": [
+        3,
+        42.9757,
+        47.8568,
+        1.2488,
+        1.3606,
+        43.0477,
+        1.3035
+      ],
+      "none": [
+        0,
+        1.081,
+        1.6089,
+        0.191,
+        0.2258,
+        1.1189,
+        0.2285
+      ],
+      "empty": [
+        209055,
+        0.9761,
+        1.0955,
+        0.9155,
+        1.0933,
+        1.0941,
+        1.0237
+      ]
+    },
+    "catalog.efu": {
+      "single": [
+        2,
+        4.4089,
+        4.7539,
+        0.2476,
+        0.3227,
+        4.4552,
+        0.2831
+      ],
+      "path": [
+        1,
+        2.739,
+        3.06,
+        0.2402,
+        0.2655,
+        2.7888,
+        0.2666
+      ],
+      "word": [
+        27500,
+        5.9932,
+        6.8435,
+        2.1726,
+        2.489,
+        6.1236,
+        2.2479
+      ],
+      "wide": [
+        27500,
+        6.2979,
+        6.7291,
+        1.961,
+        2.3692,
+        6.3978,
+        2.0395
+      ],
+      "cn": [
+        0,
+        3.1597,
+        3.522,
+        0.0643,
+        0.0798,
+        3.1974,
+        0.1012
+      ],
+      "cn_extend": [
+        0,
+        2.5993,
+        2.9319,
+        0.0184,
+        0.0305,
+        2.6461,
+        0.0359
+      ],
+      "cn_back": [
+        0,
+        2.6866,
+        2.92,
+        0.0008,
+        0.001,
+        2.7281,
+        0.0167
+      ],
+      "prefix": [
+        1000,
+        3.8619,
+        4.1725,
+        1.2371,
+        1.3462,
+        3.9495,
+        1.3103
+      ],
+      "extend": [
+        100,
+        0.2533,
+        0.3009,
+        0.2836,
+        0.3155,
+        0.3121,
+        0.3305
+      ],
+      "back": [
+        1000,
+        3.8883,
+        4.3345,
+        0.0006,
+        0.0011,
+        3.9868,
+        0.0531
+      ],
+      "doc": [
+        375,
+        17.8642,
+        19.4055,
+        1.2203,
+        1.4209,
+        17.955,
+        1.2874
+      ],
+      "doc_exact": [
+        1,
+        9.5425,
+        10.5784,
+        0.0539,
+        0.0612,
+        9.6034,
+        0.0742
+      ],
+      "ext": [
+        34381,
+        4.214,
+        4.4577,
+        1.2862,
+        1.4947,
+        4.3216,
+        1.3702
+      ],
+      "path_filter": [
+        2,
+        35.0534,
+        39.1617,
+        0.8834,
+        0.968,
+        35.1127,
+        0.9214
+      ],
+      "path_folder": [
+        5,
+        34.2916,
+        37.2954,
+        0.8881,
+        0.9629,
+        34.3621,
+        0.9401
+      ],
+      "none": [
+        0,
+        3.6863,
+        4.1943,
+        0.1866,
+        0.219,
+        3.7351,
+        0.2239
+      ],
+      "empty": [
+        275017,
+        10.3169,
+        10.546,
+        0.5331,
+        0.5627,
+        10.4126,
+        0.6189
+      ]
+    }
+  },
+  "memory_columns": [
+    "rss_MiB",
+    "peak_rss_MiB",
+    "footprint_MiB",
+    "engine_load_ms",
+    "entries"
+  ],
+  "memory": {
+    "sample.db": {
+      "old": [
+        [
+          59.328,
+          59.328,
+          33.001,
+          84.838,
+          209055
+        ],
+        [
+          59.328,
+          59.328,
+          33.016,
+          74.722,
+          209055
+        ],
+        [
+          59.375,
+          59.375,
+          33.063,
+          72.409,
+          209055
+        ],
+        [
+          59.328,
+          59.328,
+          33.016,
+          75.821,
+          209055
+        ],
+        [
+          59.281,
+          59.281,
+          32.97,
+          75.193,
+          209055
+        ]
+      ],
+      "new": [
+        [
+          52.359,
+          52.359,
+          26.11,
+          78.865,
+          209055
+        ],
+        [
+          52.312,
+          52.312,
+          26.048,
+          79.322,
+          209055
+        ],
+        [
+          52.297,
+          52.297,
+          26.048,
+          80.861,
+          209055
+        ],
+        [
+          52.312,
+          52.312,
+          26.048,
+          78.165,
+          209055
+        ],
+        [
+          52.25,
+          52.25,
+          26.001,
+          83.029,
+          209055
+        ]
+      ]
+    },
+    "catalog.efu": {
+      "old": [
+        [
+          211.312,
+          211.312,
+          182.157,
+          405.04,
+          275017
+        ],
+        [
+          211.672,
+          211.672,
+          182.485,
+          398.212,
+          275017
+        ],
+        [
+          210.594,
+          210.594,
+          181.407,
+          390.837,
+          275017
+        ],
+        [
+          210.562,
+          210.562,
+          181.376,
+          405.35,
+          275017
+        ],
+        [
+          211.062,
+          211.062,
+          181.892,
+          403.568,
+          275017
+        ]
+      ],
+      "new": [
+        [
+          99.547,
+          99.547,
+          70.407,
+          314.315,
+          275017
+        ],
+        [
+          99.406,
+          99.406,
+          70.251,
+          315.938,
+          275017
+        ],
+        [
+          99.125,
+          99.125,
+          69.985,
+          314.771,
+          275017
+        ],
+        [
+          99.203,
+          99.203,
+          70.048,
+          318.303,
+          275017
+        ],
+        [
+          99.922,
+          99.922,
+          70.766,
+          321.834,
+          275017
+        ]
+      ]
+    }
+  },
+  "windows": {
+    "old": {
+      "loadMS": 636.243667,
+      "os": "版本27.2.1（版号26B131）",
+      "processors": 12,
+      "samples": [
+        {
+          "backendMS": 8.379166,
+          "inputToDrawMS": 28.702958370558918,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 28.633333335164934
+        },
+        {
+          "backendMS": 7.421083,
+          "inputToDrawMS": 26.597000018227845,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 26.533666648902
+        },
+        {
+          "backendMS": 8.060082999999999,
+          "inputToDrawMS": 29.651125019881874,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.579916677903384
+        },
+        {
+          "backendMS": 7.964625,
+          "inputToDrawMS": 28.512791672255844,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 28.444499999750406
+        },
+        {
+          "backendMS": 7.660374999999999,
+          "inputToDrawMS": 29.610416677314788,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.548041697125882
+        },
+        {
+          "backendMS": 13.90075,
+          "inputToDrawMS": 34.13512499537319,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 34.070958325173706
+        },
+        {
+          "backendMS": 8.59675,
+          "inputToDrawMS": 31.629125005565584,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 31.570291670504957
+        },
+        {
+          "backendMS": 8.238583,
+          "inputToDrawMS": 29.951833304949105,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.84291664324701
+        },
+        {
+          "backendMS": 7.863042000000001,
+          "inputToDrawMS": 31.520958349574357,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 31.459583318792284
+        },
+        {
+          "backendMS": 7.7225,
+          "inputToDrawMS": 32.5187083799392,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 32.45383338071406
+        },
+        {
+          "backendMS": 7.476083,
+          "inputToDrawMS": 28.304875013418496,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 28.241166670341045
+        },
+        {
+          "backendMS": 7.570958,
+          "inputToDrawMS": 26.15954162320122,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 26.09624998876825
+        },
+        {
+          "backendMS": 7.3619580000000004,
+          "inputToDrawMS": 30.164499999955297,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 30.10341664776206
+        },
+        {
+          "backendMS": 7.781042,
+          "inputToDrawMS": 29.58329167449847,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.515916714444757
+        },
+        {
+          "backendMS": 7.132709,
+          "inputToDrawMS": 33.2587500452064,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 33.19237503455952
+        },
+        {
+          "backendMS": 7.915375000000001,
+          "inputToDrawMS": 32.8347499598749,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 32.7699999907054
+        },
+        {
+          "backendMS": 8.449,
+          "inputToDrawMS": 33.32141664577648,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 33.250999986194074
+        },
+        {
+          "backendMS": 7.79975,
+          "inputToDrawMS": 30.98083334043622,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 30.912333342712373
+        },
+        {
+          "backendMS": 7.693625,
+          "inputToDrawMS": 28.187416668515652,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 28.112916683312505
+        },
+        {
+          "backendMS": 7.920625,
+          "inputToDrawMS": 26.14741667639464,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 26.081208372488618
+        },
+        {
+          "backendMS": 4.685791,
+          "inputToDrawMS": 26.343250006902963,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.28433331847191
+        },
+        {
+          "backendMS": 4.527833,
+          "inputToDrawMS": 32.60787500767037,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 32.55166666349396
+        },
+        {
+          "backendMS": 4.762167000000001,
+          "inputToDrawMS": 31.46191668929532,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.398916675243527
+        },
+        {
+          "backendMS": 5.234209,
+          "inputToDrawMS": 32.69816667307168,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 32.62508334591985
+        },
+        {
+          "backendMS": 4.944625,
+          "inputToDrawMS": 27.718583354726434,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 27.654125005938113
+        },
+        {
+          "backendMS": 4.430916,
+          "inputToDrawMS": 29.344625014346093,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 29.281041643116623
+        },
+        {
+          "backendMS": 4.021542,
+          "inputToDrawMS": 29.456416668836027,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 29.385625035502017
+        },
+        {
+          "backendMS": 4.877875,
+          "inputToDrawMS": 33.380875014699996,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 33.31495833117515
+        },
+        {
+          "backendMS": 4.392334,
+          "inputToDrawMS": 29.29279167437926,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 29.22354167094454
+        },
+        {
+          "backendMS": 4.8155,
+          "inputToDrawMS": 30.965041660238057,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 30.892333306837827
+        },
+        {
+          "backendMS": 4.638541,
+          "inputToDrawMS": 25.738958327565342,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 25.669041671790183
+        },
+        {
+          "backendMS": 4.639959,
+          "inputToDrawMS": 33.41595834353939,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 33.356625004671514
+        },
+        {
+          "backendMS": 4.155875,
+          "inputToDrawMS": 31.706749985460192,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.616583350114524
+        },
+        {
+          "backendMS": 4.6195,
+          "inputToDrawMS": 31.207124993670732,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.138958351220936
+        },
+        {
+          "backendMS": 4.695666999999999,
+          "inputToDrawMS": 26.531666691880673,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.47070836974308
+        },
+        {
+          "backendMS": 4.382458,
+          "inputToDrawMS": 26.5637916745618,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.49312501307577
+        },
+        {
+          "backendMS": 4.468916,
+          "inputToDrawMS": 31.533791683614254,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.46008332259953
+        },
+        {
+          "backendMS": 4.476166999999999,
+          "inputToDrawMS": 28.802666696719825,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 28.73204165371135
+        },
+        {
+          "backendMS": 4.963292,
+          "inputToDrawMS": 29.52849998837337,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 29.46662501199171
+        },
+        {
+          "backendMS": 3.913334,
+          "inputToDrawMS": 31.73783334204927,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.669375021010637
+        },
+        {
+          "backendMS": 4.078792,
+          "inputToDrawMS": 31.848791637457907,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.774333328939974
+        },
+        {
+          "backendMS": 4.601958,
+          "inputToDrawMS": 30.617999960668385,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 30.55337496334687
+        },
+        {
+          "backendMS": 4.1388750000000005,
+          "inputToDrawMS": 32.020249986089766,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.96441667387262
+        },
+        {
+          "backendMS": 4.731375000000001,
+          "inputToDrawMS": 33.25512504670769,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 33.195666677784175
+        },
+        {
+          "backendMS": 4.281583,
+          "inputToDrawMS": 32.77420834638178,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 32.69366669701412
+        },
+        {
+          "backendMS": 4.803667,
+          "inputToDrawMS": 29.55916663631797,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 29.504125006496906
+        },
+        {
+          "backendMS": 4.6750419999999995,
+          "inputToDrawMS": 30.38437501527369,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 30.299791716970503
+        },
+        {
+          "backendMS": 4.660333,
+          "inputToDrawMS": 33.56191667262465,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 33.48283335799351
+        },
+        {
+          "backendMS": 4.651833,
+          "inputToDrawMS": 31.536375056020916,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.452500028535724
+        },
+        {
+          "backendMS": 3.847083,
+          "inputToDrawMS": 28.89333333587274,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 28.823708358686417
+        },
+        {
+          "backendMS": 4.328958,
+          "inputToDrawMS": 28.15779170487076,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 28.08766666566953
+        },
+        {
+          "backendMS": 4.442459,
+          "inputToDrawMS": 25.62645834404975,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 25.556666660122573
+        },
+        {
+          "backendMS": 4.5024169999999994,
+          "inputToDrawMS": 29.002958326600492,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 28.933083289302886
+        },
+        {
+          "backendMS": 4.247125,
+          "inputToDrawMS": 25.25766665348783,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 25.188875035382807
+        },
+        {
+          "backendMS": 3.728666,
+          "inputToDrawMS": 27.963416650891304,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 27.87458332022652
+        },
+        {
+          "backendMS": 4.403207999999999,
+          "inputToDrawMS": 24.864000035449862,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 24.78591667022556
+        },
+        {
+          "backendMS": 10.981458,
+          "inputToDrawMS": 38.09529164573178,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 37.97262499574572
+        },
+        {
+          "backendMS": 4.171458,
+          "inputToDrawMS": 28.43466668855399,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 28.361166652757674
+        },
+        {
+          "backendMS": 4.524875000000001,
+          "inputToDrawMS": 33.19516667397693,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 33.1356666283682
+        },
+        {
+          "backendMS": 4.094416,
+          "inputToDrawMS": 29.37966666650027,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 29.317708336748183
+        },
+        {
+          "backendMS": 7.858333,
+          "inputToDrawMS": 29.852500010747463,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.78329168399796
+        },
+        {
+          "backendMS": 7.105292,
+          "inputToDrawMS": 31.626583309844136,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.56679164385423
+        },
+        {
+          "backendMS": 7.173459,
+          "inputToDrawMS": 29.579416615888476,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.511124943383038
+        },
+        {
+          "backendMS": 7.6162920000000005,
+          "inputToDrawMS": 27.83512498717755,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 27.771666646003723
+        },
+        {
+          "backendMS": 7.66425,
+          "inputToDrawMS": 24.725374998524785,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 24.65508336899802
+        },
+        {
+          "backendMS": 7.413709,
+          "inputToDrawMS": 30.82458331482485,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.760916648432612
+        },
+        {
+          "backendMS": 7.4422500000000005,
+          "inputToDrawMS": 31.545249978080392,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.481708341743797
+        },
+        {
+          "backendMS": 7.800583,
+          "inputToDrawMS": 32.319958321750164,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 32.24074997706339
+        },
+        {
+          "backendMS": 8.075041,
+          "inputToDrawMS": 33.59712503151968,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 33.51025003939867
+        },
+        {
+          "backendMS": 7.879208,
+          "inputToDrawMS": 30.930583365261555,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.86329170037061
+        },
+        {
+          "backendMS": 7.838583999999999,
+          "inputToDrawMS": 31.686708331108093,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.627083371859044
+        },
+        {
+          "backendMS": 8.432291,
+          "inputToDrawMS": 35.67325003677979,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 35.618291702121496
+        },
+        {
+          "backendMS": 7.9817919999999996,
+          "inputToDrawMS": 29.826375015545636,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.76850001141429
+        },
+        {
+          "backendMS": 7.531542,
+          "inputToDrawMS": 33.801875018980354,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 33.72150001814589
+        },
+        {
+          "backendMS": 7.4337919999999995,
+          "inputToDrawMS": 30.988083337433636,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.914958333596587
+        },
+        {
+          "backendMS": 7.568292,
+          "inputToDrawMS": 31.06266667600721,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.987333331722766
+        },
+        {
+          "backendMS": 7.882709,
+          "inputToDrawMS": 29.582708317320794,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.517541639506817
+        },
+        {
+          "backendMS": 12.131916,
+          "inputToDrawMS": 36.045958288013935,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 35.96774995094165
+        },
+        {
+          "backendMS": 7.25075,
+          "inputToDrawMS": 28.516958351247013,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 28.451249992940575
+        },
+        {
+          "backendMS": 7.345375000000001,
+          "inputToDrawMS": 29.488208354450762,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.41783331334591
+        }
+      ],
+      "typingSamples": [
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 8.272125,
+            "inputToDrawMS": 39.46279169758782,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.4569166819565
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 7.7689580000000005,
+            "inputToDrawMS": 40.441208344418555,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.43629165971652
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 7.801458,
+            "inputToDrawMS": 39.33116665575653,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.32558331871405
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 7.936291999999999,
+            "inputToDrawMS": 40.43204162735492,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.42666667373851
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 7.338792000000001,
+            "inputToDrawMS": 39.172583317849785,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.16670830221847
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 8.231,
+            "inputToDrawMS": 40.75995832681656,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.75450001982972
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 8.421375,
+            "inputToDrawMS": 43.02366665797308,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 43.01637498429045
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 8.168833000000001,
+            "inputToDrawMS": 41.08562495093793,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 41.079708316829056
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 7.328167,
+            "inputToDrawMS": 37.32408332871273,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 37.319083348847926
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 8.014167,
+            "inputToDrawMS": 42.96120832441375,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 42.95587498927489
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 8.263416000000001,
+            "inputToDrawMS": 76.13041665172204,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.5007916376926
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 8.158957999999998,
+            "inputToDrawMS": 77.94741669204086,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 41.23804165283218
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 7.494834,
+            "inputToDrawMS": 70.28337504016235,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 33.581625029910356
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 8.972959000000001,
+            "inputToDrawMS": 74.25095833605155,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 37.46612503891811
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 8.413708000000002,
+            "inputToDrawMS": 75.21375000942498,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.48020831355825
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 7.074834,
+            "inputToDrawMS": 71.57341670244932,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 34.81116669718176
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 7.317375,
+            "inputToDrawMS": 70.32087503466755,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 34.0573750436306
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 7.838084,
+            "inputToDrawMS": 73.95074999658391,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 37.22141665639356
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 8.384291000000001,
+            "inputToDrawMS": 74.89500002702698,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.12987502897158
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 7.456583999999999,
+            "inputToDrawMS": 75.59358334401622,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.848624972160906
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 8.436041999999999,
+            "inputToDrawMS": 143.64399999612942,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.75825000088662
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 7.821750000000001,
+            "inputToDrawMS": 142.65233336482197,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.632625015452504
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 8.114125,
+            "inputToDrawMS": 142.8860416635871,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.98316662525758
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 7.826875,
+            "inputToDrawMS": 143.97045836085454,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.923250034917146
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 8.183292,
+            "inputToDrawMS": 139.26520833047107,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 37.52354165771976
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 7.695583,
+            "inputToDrawMS": 143.00066663417965,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.0604583080858
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 7.737667,
+            "inputToDrawMS": 139.14583332370967,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 34.04612495796755
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 7.685167,
+            "inputToDrawMS": 140.04258334171027,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 36.0824583331123
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 10.24575,
+            "inputToDrawMS": 146.11691667232662,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 43.151124962605536
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 8.004209,
+            "inputToDrawMS": 140.21087501896545,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.22462499374524
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 14.08825,
+            "inputToDrawMS": 354.7507083276287,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 42.591958364937454
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 14.330167,
+            "inputToDrawMS": 350.68229166790843,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.29833334404975
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 12.7775,
+            "inputToDrawMS": 349.61558337090537,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.22779166512191
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 14.429333000000002,
+            "inputToDrawMS": 351.11108334967867,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.7217083373107
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 13.162125,
+            "inputToDrawMS": 351.9288750248961,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 40.52041668910533
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 14.574333,
+            "inputToDrawMS": 351.45345830824226,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.01487500499934
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 13.521999999999998,
+            "inputToDrawMS": 352.2522083367221,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 40.97737499978393
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.554167,
+            "inputToDrawMS": 348.6575832939707,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 36.32216661935672
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 14.830458,
+            "inputToDrawMS": 354.1959166759625,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 41.88375000376254
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 14.750708,
+            "inputToDrawMS": 351.33233334636316,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 36.25308332266286
+          }
+        }
+      ],
+      "scrollDrawIntervalsMS": [
+        27.56937500089407,
+        8.796708367299289,
+        16.934624989517033,
+        17.26787502411753,
+        16.18716662051156,
+        16.988666669931263,
+        16.68245834298432,
+        17.005208355840296,
+        15.703000011853874,
+        17.043166619259864,
+        16.375708335544914,
+        16.95441670017317,
+        16.569375002291054,
+        16.559333307668567,
+        16.736166668124497,
+        16.818625037558377,
+        15.562458313070238,
+        17.83012499799952,
+        16.328208323102444,
+        16.99666667263955,
+        16.396208317019045,
+        17.1845416771248,
+        16.03883336065337,
+        19.63579165749252,
+        13.671624998096377,
+        17.196333326864988,
+        16.53695834102109,
+        16.72720833448693,
+        16.512124973814934,
+        16.461833321955055,
+        17.404750047717243,
+        16.6226250003092,
+        16.128124960232526,
+        16.22520835371688,
+        17.55508332280442,
+        16.370708355680108,
+        16.40270830830559,
+        16.885125020053238,
+        16.44933334318921,
+        16.921333328355104,
+        16.025249962694943,
+        17.137458373326808,
+        16.823874961119145,
+        16.667416668497026,
+        16.494000039529055,
+        17.13041664334014,
+        16.09320833813399,
+        17.028166679665446,
+        16.08120830496773,
+        17.08891667658463,
+        16.65825000964105,
+        16.777999990154058,
+        16.438666672911495,
+        16.81374997133389,
+        16.696875041816384,
+        16.423208289779723,
+        16.728500020690262,
+        16.899999987799674,
+        16.86779170995578,
+        16.54070831136778,
+        16.362958354875445,
+        16.86812494881451,
+        16.71570836333558,
+        16.379125008825213,
+        16.68633334338665,
+        16.942499962169677,
+        16.864208329934627,
+        16.531291708815843,
+        16.388583288062364,
+        16.81395835475996,
+        16.509041655808687,
+        16.80387504165992,
+        16.481458325870335,
+        17.13404164183885,
+        16.203916689846665,
+        16.786041669547558,
+        16.326958313584328,
+        17.33649999368936,
+        16.260208329185843,
+        17.503625014796853,
+        15.97020833287388,
+        16.60366664873436,
+        16.43133332254365,
+        16.88870834186673,
+        16.502458369359374,
+        16.83099998626858,
+        16.859291645232588,
+        16.51237503392622,
+        16.437583311926574,
+        16.843416669871658,
+        16.45233330782503,
+        17.0965000288561,
+        16.203416686039418,
+        16.984624962788075,
+        16.716958372853696,
+        16.864083299878985,
+        16.225999977905303,
+        16.894666710868478,
+        16.252624976914376,
+        17.28000002913177,
+        16.112166631501168,
+        16.75645832438022,
+        29.29312502965331,
+        10.354541649576277,
+        10.038624983280897,
+        17.330750008113682,
+        16.38670836109668,
+        16.69041666900739,
+        16.759624995756894,
+        19.403166661504656,
+        14.204124978277832,
+        16.80558337830007,
+        16.493541654199362,
+        16.580874973442405,
+        16.356500040274113,
+        16.75324997631833,
+        16.682958346791565,
+        16.683999972883612,
+        17.64408336021006,
+        16.09170832671225,
+        16.747291665524244,
+        16.3501666393131,
+        17.111250024754554,
+        16.374333354178816,
+        16.294458298943937,
+        17.096541647333652,
+        16.482000006362796,
+        16.893458378035575,
+        16.50404161773622,
+        16.75441669067368,
+        15.811083314474672,
+        17.206708376761526,
+        16.688874980900437,
+        16.619250003714114,
+        17.237791675142944,
+        16.167541674803942,
+        16.681374981999397,
+        16.662666632328182,
+        16.54200005577877,
+        17.19937496818602,
+        16.1447916761972,
+        16.830416687298566,
+        16.907208308111876,
+        16.597791691310704,
+        16.350124962627888,
+        17.077041673474014,
+        16.277916671242565,
+        16.86895830789581,
+        16.436416713986546,
+        16.882958298083395,
+        16.484583320561796,
+        16.747416695579886,
+        16.7574166553095,
+        16.842541692312807,
+        16.55604166444391,
+        14.948999974876642,
+        18.143083318136632,
+        16.834458336234093,
+        16.73833333188668,
+        16.56741666374728,
+        16.43441669875756,
+        17.04516663448885,
+        16.499666671734303,
+        16.620666661765426,
+        16.33662503445521,
+        17.129083338659257,
+        16.35979162529111,
+        16.80995838250965,
+        16.642500006128103,
+        16.7591666104272,
+        17.07837503636256,
+        16.238458338193595,
+        16.405750007834285,
+        16.921125003136694,
+        16.426208312623203,
+        16.9894999708049,
+        16.439208353403956,
+        16.905374999623746
+      ]
+    },
+    "new": {
+      "loadMS": 386.950084,
+      "os": "版本27.2.1（版号26B131）",
+      "processors": 12,
+      "samples": [
+        {
+          "backendMS": 2.3088330000000004,
+          "inputToDrawMS": 34.09554163226858,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 34.02679163264111
+        },
+        {
+          "backendMS": 2.2817499999999997,
+          "inputToDrawMS": 31.78220830159262,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 31.699166633188725
+        },
+        {
+          "backendMS": 2.421458,
+          "inputToDrawMS": 29.91895831655711,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.853250016458333
+        },
+        {
+          "backendMS": 2.318792,
+          "inputToDrawMS": 28.988833364564925,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 28.930625005159527
+        },
+        {
+          "backendMS": 2.817334,
+          "inputToDrawMS": 27.121250052005053,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 27.062375040259212
+        },
+        {
+          "backendMS": 2.375125,
+          "inputToDrawMS": 29.903708316851407,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.840499977581203
+        },
+        {
+          "backendMS": 2.300125,
+          "inputToDrawMS": 29.615083360113204,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.549500031862408
+        },
+        {
+          "backendMS": 2.543166,
+          "inputToDrawMS": 31.093041645362973,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 31.02749999379739
+        },
+        {
+          "backendMS": 2.324834,
+          "inputToDrawMS": 29.637833358719945,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.559958376921713
+        },
+        {
+          "backendMS": 2.287917,
+          "inputToDrawMS": 30.342958285473287,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 30.281458341050893
+        },
+        {
+          "backendMS": 2.2726669999999998,
+          "inputToDrawMS": 29.175833333283663,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.10983335459605
+        },
+        {
+          "backendMS": 2.63625,
+          "inputToDrawMS": 30.7394583360292,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 30.667416634969413
+        },
+        {
+          "backendMS": 4.627083,
+          "inputToDrawMS": 35.476083343382925,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 35.36633332259953
+        },
+        {
+          "backendMS": 2.3032909999999998,
+          "inputToDrawMS": 32.396874972619116,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 32.34179166611284
+        },
+        {
+          "backendMS": 2.349209,
+          "inputToDrawMS": 25.359124992974102,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 25.282291637267917
+        },
+        {
+          "backendMS": 2.2490840000000003,
+          "inputToDrawMS": 27.38912496715784,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 27.33079163590446
+        },
+        {
+          "backendMS": 2.336833,
+          "inputToDrawMS": 24.97687505092472,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 24.90620838943869
+        },
+        {
+          "backendMS": 5.910167,
+          "inputToDrawMS": 31.89933334942907,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 31.784833350684494
+        },
+        {
+          "backendMS": 5.374167,
+          "inputToDrawMS": 30.316458374727517,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 30.254958372097462
+        },
+        {
+          "backendMS": 2.29625,
+          "inputToDrawMS": 29.849375016056,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.78145837550983
+        },
+        {
+          "backendMS": 1.22725,
+          "inputToDrawMS": 32.619583362247795,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 32.56116667762399
+        },
+        {
+          "backendMS": 1.1937499999999999,
+          "inputToDrawMS": 28.41720834840089,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 28.350041655357927
+        },
+        {
+          "backendMS": 1.2885,
+          "inputToDrawMS": 30.43629165040329,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 30.36999999312684
+        },
+        {
+          "backendMS": 1.2953750000000002,
+          "inputToDrawMS": 33.22533337632194,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 33.15783338621259
+        },
+        {
+          "backendMS": 1.204667,
+          "inputToDrawMS": 25.422708364203572,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 25.348875031340867
+        },
+        {
+          "backendMS": 1.3668339999999999,
+          "inputToDrawMS": 28.52808334864676,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 28.4607500070706
+        },
+        {
+          "backendMS": 1.436959,
+          "inputToDrawMS": 26.515416684560478,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.453625003341585
+        },
+        {
+          "backendMS": 1.2830840000000001,
+          "inputToDrawMS": 29.10804166458547,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 29.030583333224058
+        },
+        {
+          "backendMS": 1.1440000000000001,
+          "inputToDrawMS": 32.90824999567121,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 32.8400416765362
+        },
+        {
+          "backendMS": 1.22475,
+          "inputToDrawMS": 27.86558330990374,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 27.801833348348737
+        },
+        {
+          "backendMS": 1.266334,
+          "inputToDrawMS": 30.116208305116743,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 30.050291621591896
+        },
+        {
+          "backendMS": 3.748,
+          "inputToDrawMS": 38.36770833004266,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 38.210875005461276
+        },
+        {
+          "backendMS": 1.2229999999999999,
+          "inputToDrawMS": 31.918666674755514,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.852291664108634
+        },
+        {
+          "backendMS": 1.417125,
+          "inputToDrawMS": 28.370250016450882,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 28.294166666455567
+        },
+        {
+          "backendMS": 1.2417909999999999,
+          "inputToDrawMS": 26.184958347585052,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.117958361282945
+        },
+        {
+          "backendMS": 1.4258330000000001,
+          "inputToDrawMS": 30.143916665110737,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 30.05374997155741
+        },
+        {
+          "backendMS": 3.179625,
+          "inputToDrawMS": 31.903250026516616,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.773041700944304
+        },
+        {
+          "backendMS": 1.2598340000000001,
+          "inputToDrawMS": 31.58320829970762,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.511416658759117
+        },
+        {
+          "backendMS": 1.246,
+          "inputToDrawMS": 30.12841666350141,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 30.04625003086403
+        },
+        {
+          "backendMS": 1.2667920000000001,
+          "inputToDrawMS": 29.184666636865586,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 29.109374969266355
+        },
+        {
+          "backendMS": 2.311667,
+          "inputToDrawMS": 30.075083312112838,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 30.01470834715292
+        },
+        {
+          "backendMS": 2.141709,
+          "inputToDrawMS": 25.57658334262669,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 25.491583335679024
+        },
+        {
+          "backendMS": 2.761166,
+          "inputToDrawMS": 32.49141667038202,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 32.430750026833266
+        },
+        {
+          "backendMS": 2.421,
+          "inputToDrawMS": 33.07937498902902,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 33.00462500192225
+        },
+        {
+          "backendMS": 2.1532500000000003,
+          "inputToDrawMS": 30.0595416338183,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 29.9947916646488
+        },
+        {
+          "backendMS": 2.606791,
+          "inputToDrawMS": 30.346166691742837,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 30.287583358585835
+        },
+        {
+          "backendMS": 2.436125,
+          "inputToDrawMS": 31.080208311323076,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.016833323519677
+        },
+        {
+          "backendMS": 2.1624169999999996,
+          "inputToDrawMS": 29.99929164070636,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 29.936291626654565
+        },
+        {
+          "backendMS": 1.963959,
+          "inputToDrawMS": 29.171750007662922,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 29.10287497797981
+        },
+        {
+          "backendMS": 2.694792,
+          "inputToDrawMS": 31.503458332736045,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.43166669178754
+        },
+        {
+          "backendMS": 1.8735,
+          "inputToDrawMS": 31.412333366461098,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.349249999038875
+        },
+        {
+          "backendMS": 2.849167,
+          "inputToDrawMS": 33.38937496300787,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 33.32204167963937
+        },
+        {
+          "backendMS": 2.128167,
+          "inputToDrawMS": 26.42600005492568,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.34170837700367
+        },
+        {
+          "backendMS": 2.3736249999999997,
+          "inputToDrawMS": 29.18587502790615,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 29.118875041604042
+        },
+        {
+          "backendMS": 6.739333,
+          "inputToDrawMS": 33.657125022727996,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 33.54099998250604
+        },
+        {
+          "backendMS": 2.364166,
+          "inputToDrawMS": 28.743833303451538,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 28.668416664004326
+        },
+        {
+          "backendMS": 3.160041,
+          "inputToDrawMS": 27.235791669227183,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 27.16520836111158
+        },
+        {
+          "backendMS": 2.7339170000000004,
+          "inputToDrawMS": 29.28829164011404,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 29.221083328593522
+        },
+        {
+          "backendMS": 8.447750000000001,
+          "inputToDrawMS": 32.917916658334434,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 32.80250000534579
+        },
+        {
+          "backendMS": 2.431834,
+          "inputToDrawMS": 32.366625033318996,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 32.29270834708586
+        },
+        {
+          "backendMS": 2.11925,
+          "inputToDrawMS": 31.103666697163135,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.033208360895514
+        },
+        {
+          "backendMS": 2.072667,
+          "inputToDrawMS": 26.38320834375918,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 26.319458323996514
+        },
+        {
+          "backendMS": 2.174917,
+          "inputToDrawMS": 29.78729165624827,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.723541636485606
+        },
+        {
+          "backendMS": 2.1915,
+          "inputToDrawMS": 29.238999995868653,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.173791699577123
+        },
+        {
+          "backendMS": 2.038542,
+          "inputToDrawMS": 29.664999980013818,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.590041667688638
+        },
+        {
+          "backendMS": 2.185916,
+          "inputToDrawMS": 33.809499989729375,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 33.74099999200553
+        },
+        {
+          "backendMS": 2.289583,
+          "inputToDrawMS": 30.724666663445532,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.652916699182242
+        },
+        {
+          "backendMS": 2.148166,
+          "inputToDrawMS": 33.67124998476356,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 33.603166637476534
+        },
+        {
+          "backendMS": 2.5775419999999998,
+          "inputToDrawMS": 27.36949996324256,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 27.295416628476232
+        },
+        {
+          "backendMS": 2.2633330000000003,
+          "inputToDrawMS": 30.177791661117226,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.101249983999878
+        },
+        {
+          "backendMS": 2.1931670000000003,
+          "inputToDrawMS": 29.526333324611187,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.459166689775884
+        },
+        {
+          "backendMS": 2.113167,
+          "inputToDrawMS": 30.90341662755236,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.81933333305642
+        },
+        {
+          "backendMS": 2.03275,
+          "inputToDrawMS": 29.218999959994107,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.152708302717656
+        },
+        {
+          "backendMS": 2.1062920000000003,
+          "inputToDrawMS": 27.75170828681439,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 27.68454165197909
+        },
+        {
+          "backendMS": 2.043458,
+          "inputToDrawMS": 23.868458345532417,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 23.804541677236557
+        },
+        {
+          "backendMS": 8.762832999999999,
+          "inputToDrawMS": 36.64470830699429,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 36.52695834171027
+        },
+        {
+          "backendMS": 2.0572500000000002,
+          "inputToDrawMS": 28.96850003162399,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 28.907250030897558
+        },
+        {
+          "backendMS": 2.101333,
+          "inputToDrawMS": 29.614458326250315,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.548624996095896
+        },
+        {
+          "backendMS": 2.175709,
+          "inputToDrawMS": 29.152083327062428,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 29.08166666748002
+        },
+        {
+          "backendMS": 2.072666,
+          "inputToDrawMS": 29.037833330221474,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 28.964458324480802
+        }
+      ],
+      "typingSamples": [
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 6.282458,
+            "inputToDrawMS": 44.66062498977408,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 44.65354169951752
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.257792,
+            "inputToDrawMS": 39.75325002102181,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.74700003163889
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.543917,
+            "inputToDrawMS": 43.317875009961426,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 43.31145837204531
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.1960830000000002,
+            "inputToDrawMS": 41.73295834334567,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 41.72691667918116
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.4728329999999996,
+            "inputToDrawMS": 35.260750039014965,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 35.254958318546414
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.53775,
+            "inputToDrawMS": 43.71875000651926,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 43.71254163561389
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.444167,
+            "inputToDrawMS": 36.290041636675596,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 36.28195833880454
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.493459,
+            "inputToDrawMS": 44.07816665479913,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 44.0710416296497
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.9355420000000003,
+            "inputToDrawMS": 40.384374966379255,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 40.37758329650387
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.312708,
+            "inputToDrawMS": 41.66925000026822,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 41.66291665751487
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.540375,
+            "inputToDrawMS": 73.9935000310652,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 37.354791653342545
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.202292,
+            "inputToDrawMS": 74.80145833687857,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.00741664599627
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.449125,
+            "inputToDrawMS": 77.3863333160989,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 40.72833334794268
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.292083,
+            "inputToDrawMS": 75.38333331467584,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.83775002416223
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.581875,
+            "inputToDrawMS": 73.08283331803977,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 36.38445830438286
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.411709,
+            "inputToDrawMS": 75.64541668398306,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.81679166806862
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.4717089999999997,
+            "inputToDrawMS": 76.05008332757279,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.280249970033765
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.274833,
+            "inputToDrawMS": 72.9453333769925,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 35.81295837648213
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.514708,
+            "inputToDrawMS": 76.509291655384,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.883874997030944
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.160542,
+            "inputToDrawMS": 75.21325000561774,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.4171666810289
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.670416,
+            "inputToDrawMS": 142.62100000632927,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.73583331005648
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.2101249999999997,
+            "inputToDrawMS": 144.1304583568126,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.16487504122779
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.824417,
+            "inputToDrawMS": 141.65475004119799,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 37.84404171165079
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.280916,
+            "inputToDrawMS": 141.63191668922082,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 37.65962499892339
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.679291,
+            "inputToDrawMS": 146.55450003920123,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 42.648041679058224
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.3028329999999997,
+            "inputToDrawMS": 137.92149996152148,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 34.99037498841062
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.9895,
+            "inputToDrawMS": 143.00637500127777,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.13341666338965
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.534,
+            "inputToDrawMS": 144.87454167101532,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.89537501567975
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.428708,
+            "inputToDrawMS": 142.5384166650474,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.83966668602079
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.44425,
+            "inputToDrawMS": 135.94283332349733,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 33.09333330253139
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.6514169999999995,
+            "inputToDrawMS": 350.4457083181478,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.05266668880358
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.3222499999999995,
+            "inputToDrawMS": 352.1106250118464,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.62149999663234
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.4789579999999996,
+            "inputToDrawMS": 351.24200000427663,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.835624978877604
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.774166,
+            "inputToDrawMS": 358.01720834570006,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 43.13141666352749
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.127375,
+            "inputToDrawMS": 353.3117916667834,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.33379165735096
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 3.12275,
+            "inputToDrawMS": 351.96220834041014,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.44695834070444
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 8.180959,
+            "inputToDrawMS": 361.6677916725166,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 47.80391667736694
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 6.459625,
+            "inputToDrawMS": 358.41683333273977,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 47.08250000840053
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 8.228834,
+            "inputToDrawMS": 352.2886666469276,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.538166671060026
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 9.204667,
+            "inputToDrawMS": 354.40537496469915,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 42.06354165216908
+          }
+        }
+      ],
+      "scrollDrawIntervalsMS": [
+        22.976333333645016,
+        13.255208323244005,
+        17.235583334695548,
+        16.85254165204242,
+        16.647458367515355,
+        17.05716666765511,
+        16.260999953374267,
+        16.298375034239143,
+        16.5184999932535,
+        17.220833338797092,
+        15.466041630133986,
+        17.7663333597593,
+        17.344958323519677,
+        14.833500026725233,
+        18.282333330716938,
+        16.054041625466198,
+        15.198458335362375,
+        16.234708367846906,
+        18.835833354387432,
+        16.35883329436183,
+        15.7945416867733,
+        15.467541641555727,
+        19.225125026423484,
+        14.615916647017002,
+        17.13254168862477,
+        15.685833292081952,
+        18.819125019945204,
+        15.889916685409844,
+        16.546541650313884,
+        15.637166681699455,
+        18.163666652981192,
+        16.866666672285646,
+        17.11583335418254,
+        16.10370830167085,
+        16.904791700653732,
+        16.341958311386406,
+        17.54370832350105,
+        14.524333353620023,
+        18.291208310984075,
+        16.11766667338088,
+        16.02350000757724,
+        15.770166646689177,
+        18.67399999173358,
+        16.191916714888066,
+        16.253166657406837,
+        15.7317083212547,
+        18.035250017419457,
+        17.060999991372228,
+        17.100750003010035,
+        14.231375011149794,
+        18.031708314083517,
+        16.752999974414706,
+        17.48129166662693,
+        16.399208339862525,
+        16.922083334065974,
+        15.896041702944785,
+        17.825374961830676,
+        14.087458373978734,
+        18.32191663561389,
+        16.695833357516676,
+        16.554833331611007,
+        15.688583313021809,
+        17.288833332713693,
+        16.897333320230246,
+        15.946541680023074,
+        15.804916678462178,
+        18.627916637342423,
+        16.23991667293012,
+        16.58704166766256,
+        15.382791694719344,
+        18.763249972835183,
+        16.459125035908073,
+        16.809291613753885,
+        14.870916667860001,
+        19.181916664820164,
+        15.649708337150514,
+        17.480708367656916,
+        14.228166663087904,
+        18.998041632585227,
+        16.293541702907532,
+        16.07208332279697,
+        15.002041647676378,
+        19.22679168637842,
+        15.911999973468482,
+        15.982541721314192,
+        16.047041630372405,
+        18.33233336219564,
+        16.335749998688698,
+        15.877208323217928,
+        16.523916681762785,
+        17.92429166380316,
+        16.83291664812714,
+        14.840750023722649,
+        18.71195831336081,
+        16.712791635654867,
+        16.15537505131215,
+        16.394166625104845,
+        15.422541706357151,
+        18.166624999139458,
+        16.76095830043778,
+        16.56666665803641,
+        14.870375045575202,
+        26.24962496338412,
+        12.887666700407863,
+        11.636458337306976,
+        16.384708287660033,
+        18.593624990899116,
+        16.616458364296705,
+        16.14083332242444,
+        14.969791693147272,
+        18.085708317812532,
+        16.317791654728353,
+        16.396208317019045,
+        15.840416715946048,
+        18.84933328256011,
+        16.998250037431717,
+        16.361916670575738,
+        14.895375003106892,
+        17.747916630469263,
+        17.444375029299408,
+        16.33750001201406,
+        16.758999961894006,
+        16.831041662953794,
+        15.758666675537825,
+        17.068125016521662,
+        14.88816668279469,
+        18.965708324685693,
+        15.728041646070778,
+        16.405500005930662,
+        15.342291677370667,
+        18.395791645161808,
+        16.2761666579172,
+        17.808833334129304,
+        14.53416666481644,
+        17.400458338670433,
+        17.63379166368395,
+        15.581333369482309,
+        16.089749988168478,
+        17.910916649270803,
+        16.589000006206334,
+        17.13083335198462,
+        14.656166662462056,
+        18.390749988611788,
+        16.66670833947137,
+        16.02649997221306,
+        15.951458364725113,
+        18.223958322778344,
+        17.25245831767097,
+        16.42595836892724,
+        14.521541655994952,
+        18.029666680376977,
+        16.87283330829814,
+        17.387749976478517,
+        16.412791679613292,
+        17.19045836944133,
+        14.38499998766929,
+        18.26508331578225,
+        14.818416675552726,
+        18.29158334294334,
+        16.391916666179895,
+        15.886250010225922,
+        16.120958316605538,
+        18.280916672665626,
+        17.07816665293649,
+        16.69491664506495,
+        14.368500036653131,
+        19.18583334190771,
+        16.271583328489214,
+        16.625916643533856,
+        14.837041671853513,
+        18.33137503126636,
+        17.132749955635518,
+        16.711875039618462,
+        15.989791660103947,
+        17.485124990344048,
+        15.946083352901042,
+        16.115874983370304,
+        15.542791632469743
+      ]
+    },
+    "foreground": {
+      "loadMS": 463.653958,
+      "os": "版本27.2.1（版号26B131）",
+      "processors": 12,
+      "samples": [
+        {
+          "backendMS": 2.29175,
+          "inputToDrawMS": 24.98633333016187,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 24.922166659962386
+        },
+        {
+          "backendMS": 2.209375,
+          "inputToDrawMS": 24.02099996106699,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 23.949291615281254
+        },
+        {
+          "backendMS": 2.091916,
+          "inputToDrawMS": 29.89108336623758,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.827541671693325
+        },
+        {
+          "backendMS": 3.506375,
+          "inputToDrawMS": 31.76033333875239,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 31.577125017065555
+        },
+        {
+          "backendMS": 2.261791,
+          "inputToDrawMS": 24.515958328265697,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 24.451708362903446
+        },
+        {
+          "backendMS": 2.191125,
+          "inputToDrawMS": 26.99983329512179,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 26.939208328258246
+        },
+        {
+          "backendMS": 2.260167,
+          "inputToDrawMS": 26.76937502110377,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 26.702000002842396
+        },
+        {
+          "backendMS": 2.220208,
+          "inputToDrawMS": 30.435708293225616,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 30.36337497178465
+        },
+        {
+          "backendMS": 2.211875,
+          "inputToDrawMS": 25.95737500814721,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 25.87941667297855
+        },
+        {
+          "backendMS": 2.473875,
+          "inputToDrawMS": 26.025333325378597,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 25.9657499846071
+        },
+        {
+          "backendMS": 2.295709,
+          "inputToDrawMS": 26.144375035073608,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 26.074541674461216
+        },
+        {
+          "backendMS": 4.010292000000001,
+          "inputToDrawMS": 33.43366668559611,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 33.32787501858547
+        },
+        {
+          "backendMS": 2.1713750000000003,
+          "inputToDrawMS": 29.23016669228673,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.151416674721986
+        },
+        {
+          "backendMS": 2.242,
+          "inputToDrawMS": 30.282541643828154,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 30.21687502041459
+        },
+        {
+          "backendMS": 2.2210419999999997,
+          "inputToDrawMS": 29.87791661871597,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 29.799541633110493
+        },
+        {
+          "backendMS": 2.476333,
+          "inputToDrawMS": 27.197958319447935,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 27.12820831220597
+        },
+        {
+          "backendMS": 2.0642910000000003,
+          "inputToDrawMS": 27.501333330292255,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 27.438791643362492
+        },
+        {
+          "backendMS": 2.1467080000000003,
+          "inputToDrawMS": 26.736291649285704,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 26.670749997720122
+        },
+        {
+          "backendMS": 2.6484159999999997,
+          "inputToDrawMS": 28.52412505308166,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 28.459291672334075
+        },
+        {
+          "backendMS": 2.2104160000000004,
+          "inputToDrawMS": 27.389249997213483,
+          "query": "report",
+          "rows": 27500,
+          "submissionToDrawMS": 27.325999981258065
+        },
+        {
+          "backendMS": 1.202291,
+          "inputToDrawMS": 26.637833332642913,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.572791684884578
+        },
+        {
+          "backendMS": 1.254166,
+          "inputToDrawMS": 26.241166633553803,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.140041649341583
+        },
+        {
+          "backendMS": 1.132,
+          "inputToDrawMS": 26.801083353348076,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.739375025499612
+        },
+        {
+          "backendMS": 1.113417,
+          "inputToDrawMS": 25.523958320263773,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 25.460499979089946
+        },
+        {
+          "backendMS": 1.112833,
+          "inputToDrawMS": 26.432916696649045,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.36745834024623
+        },
+        {
+          "backendMS": 1.2685000000000002,
+          "inputToDrawMS": 25.41945833945647,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 25.368833332322538
+        },
+        {
+          "backendMS": 2.90225,
+          "inputToDrawMS": 35.684250004123896,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 35.53875000216067
+        },
+        {
+          "backendMS": 1.1875,
+          "inputToDrawMS": 27.42504165507853,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 27.36025000922382
+        },
+        {
+          "backendMS": 1.214584,
+          "inputToDrawMS": 27.161208330653608,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 27.088041650131345
+        },
+        {
+          "backendMS": 2.7928330000000003,
+          "inputToDrawMS": 33.929708355572075,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 33.84687501238659
+        },
+        {
+          "backendMS": 1.2704170000000001,
+          "inputToDrawMS": 31.250083353370428,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 31.184416671749204
+        },
+        {
+          "backendMS": 1.2265,
+          "inputToDrawMS": 27.017374988645315,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.954333297908306
+        },
+        {
+          "backendMS": 1.341167,
+          "inputToDrawMS": 25.497291702777147,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 25.43695835629478
+        },
+        {
+          "backendMS": 1.167208,
+          "inputToDrawMS": 30.59991664486006,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 30.541416665073484
+        },
+        {
+          "backendMS": 1.226417,
+          "inputToDrawMS": 26.590916677378118,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 26.5196249820292
+        },
+        {
+          "backendMS": 1.129416,
+          "inputToDrawMS": 23.960333317518234,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 23.888583353254944
+        },
+        {
+          "backendMS": 1.2082499999999998,
+          "inputToDrawMS": 24.022541707381606,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 23.95879168761894
+        },
+        {
+          "backendMS": 3.348458,
+          "inputToDrawMS": 28.398791677318513,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 28.27520831488073
+        },
+        {
+          "backendMS": 3.708833,
+          "inputToDrawMS": 32.22504165023565,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 32.11349999764934
+        },
+        {
+          "backendMS": 1.2792089999999998,
+          "inputToDrawMS": 28.288041648920625,
+          "query": "ext:swift",
+          "rows": 34381,
+          "submissionToDrawMS": 28.202000015880913
+        },
+        {
+          "backendMS": 1.971792,
+          "inputToDrawMS": 26.165166636928916,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.09462500549853
+        },
+        {
+          "backendMS": 2.06375,
+          "inputToDrawMS": 26.181416702456772,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.113875035662204
+        },
+        {
+          "backendMS": 2.196875,
+          "inputToDrawMS": 26.178125001024455,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.101583382114768
+        },
+        {
+          "backendMS": 2.161042,
+          "inputToDrawMS": 32.66745834844187,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 32.592458359431475
+        },
+        {
+          "backendMS": 2.221916,
+          "inputToDrawMS": 28.950625041034073,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 28.883291699457914
+        },
+        {
+          "backendMS": 2.169708,
+          "inputToDrawMS": 23.362791689578444,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 23.302333371248096
+        },
+        {
+          "backendMS": 2.298417,
+          "inputToDrawMS": 32.01662498759106,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.946874980349094
+        },
+        {
+          "backendMS": 2.107583,
+          "inputToDrawMS": 26.416499982587993,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.335374976042658
+        },
+        {
+          "backendMS": 2.1077909999999997,
+          "inputToDrawMS": 25.743833335582167,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 25.669833354186267
+        },
+        {
+          "backendMS": 2.131958,
+          "inputToDrawMS": 27.12004166096449,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 27.041624998673797
+        },
+        {
+          "backendMS": 4.10475,
+          "inputToDrawMS": 34.69000000040978,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 34.61987501941621
+        },
+        {
+          "backendMS": 1.9512500000000002,
+          "inputToDrawMS": 27.671499992720783,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 27.599458349868655
+        },
+        {
+          "backendMS": 2.470875,
+          "inputToDrawMS": 26.215833378955722,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.138958346564323
+        },
+        {
+          "backendMS": 5.4806669999999995,
+          "inputToDrawMS": 32.329624984413385,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 32.188291661441326
+        },
+        {
+          "backendMS": 2.440417,
+          "inputToDrawMS": 31.461666629184037,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.385083333589137
+        },
+        {
+          "backendMS": 2.335208,
+          "inputToDrawMS": 28.019083314575255,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 27.951166674029082
+        },
+        {
+          "backendMS": 2.272167,
+          "inputToDrawMS": 28.336499992292374,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 28.2619166537188
+        },
+        {
+          "backendMS": 2.141,
+          "inputToDrawMS": 26.936208363622427,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.869249995797873
+        },
+        {
+          "backendMS": 2.260917,
+          "inputToDrawMS": 26.578999997582287,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 26.508750044740736
+        },
+        {
+          "backendMS": 4.426,
+          "inputToDrawMS": 31.22295835055411,
+          "query": "regex:^entry-00",
+          "rows": 10000,
+          "submissionToDrawMS": 31.152333307545632
+        },
+        {
+          "backendMS": 2.169708,
+          "inputToDrawMS": 23.0600000359118,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 22.984708368312567
+        },
+        {
+          "backendMS": 2.178416,
+          "inputToDrawMS": 30.57312499731779,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.499999993480742
+        },
+        {
+          "backendMS": 2.31875,
+          "inputToDrawMS": 30.904208368156105,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.83950001746416
+        },
+        {
+          "backendMS": 7.892290999999999,
+          "inputToDrawMS": 31.55991667881608,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.494458322413266
+        },
+        {
+          "backendMS": 2.2785420000000003,
+          "inputToDrawMS": 31.085250026080757,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.02295834105462
+        },
+        {
+          "backendMS": 2.178834,
+          "inputToDrawMS": 26.44541661720723,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 26.372416643425822
+        },
+        {
+          "backendMS": 2.509,
+          "inputToDrawMS": 27.14654168812558,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 27.085333305876702
+        },
+        {
+          "backendMS": 1.8602910000000001,
+          "inputToDrawMS": 24.92875000461936,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 24.85945832449943
+        },
+        {
+          "backendMS": 8.187583,
+          "inputToDrawMS": 30.81216663122177,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 30.68549995077774
+        },
+        {
+          "backendMS": 4.4355,
+          "inputToDrawMS": 31.723749998491257,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.60808334359899
+        },
+        {
+          "backendMS": 2.11475,
+          "inputToDrawMS": 24.0139999659732,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 23.93466664943844
+        },
+        {
+          "backendMS": 2.252583,
+          "inputToDrawMS": 26.188625022768974,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 26.129333360586315
+        },
+        {
+          "backendMS": 6.612292,
+          "inputToDrawMS": 36.66495834477246,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 36.56687500188127
+        },
+        {
+          "backendMS": 2.1985419999999998,
+          "inputToDrawMS": 31.107125047128648,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 31.03883337462321
+        },
+        {
+          "backendMS": 2.1696660000000003,
+          "inputToDrawMS": 26.28004166763276,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 26.216083322651684
+        },
+        {
+          "backendMS": 3.859959,
+          "inputToDrawMS": 27.99158333800733,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 27.899958367925137
+        },
+        {
+          "backendMS": 2.123042,
+          "inputToDrawMS": 29.030458303168416,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 28.966208337806165
+        },
+        {
+          "backendMS": 2.360334,
+          "inputToDrawMS": 27.78449998004362,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 27.7106249704957
+        },
+        {
+          "backendMS": 2.0565409999999997,
+          "inputToDrawMS": 26.565124979242682,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 26.494291669223458
+        },
+        {
+          "backendMS": 2.1705409999999996,
+          "inputToDrawMS": 26.843333325814456,
+          "query": "entry",
+          "rows": 27500,
+          "submissionToDrawMS": 26.769999996758997
+        }
+      ],
+      "typingSamples": [
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.542542,
+            "inputToDrawMS": 42.368708294816315,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 42.362041654996574
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.449458,
+            "inputToDrawMS": 35.49520834349096,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 35.48829164355993
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.651541,
+            "inputToDrawMS": 41.013333306182176,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 41.00629163440317
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.316542,
+            "inputToDrawMS": 39.893208362627774,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 39.88316666800529
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.21775,
+            "inputToDrawMS": 41.1209583398886,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 41.11370834289119
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.237167,
+            "inputToDrawMS": 34.35249999165535,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 34.34620832558721
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.461459,
+            "inputToDrawMS": 41.41950001940131,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 41.413416678551584
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.2164580000000003,
+            "inputToDrawMS": 40.04300001543015,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.03633331740275
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.427458,
+            "inputToDrawMS": 39.24083331367001,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.23537494847551
+          }
+        },
+        {
+          "debounceMS": 0,
+          "sample": {
+            "backendMS": 2.35025,
+            "inputToDrawMS": 38.58691669302061,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.5808750288561
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.303583,
+            "inputToDrawMS": 68.6957499710843,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 32.514166668988764
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.235375,
+            "inputToDrawMS": 69.10612503997982,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 32.89687499636784
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.471458,
+            "inputToDrawMS": 72.77525000972673,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 36.027499998454005
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.3175,
+            "inputToDrawMS": 69.35037497896701,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 33.19962497334927
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.319583,
+            "inputToDrawMS": 72.00191664742306,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 35.29358335072175
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.2396249999999998,
+            "inputToDrawMS": 69.79279161896557,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 33.629416662734
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.275833,
+            "inputToDrawMS": 73.19058332359418,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 36.47795831784606
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.2777499999999997,
+            "inputToDrawMS": 67.6859583472833,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 31.469125009607524
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.758084,
+            "inputToDrawMS": 71.21037499746308,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 34.983541700057685
+          }
+        },
+        {
+          "debounceMS": 35,
+          "sample": {
+            "backendMS": 2.1342499999999998,
+            "inputToDrawMS": 72.94924999587238,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 36.22808336513117
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.355458,
+            "inputToDrawMS": 135.15908329281956,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 32.25233330158517
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 4.486625,
+            "inputToDrawMS": 141.4565416635014,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 38.51933334954083
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 6.703291,
+            "inputToDrawMS": 142.6754166604951,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 39.67158333398402
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 8.551,
+            "inputToDrawMS": 162.07133332500234,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 58.91224998049438
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 3.425541,
+            "inputToDrawMS": 144.4084583199583,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 41.03904165094718
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.2975830000000004,
+            "inputToDrawMS": 134.94158332468942,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 32.08766668103635
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.1940000000000004,
+            "inputToDrawMS": 137.84391665831208,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 34.97149999020621
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.4503329999999997,
+            "inputToDrawMS": 139.13041667547077,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 35.12345836497843
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.3019999999999996,
+            "inputToDrawMS": 136.70241669751704,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 33.729624992702156
+          }
+        },
+        {
+          "debounceMS": 100,
+          "sample": {
+            "backendMS": 2.418,
+            "inputToDrawMS": 139.66579164844006,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 35.679291642736644
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.849,
+            "inputToDrawMS": 348.1682499987073,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 34.31354166241363
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 6.899916,
+            "inputToDrawMS": 351.74470831407234,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 36.61820833804086
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.175541,
+            "inputToDrawMS": 355.50974996294826,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 40.79504165565595
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.291708,
+            "inputToDrawMS": 348.3505416661501,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 36.050458322279155
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.762334,
+            "inputToDrawMS": 351.07191669521853,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 36.17600002326071
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 6.9821670000000005,
+            "inputToDrawMS": 351.51583328843117,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 40.114666626323014
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 5.272375,
+            "inputToDrawMS": 352.4561666417867,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 38.91454165568575
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.013542,
+            "inputToDrawMS": 353.92170830164105,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 41.51987499790266
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 6.695874999999999,
+            "inputToDrawMS": 350.14370834687725,
+            "query": "report",
+            "rows": 27500,
+            "submissionToDrawMS": 36.377958313096315
+          }
+        },
+        {
+          "debounceMS": 300,
+          "sample": {
+            "backendMS": 7.195709,
+            "inputToDrawMS": 349.07762496732175,
+            "query": "entry",
+            "rows": 27500,
+            "submissionToDrawMS": 37.62520832242444
+          }
+        }
+      ],
+      "scrollDrawIntervalsMS": [
+        23.190291656646878,
+        13.764833332970738,
+        16.491999966092408,
+        16.846458369400352,
+        16.89320831792429,
+        16.449499991722405,
+        16.34208334144205,
+        16.794666647911072,
+        16.956750012468547,
+        16.09600003575906,
+        16.846583283040673,
+        16.927583375945687,
+        16.616874956525862,
+        16.487041662912816,
+        16.86350000090897,
+        16.899916692636907,
+        16.37729164212942,
+        16.748166701290756,
+        16.530666674952954,
+        16.542833298444748,
+        16.819666663650423,
+        16.78058336256072,
+        16.385708295274526,
+        16.70779171399772,
+        16.59616664983332,
+        16.691458353307098,
+        16.829583328217268,
+        16.700749984011054,
+        16.783791652414948,
+        16.41491666669026,
+        16.86583337141201,
+        16.37974998448044,
+        17.102124984376132,
+        16.41791668953374,
+        16.326583339832723,
+        16.843083314597607,
+        17.0930833555758,
+        16.635666659567505,
+        16.712874989025295,
+        16.411083342973143,
+        16.63379167439416,
+        16.488624969497323,
+        16.999208310153335,
+        16.505125036928803,
+        16.8320833472535,
+        16.59691665554419,
+        16.667291638441384,
+        16.39925001654774,
+        17.381499987095594,
+        16.16720831952989,
+        16.619166708551347,
+        17.00524997431785,
+        16.777541663032025,
+        16.11787499859929,
+        16.740541672334075,
+        16.478999983519316,
+        16.764791682362556,
+        16.619583358988166,
+        16.968541662208736,
+        16.581916657742113,
+        16.367000003810972,
+        17.21920835552737,
+        16.436833306215703,
+        16.665166651364416,
+        16.472791670821607,
+        16.65779168251902,
+        17.185500008054078,
+        16.571874963119626,
+        16.080250032246113,
+        16.977749997749925,
+        16.778083343524486,
+        16.40945830149576,
+        16.60741667728871,
+        17.1530416700989,
+        17.156000016257167,
+        16.054624982643872,
+        16.279125004075468,
+        16.653791652061045,
+        17.171500017866492,
+        16.849791689310223,
+        16.444249951746315,
+        16.198458382859826,
+        16.894833301194012,
+        16.615250031463802,
+        16.624916635919362,
+        16.725749999750406,
+        16.617749992292374,
+        17.047750006895512,
+        16.10574999358505,
+        16.762833343818784,
+        17.167375015560538,
+        16.139291634317487,
+        16.72441669506952,
+        16.74733334220946,
+        16.972499957773834,
+        16.57950005028397,
+        16.11412497004494,
+        16.982125001959503,
+        16.807375010102987,
+        16.328208323102444,
+        16.62962499540299,
+        17.05116668017581,
+        16.59487496362999,
+        22.986500000115484,
+        16.70145837124437,
+        16.73887501237914,
+        16.50970830814913,
+        16.696708335075527,
+        10.050958313513547,
+        16.805958352051675,
+        16.58758334815502,
+        16.956083301920444,
+        16.47237502038479,
+        16.83937502093613,
+        16.891208302695304,
+        16.385833325330168,
+        16.413250006735325,
+        16.93533331854269,
+        16.52537501649931,
+        16.826541686896235,
+        16.719124978408217,
+        16.43291668733582,
+        16.933916660491377,
+        16.847749997396022,
+        16.118583327624947,
+        16.868875012733042,
+        16.56195829855278,
+        16.679708380252123,
+        16.743749962188303,
+        16.917166707571596,
+        16.175958327949047,
+        16.99862495297566,
+        16.41662500333041,
+        16.87987503828481,
+        16.432791657280177,
+        17.009500006679446,
+        16.977874969597906,
+        16.379500040784478,
+        16.23766665579751,
+        17.132958339061588,
+        16.293791646603495,
+        16.857833310496062,
+        16.60612504929304,
+        16.70058333547786,
+        16.567458282224834,
+        16.79004170000553,
+        16.63816667860374,
+        16.64558332413435,
+        16.54487499035895,
+        16.873750020749867,
+        16.561541648115963,
+        16.9014583225362,
+        16.697666666004807,
+        16.53954165522009,
+        16.50895836064592,
+        16.661833331454545,
+        16.776791657321155,
+        16.95937500335276,
+        16.180999984499067,
+        16.717291669920087,
+        16.811083361972123,
+        16.59754163119942,
+        16.797374992165715,
+        16.480708378367126,
+        16.413666657172143,
+        16.949333308730274,
+        16.568541701417416,
+        16.760999977122992,
+        16.620874986983836,
+        16.74049999564886,
+        17.079750017728657,
+        16.14587497897446,
+        16.93395833717659,
+        16.79862500168383,
+        16.257875016890466,
+        16.826458333525807,
+        16.482833307236433,
+        16.840666707139462
+      ]
+    }
+  }
+}

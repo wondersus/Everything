@@ -92,6 +92,7 @@ footer { min-height: 84px; }
   nav a { font-size: 12px; }
   .brand img { width: 24px; height: 24px; }
   footer { flex-wrap: wrap; padding: 16px 0; }
+  footer div { flex-wrap: wrap; }
 }
 @media (forced-colors: active) {
   fieldset input:checked + span, .download { border: 2px solid ButtonText; }
