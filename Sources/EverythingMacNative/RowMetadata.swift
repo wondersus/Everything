@@ -40,7 +40,7 @@ extension Model {
   }
 
   func loadVisibleMetadata(_ range: NSRange) {
-    guard !closed, range.location != NSNotFound else { return }
+    guard !closed, !offlineCatalog, range.location != NSNotFound else { return }
     for (index, operation) in pendingMetadata where !NSLocationInRange(index, range) {
       operation.cancel()
       pendingMetadata.removeValue(forKey: index)

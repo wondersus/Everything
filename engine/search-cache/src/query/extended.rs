@@ -152,6 +152,10 @@ impl SearchCache {
                             count
                         }
                         _ if node.file_type_hint() != NodeFileType::Dir => return false,
+                        _ if !self.is_catalog() && fswalk::privacy::application(Path::new(node.name())) => {
+                            // The bundle contents are unknown, even if there are no indexed children.
+                            return false;
+                        }
                         Kind::ChildCount => node.children.len(),
                         _ => node
                             .children
@@ -176,7 +180,8 @@ impl SearchCache {
                     let node = &self.file_nodes[id];
                     let dir = node.file_type_hint() == NodeFileType::Dir;
                     match kind {
-                        Kind::Empty => dir && node.children.is_empty(),
+                        Kind::Empty => dir && node.children.is_empty()
+                            && (self.is_catalog() || !fswalk::privacy::application(Path::new(node.name()))),
                         Kind::NoExt => {
                             !dir && Path::new(node.name())
                                 .extension()

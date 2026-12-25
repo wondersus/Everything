@@ -6,6 +6,10 @@
 
 每个拉取请求说明改动的入口和实际运行过的验证。保留已有的上游版权声明。引入新依赖时同步 Cargo.lock 和第三方声明。向公共仓库提交的素材需要有允许公开再分发的来源。使用系统字体的干净构建和本机使用已授权字体的构建都需要能够搜索和操作文件。
 
+## 维护开发资料
+
+[开发手册](docs/handbook/README.md) 用合成文件解释实际调用链。修复入口变动时更新 [任务路线](docs/handbook/routes.json)，把小型示例、回归和说明一起提交。执行 `python3 Tests/handbook.py` 核对链接和样本，已构建的 Mac 可加 `--wx build/Everything.app/Contents/MacOS/wx` 执行真实搜索。修改独立官网时同时运行 `python3 scripts/prepare-site.py --check`，打包见 [站点说明](site/README.md)。
+
 ## 维护者发行
 
 1. 从最终跟踪的源码提交运行 `./scripts/verify.sh`。用 `./scripts/package.sh` 生成本机定制 DMG。

@@ -10,12 +10,13 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.6/Everything-1.0.6-arm64.dmg">下载 Mac 版 ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.7/Everything-1.0.7-arm64.dmg">下载 Mac 版 ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=zh">看界面导览 ↗</a>
+  · <a href="docs/handbook/README.md">开发手册</a>
   · <a href="README.en.md">English</a>
 </p>
 
-<p align="center">1.0.6 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
+<p align="center">1.0.7 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>
@@ -23,6 +24,8 @@
     <img src="docs/showcase/hero-light.jpg" width="100%" alt="Everything 的原生 Mac 窗口。左侧按文件类型导航，中央胶囊搜索框下方显示文件名、位置和日期。">
   </picture>
 </a>
+
+**1.0.7 新增**　「图片」里的原片、「音乐」里的录音和「影片」里的剪辑都能在授权后搜索。照片图库和音乐资料库继续排除。macOS 12–13 也支持右键操作、多选和拖出文件。
 
 ## 在一扇窗口里找文件
 
@@ -45,6 +48,7 @@
 | --- | --- |
 | 名叫 Coding 的文件夹 | `folder: exact:Coding` |
 | 桌面项目里的一段路径 | `desktop/coding/taoan` |
+| 「图片」及子目录中的相机原片 | `infolder:"~/Pictures" ext:heic;dng` |
 | 一批以 Report-01 开头的 PDF | `Report-01*.pdf` |
 | 过去一周改过的 Markdown 文件 | `ext:md dm:pastweek` |
 
@@ -52,11 +56,22 @@
 
 ## 装到你的 Mac
 
-1. 下载 **1.0.6** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.0.6) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
-2. 首次打开时，按引导开启「完全磁盘访问权限」并重新打开应用，或选「稍后」直接搜索。可随时从「帮助 → 完全磁盘访问指南…」回到说明。只想搜桌面、文稿或下载，也可单独授权。[搜索范围与隐私](docs/USER_GUIDE.md#本地文件和隐私)
-3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质；**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
+1. 下载 **1.0.7** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.0.7) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
+2. 首次打开时，按引导开启「完全磁盘访问权限」并重新打开应用，或选「稍后」直接搜索。可随时从「帮助 → 完全磁盘访问指南…」回到说明。桌面、文稿、下载、影片、音乐、图片可逐一授权。应用程序按名称可搜，应用包内部不参与索引。[搜索范围与隐私](docs/USER_GUIDE.md#本地文件和隐私)
+3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质。**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 
 ## 用 AI 接着开发
+
+**[打开开发手册](docs/handbook/README.md)**　跟着一条 `desktop/coding/taoan` 查询，从十行离线清单走到名称索引、相关性排序和窗口里的真实选区。七章按问题拆开，每章都链接实现与复测方法。
+
+| 想从哪里开始 | 可直接使用的资料 |
+| --- | --- |
+| 查漏搜、改排序或写新语法 | [索引与恢复](docs/handbook/INDEX.md) · [搜索算法](docs/handbook/SEARCH.md) · [示例 EFU](docs/handbook/example.efu) |
+| 改原生窗口或接入命令行 | [原生界面](docs/handbook/MAC_APP.md) · [文件操作](docs/handbook/WORKFLOWS.md) · [跨语言接口](docs/handbook/BRIDGE.md) |
+| 复核一次优化 | [性能实录与实验命令](docs/handbook/PERFORMANCE.md) · [历史测量](docs/handbook/data/1.0.5.json) · [双版本对照脚本](Tests/benchmark_replay.py) |
+| 交给 AI 或准备发行 | [20 条任务路线](docs/handbook/routes.json) · [交付与恢复](docs/handbook/DISTRIBUTION.md) · [独立官网源码](site/README.md) |
+
+[下载主分支源码与开发资料 ZIP](https://github.com/wondersus/Everything/archive/refs/heads/main.zip)　发行标签保存当时的原始源码。上面的手册与复现实验随主分支持续维护。
 
 把需求和指南里的起步提示词交给 AI。指南从干净检出和隔离数据开始，带它找到对应源码、跑真实窗口，再提交可复验的改动。[AI 开发指南](docs/AGENT_GUIDE.md) · [仓库级 Agent 指令](AGENTS.md)
 

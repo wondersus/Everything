@@ -1,6 +1,20 @@
-# Everything 1.0.6
+# Everything 1.0.7
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.7 更多本地文件和经典窗口升级（构建 53）
+
+- **找到自己保存的照片、音乐和影片**　桌面、文稿、下载、影片、音乐和图片均可按目录加入。默认范围包含应用程序。试试在「图片」里存一张照片，按文件名或 `path:Pictures/ ext:heic` 搜索。
+- **保留应用资料的边界**　搜索结果保留应用本身，跳过包内文件。仍排除照片图库、音乐和电视等 App 的默认托管目录、用户资源库和 iCloud。如果将应用的媒体文件移到了自定义普通目录，请在「索引」里手动忽略该位置。[搜索范围与限制](USER_GUIDE.md#本地文件和隐私)
+- **在旧系统上直接操作结果**　macOS 12–13 经典窗口增加右键菜单、多选、拖出本地文件、空格快速查看和列排序。两套窗口共用列表文字与图标的居中布局。离线 EFU 记录不能拖成真实文件。
+
+**升级后**　将 [Everything-1.0.7-arm64.dmg](https://github.com/wondersus/Everything/releases/download/v1.0.7/Everything-1.0.7-arm64.dmg) 里的应用拖入「应用程序」。在 macOS 12–13 打开窗口底部的「搜索范围…」，macOS 14 起打开「设置 → 隐私」。按需授权，或开启完全磁盘访问后退出并重新打开。已有索引会按新范围调整。公开版使用 ad-hoc 签名，升级后系统可能要求再次授权，尚未经过 Apple 公证。
+
+[安装与校验](RELEASE.md#安装字体和升级) · [验收范围](VALIDATION.md#107-搜索范围与经典窗口) · [开发手册](https://github.com/wondersus/Everything/tree/v1.0.7/docs/handbook)
+
+**English summary**
+
+Search ordinary files in Movies, Music and Pictures alongside Desktop, Documents, Downloads and Applications. Everything skips app internals, photo libraries and default app-managed media folders. The classic macOS 12–13 window gains multi-selection, context menus, dragging local files, Quick Look and sortable columns. Review folder access after updating. The Apple Silicon build is ad-hoc signed and has not been notarized by Apple.
 
 ## 1.0.6 首次打开与搜索范围（构建 52）
 

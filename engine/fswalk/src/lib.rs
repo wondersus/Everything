@@ -308,6 +308,14 @@ fn walk<F: Fn() -> bool + Send + Sync>(
     let is_dir = metadata.as_ref().map_or(listed_dir, Metadata::is_dir);
     let children = if is_dir {
         walk_data.num_dirs.fetch_add(1, Ordering::Relaxed);
+        if privacy::application(path) {
+            return Some(Node {
+                children: Vec::new(),
+                name: node_name(path),
+                metadata: metadata.map(NodeMetadata::from),
+                is_dir: true,
+            });
+        }
         let read_dir = fs::read_dir(path);
         match read_dir {
             Ok(entries) => {

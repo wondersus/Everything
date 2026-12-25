@@ -10,9 +10,12 @@
 | 找到桌面 Projects 下的 Design | `desktop/Projects/Design` |
 | 只看下载目录里的直属 PDF | `parent:"~/Downloads" ext:pdf` |
 | 查项目目录和它的子目录中的 Markdown | `infolder:"~/Documents/Projects" ext:md` |
+| 「影片」里的录屏或剪辑 | `infolder:"~/Movies" ext:mov;mp4` |
+| 「音乐」里普通子目录中的录音 | `infolder:"~/Music" ext:wav;aif;m4a` |
+| 「图片」里的相片原件 | `infolder:"~/Pictures" ext:heic;dng` |
 | 只看名字包含 Assets 的目录 | `folder: Assets` |
 
-`parent:` 匹配直接子项，`infolder:` 包括子目录。如果桌面、文稿或下载尚未加入索引，查询相关路径时可从空结果页直接授权。
+`parent:` 匹配直接子项，`infolder:` 包括子目录。若桌面、文稿、下载、影片、音乐或图片尚未加入索引，可在「设置 → 隐私」或经典窗口底部的「搜索范围…」逐一授权。以上媒体查询只查普通本地文件，应用管理的资料库仍会跳过。[目录范围](USER_GUIDE.md#本地文件和隐私)
 
 ## 把时间、类型和名称组合起来
 

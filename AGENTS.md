@@ -4,6 +4,8 @@
 
 Everything 是独立的 macOS 本地搜索应用。公开构建面向 Apple Silicon，使用 macOS 27.x SDK，macOS 12–13 走 AppKit，macOS 14 起使用 SwiftUI 完整工作区，macOS 26 起启用原生 Liquid Glass。GUI、`wx` 和协议服务共用 Rust 查询实现。开始修改前记录工作树状态，并把需求写成用户可以复测的动作和结果。
 
+[分章开发手册](docs/handbook/README.md) 解释实现和优化取舍。接到具体任务，可从 [routes.json](docs/handbook/routes.json) 选择相关的章节、源码和测试。文件路径相对仓库根。变更入口或示例后执行 `python3 Tests/handbook.py`，带 `--wx build/Everything.app/Contents/MacOS/wx` 可验证合成清单。
+
 ## 构建与验收
 
 ```sh

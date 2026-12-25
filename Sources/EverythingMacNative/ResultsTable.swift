@@ -26,13 +26,28 @@ fileprivate enum ResultCellContent: Equatable {
 final class ResultCell: NSTableCellView {
   fileprivate var content: ResultCellContent?
   var awaitingIcon = false
-  var lineHeight: CGFloat = 18
+  private var lineHeight: CGFloat = 18
+
+  func setLabelFont(_ font: NSFont) {
+    guard let label = textField else { return }
+    label.font = font
+    label.maximumNumberOfLines = 1
+    label.cell?.usesSingleLineMode = true
+    label.cell?.wraps = false
+    lineHeight = ceil(label.intrinsicContentSize.height)
+    needsLayout = true
+  }
+
   override func layout() {
     super.layout()
+    let scale = window?.backingScaleFactor ?? 1
+    func centered(_ height: CGFloat) -> CGFloat {
+      ((bounds.midY - height / 2) * scale).rounded() / scale
+    }
     let iconWidth: CGFloat = imageView == nil ? 0 : FileIcons.side
-    imageView?.frame = CGRect(x: 3, y: floor((bounds.height - iconWidth) / 2), width: iconWidth, height: iconWidth)
+    imageView?.frame = CGRect(x: 3, y: centered(iconWidth), width: iconWidth, height: iconWidth)
     let leading = iconWidth == 0 ? 5 : 27
-    textField?.frame = CGRect(x: CGFloat(leading), y: floor((bounds.height - lineHeight) / 2),
+    textField?.frame = CGRect(x: CGFloat(leading), y: centered(lineHeight),
       width: max(0, bounds.width - CGFloat(leading) - 5), height: lineHeight)
   }
   var representedPath: String? {
@@ -93,6 +108,7 @@ final class ResultsView: NSTableView {
       return ["o": "open", "r": "reveal", "c": paths ? "paths" : "copy"][key]
     }
     guard flags.intersection([.command, .option, .control]).isEmpty else { return nil }
+    if (event.keyCode == 36 || event.keyCode == 76) && !flags.contains(.shift) { return "open" }
     return [UInt16(49): "preview", 120: "rename", 100: "trash", 101: "terminal"][event.keyCode]
   }
   override func keyDown(with event: NSEvent) {
@@ -111,7 +127,9 @@ final class ResultsView: NSTableView {
   }
   override func menu(for event: NSEvent) -> NSMenu? {
     let row = row(at: convert(event.locationInWindow, from: nil))
-    if row >= 0 && !selectedRowIndexes.contains(row) {
+    guard row >= 0 else { return nil }
+    window?.makeFirstResponder(self)
+    if !selectedRowIndexes.contains(row) {
       selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
     return super.menu(for: event)
@@ -235,7 +253,7 @@ struct ResultsTable: NSViewRepresentable {
     context.coordinator.update()
   }
 
-  final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSDraggingSource {
+  final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSDraggingSource, NSMenuItemValidation {
     let model: Model
     weak var table: ResultsView?
     var generation: UInt64 = 0
@@ -490,19 +508,14 @@ struct ResultsTable: NSViewRepresentable {
       cell.identifier = identifier
       let label = NSTextField(labelWithString: "")
       label.lineBreakMode = .byTruncatingMiddle
-      label.maximumNumberOfLines = 1
-      label.cell?.usesSingleLineMode = true
-      label.cell?.wraps = false
-      label.font = BrandType.native(identifier.rawValue == "Name" ? 14 : 13)
       if identifier.rawValue != "Name" { label.textColor = .secondaryLabelColor }
       if identifier.rawValue != "Name" && identifier.rawValue != "Path" {
         // Numbers and dates align on their right edge, as in Finder.
         label.alignment = .right
-        label.font = BrandType.native(13)
       }
-      cell.lineHeight = ceil(label.intrinsicContentSize.height)
       cell.addSubview(label)
       cell.textField = label
+      cell.setLabelFont(BrandType.native(identifier.rawValue == "Name" ? 14 : 13))
       if identifier.rawValue == "Name" {
         let image = NSImageView()
         image.setAccessibilityElement(false)
@@ -585,11 +598,14 @@ struct ResultsTable: NSViewRepresentable {
     func canDrag(
       _ tableView: NSTableView, indices rowIndexes: IndexSet, point mouseDownPoint: NSPoint
     ) -> Bool {
+      guard !model.offlineCatalog, !rowIndexes.isEmpty, generation == model.displayedGeneration else { return false }
       if rowIndexes.allSatisfy({ model.rows[$0] != nil }) { return true }
-      guard let event = NSApp.currentEvent else { return false }
+      guard let event = NSApp.currentEvent, rowIndexes == tableView.selectedRowIndexes else { return false }
+      let ticket = generation
       model.resolveSelection { [weak self, weak tableView] paths in
         guard let self = self, let table = tableView, NSEvent.pressedMouseButtons & 1 != 0,
-          !paths.isEmpty
+          self.generation == ticket, !self.model.offlineCatalog,
+          table.selectedRowIndexes == rowIndexes, paths.count == rowIndexes.count
         else { return }
         let items = paths.map { path -> NSDraggingItem in
           let item = NSDraggingItem(pasteboardWriter: fileURL(path) as NSURL)
@@ -608,8 +624,15 @@ struct ResultsTable: NSViewRepresentable {
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int)
       -> NSPasteboardWriting?
     {
-      guard let row = model.rows[row] else { return nil }
-      return fileURL(row.path) as NSURL
+      guard !model.offlineCatalog, generation == model.displayedGeneration, let row = model.rows[row] else { return nil }
+      return URL(fileURLWithPath: row.path, isDirectory: row.is_directory) as NSURL
+    }
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+      guard let action = menuItem.representedObject as? String else { return true }
+      if action.hasPrefix("column.") || action == "density" || action == "columns" { return true }
+      guard let table, table.numberOfSelectedRows > 0 else { return false }
+      if model.offlineCatalog { return ["paths", "names", "omit"].contains(action) }
+      return true
     }
     @objc func menuAction(_ sender: NSMenuItem) {
       guard let action = sender.representedObject as? String else { return }

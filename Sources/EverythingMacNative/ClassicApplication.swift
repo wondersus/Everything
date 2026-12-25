@@ -7,13 +7,35 @@ import UniformTypeIdentifiers
 /// The AppKit window for macOS before SwiftUI Observation. Engine ownership,
 /// cancellation, snapshots and profile paths are shared with the newer window.
 final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDelegate,
-  NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation
+  NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation, NSDraggingSource, NSMenuDelegate
 {
   private let engine = Engine()
   private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 850, height: 530),
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
   private let field = NSSearchField()
-  private let table = NSTableView()
+  private let table = ResultsView()
+  private let actions = ClassicFileActions()
+  private let icons = FileIcons()
+  private var previewResponder: PreviewResponder?
+  private var selectionEpoch: UInt64 = 0
+  private var confirmedEpoch: UInt64?
+  private var contextEpoch: UInt64?
+  private var replacingRows = false
+  private var indicatedSort: String?
+  private var fetchingMetadata: [Int: RowMetadataOperation] = [:]
+  private let metadataQueue: OperationQueue = {
+    let queue = OperationQueue()
+    queue.maxConcurrentOperationCount = 2
+    queue.qualityOfService = .utility
+    return queue
+  }()
+  private let sizes = ByteCountFormatter()
+  private let dates: DateFormatter = {
+    let dates = DateFormatter()
+    dates.timeStyle = .short
+    dates.dateStyle = .short
+    return dates
+  }()
   private let status = NSTextField(labelWithString: "正在准备搜索…")
   private let retryScan = NSButton(title: "重新扫描", target: nil, action: nil)
   private let folders = NSButton(checkboxWithTitle: "仅显示文件夹", target: nil, action: nil)
@@ -112,6 +134,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     quitting = true
+    metadataQueue.cancelAllOperations()
+    actions.preview.hide()
     timer?.invalidate()
     searchWork?.cancel()
     engine.close(save: ready && !readOnly) { [weak self] error in
@@ -136,8 +160,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     field.font = BrandType.native(15)
     field.controlSize = .large
     field.delegate = self
-    field.target = self
-    field.action = #selector(openSelected)
+    field.sendsWholeSearchString = true
     folders.target = self
     folders.action = #selector(searchNow)
     let brand = NSImageView()
@@ -164,19 +187,54 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
     let toolbar = NSStackView(views: [brandGroup, field, folders])
     toolbar.spacing = 12
-    for (key, title, minimum, width) in [("name", "名称", 120.0, 300.0), ("path", "位置", 150, 380)] {
+    for (key, title, minimum, width) in [("Name", "名称", 120.0, 245.0), ("Path", "位置", 150, 257),
+      ("Size", "大小", 72, 88), ("Modified", "修改日期", 112, 145)]
+    {
       let column = NSTableColumn(identifier: .init(key))
       column.title = title
+      column.headerCell.font = BrandType.native(12, .medium)
       column.minWidth = minimum
       column.width = width
       table.addTableColumn(column)
     }
-    table.usesAlternatingRowBackgroundColors = true
-    table.rowHeight = 25
+    table.style = .inset
+    table.rowHeight = 30
+    table.usesAutomaticRowHeights = false
+    table.allowsMultipleSelection = true
+    table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+    table.setAccessibilityLabel("搜索结果")
     table.dataSource = self
     table.delegate = self
     table.target = self
     table.doubleAction = #selector(openClicked)
+    table.focusSearch = { [weak self] in self?.focusSearch() }
+    table.fileAction = { [weak self] in self?.perform($0) }
+    table.setDraggingSourceOperationMask(.copy, forLocal: false)
+    table.canDrag = { [weak self] in self?.canDrag($0, at: $1) ?? false }
+    actions.report = { [weak self] in self?.status.stringValue = $0 }
+    actions.preview.navigate = { [weak self] direction in
+      guard let self else { return }
+      let next = self.table.selectedRow + (direction == "down" ? 1 : -1)
+      guard (0..<self.total).contains(next) else { return }
+      self.table.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
+      self.table.scrollRowToVisible(next)
+    }
+    let responder = PreviewResponder(preview: actions.preview)
+    responder.nextResponder = window.nextResponder
+    window.nextResponder = responder
+    previewResponder = responder
+    let menu = NSMenu()
+    menu.delegate = self
+    for group in ClassicFileActions.groups {
+      if !menu.items.isEmpty { menu.addItem(.separator()) }
+      for (title, action, symbol) in group {
+        let item = menu.addItem(withTitle: title, action: #selector(contextCommand(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = action
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+      }
+    }
+    table.menu = menu
     let scroll = NSScrollView()
     scroll.documentView = table
     scroll.hasVerticalScroller = true
@@ -213,13 +271,15 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       menu.addItem(header)
       for (caption, selector, shortcut) in rows {
         let item = header.submenu!.addItem(withTitle: caption, action: selector, keyEquivalent: shortcut)
-        item.target = selector == #selector(NSApplication.terminate(_:)) ? NSApp : self
+        if title != "编辑" { item.target = selector == #selector(NSApplication.terminate(_:)) ? NSApp : self }
       }
     }
     addMenu("Everything", [("退出 Everything", #selector(NSApplication.terminate(_:)), "q")])
     addMenu("文件", [("打开", #selector(openSelected), "o"), ("在访达中显示", #selector(revealSelected), "r"),
-      ("拷贝路径", #selector(copyPath), ""), ("打开索引或 EFU…", #selector(chooseIndex), "O"),
+      ("显示简介", #selector(showInfo), "i"), ("拷贝路径", #selector(copyPath), ""), ("打开索引或 EFU…", #selector(chooseIndex), "O"),
       ("返回本机索引", #selector(openLocalIndex), ""), ("重新扫描", #selector(rescan), "")])
+    addMenu("编辑", [("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"),
+      ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")])
     addMenu("搜索", [("定位搜索框", #selector(focusSearch), "f"),
       ("切换文件夹筛选", #selector(toggleFolders), ""), ("按相关性排序", #selector(toggleRelevance), "")])
     addMenu("帮助", [("完全磁盘访问指南…", #selector(showAccessReminder), "")])
@@ -228,7 +288,20 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
 
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
     if menuItem.action == #selector(toggleRelevance) { menuItem.state = relevanceSorting ? .on : .off }
+    if menuItem.action == #selector(toggleFolders) { menuItem.state = folders.state }
+    if let action = menuItem.representedObject as? String { return allows(action) }
+    if menuItem.action == #selector(openSelected) { return !offlineCatalog && current && total > 0 }
+    if menuItem.action == #selector(revealSelected) { return allows("reveal") }
+    if menuItem.action == #selector(showInfo) { return allows("info") }
+    if menuItem.action == #selector(copyPath) { return allows("paths") }
     return true
+  }
+
+  func menuWillOpen(_ menu: NSMenu) { contextEpoch = selectionEpoch }
+
+  @objc private func contextCommand(_ sender: NSMenuItem) {
+    guard contextEpoch == selectionEpoch, let action = sender.representedObject as? String else { return }
+    perform(action)
   }
 
   private func showWindow() {
@@ -250,22 +323,33 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   @objc private func searchNow() { submit() }
   @objc private func toggleRelevance() {
     let enabled = !relevanceSorting
-    preferences["sortKey"] = enabled ? SavedSearchSort.relevance : ""
-    preferences["sortAscending"] = !enabled
+    saveSort(enabled ? SavedSearchSort.relevance : "", ascending: !enabled)
+  }
+
+  func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
+    guard let key = SavedSearchSort.columns[tableColumn.identifier.rawValue] else { return }
+    if sortKey != key { saveSort(key, ascending: true) }
+    else if preferences["sortAscending"] as? Bool != false { saveSort(key, ascending: false) }
+    else { saveSort("", ascending: true) }
+  }
+
+  private func saveSort(_ key: String, ascending: Bool) {
+    preferences["sortKey"] = key
+    preferences["sortAscending"] = ascending
     if checkOutput == nil && preferencesWritable {
       do {
         try JSONSerialization.data(withJSONObject: preferences, options: [.prettyPrinted, .sortedKeys])
           .write(to: AppProfile.preferences, options: .atomic)
       } catch { status.stringValue = error.localizedDescription }
     }
-    submit()
+    submit(background: true)
   }
 
   @objc private func showPrivacy() {
     guard !waitingForGrant, !busy else { return }
     let panel = NSAlert()
     panel.messageText = "本地搜索范围"
-    panel.informativeText = "选择要授权的目录。允许后会将它加入本机索引，并更新搜索结果。"
+    panel.informativeText = "选择要加入本机索引的目录。可搜索普通文件，仍跳过照片图库、音乐资料库等应用私有内容。"
     let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 180, height: 28))
     let choices = PersonalFolder.allCases
     menu.addItems(withTitles: choices.map(\.title))
@@ -385,7 +469,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   private func poll() {
-    guard ready, !readOnly, !busy, !polling, !quitting else { return }
+    guard current, !readOnly, !busy, !polling else { return }
     polling = true
     engine.perform({ try decode(cn_poll($0, 0, false)) }) { [weak self] result in
       guard let self else { return }
@@ -402,8 +486,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
           let delay = reply.applying == true ? 5 : 50
           DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in self?.poll() }
         }
-        if (reply.changed == true || reply.scope_published == true || (wasUpdating && !self.scopeUpdating)),
-          self.searchWork == nil { self.submit() }
+        if (reply.changed == true || reply.metadata_changed == true || reply.scope_published == true || (wasUpdating && !self.scopeUpdating)),
+          self.searchWork == nil, self.displayed == self.generation { self.submit(background: true) }
       }
     }
   }
@@ -419,19 +503,35 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-    guard !textView.hasMarkedText(), selector == #selector(NSResponder.moveDown(_:)), total > 0 else { return false }
+    guard !textView.hasMarkedText() else { return false }
+    if selector == #selector(NSResponder.insertNewline(_:)) {
+      openSelected()
+      return true
+    }
+    guard selector == #selector(NSResponder.moveDown(_:)), current, total > 0 else { return false }
     table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     window.makeFirstResponder(table)
     return true
   }
 
-  private func submit() {
+  private func submit(background: Bool = false) {
     searchWork?.cancel()
     searchWork = nil
     guard ready && !quitting else { return }
     generation &+= 1
     let ticket = generation
     let key = sortKey
+    let epoch = selectionEpoch
+    let ascending = preferences["sortAscending"] as? Bool != false
+    let sortState = "\(key):\(ascending)"
+    if indicatedSort != sortState {
+      indicatedSort = sortState
+      for column in table.tableColumns {
+        let selected = SavedSearchSort.columns[column.identifier.rawValue] == key
+        table.setIndicatorImage(selected ? NSImage(named: ascending
+          ? "NSAscendingSortIndicator" : "NSDescendingSortIndicator") : nil, in: column)
+      }
+    }
     let sort = jsonString(["key": key.isEmpty ? "automatic" : key,
       "direction": key == SavedSearchSort.relevance || preferences["sortAscending"] as? Bool == false ? "desc" : "asc"])
     engine.search(query: field.stringValue, directory: "", sensitive: false, generation: ticket,
@@ -439,26 +539,21 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       guard let self, !self.quitting, ticket == self.generation else { return }
       switch result {
       case .success(let (reply, rows)) where reply.status == "ok":
-        self.displayed = ticket
-        self.pages = [0: rows]
-        self.pending = []
-        self.total = reply.total ?? 0
-        self.table.deselectAll(nil)
-        self.table.reloadData()
-        if self.total > 0 { self.table.scrollRowToVisible(0) }
-        self.status.stringValue = self.total == 0 && (self.busy || self.scopeUpdating)
-          ? "正在更新索引" : "\(self.total) 个结果"
-        if self.checkOutput != nil {
-          guard key == SavedSearchSort.relevance else {
-            self.finishCheck(error: "The AppKit window did not default to relevance sorting")
-            return
+        if background, epoch == self.selectionEpoch, self.confirmedEpoch == epoch,
+          !self.table.selectedRowIndexes.isEmpty
+        {
+          self.engine.perform({ try decode(cn_selected($0, ticket, false)) }) { [weak self] saved in
+            guard let self, ticket == self.generation, !self.quitting else { return }
+            var restored = IndexSet()
+            if self.selectionEpoch == epoch, case .success(let reply) = saved, reply.status == "ok" {
+              for bounds in reply.ranges ?? [] where bounds.count == 2 {
+                restored.insert(integersIn: bounds[0]..<bounds[1])
+              }
+            }
+            self.present(reply, rows: rows, ticket: ticket, background: true, restored: restored)
           }
-          let first = rows.first
-          let exact = first?.is_directory == true && first.map {
-            DisplayPath.parts($0.path, offline: self.offlineCatalog).name
-          } == "Coding"
-          let safe = !self.offlineCatalog || self.localFileURL(for: first) == nil
-          self.finishCheck(error: exact && safe ? nil : "Incorrect folder order or file action for the active index")
+        } else {
+          self.present(reply, rows: rows, ticket: ticket, background: background, restored: [])
         }
       case .failure(let error):
         self.status.stringValue = error.localizedDescription
@@ -468,28 +563,133 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
   }
 
+  private func present(_ reply: Reply, rows: [Row], ticket: UInt64, background: Bool, restored: IndexSet) {
+    metadataQueue.cancelAllOperations()
+    fetchingMetadata.removeAll()
+    replacingRows = true
+    selectionEpoch &+= 1
+    confirmedEpoch = restored.isEmpty ? nil : selectionEpoch
+    displayed = ticket
+    pages = [0: rows]
+    pending = []
+    total = reply.total ?? 0
+    table.deselectAll(nil)
+    table.reloadData()
+    if !restored.isEmpty { table.selectRowIndexes(restored, byExtendingSelection: false) }
+    replacingRows = false
+    if !background && total > 0 { table.scrollRowToVisible(0) }
+    if actions.preview.isVisible {
+      if restored.isEmpty { actions.preview.hide() } else { updatePreview() }
+    }
+    updateStatus()
+    if checkOutput != nil { checkTable() }
+  }
+
+  private func updateStatus() {
+    let selected = table.numberOfSelectedRows
+    if total == 0 && (busy || scopeUpdating) { status.stringValue = "正在更新索引" }
+    else { status.stringValue = (selected > 0 ? "已选 \(selected.formatted()) 项 · " : "") + "\(total.formatted()) 个结果" }
+  }
+
   func numberOfRows(in tableView: NSTableView) -> Int { total }
 
   func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
     guard let column else { return nil }
-    let label = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTextField
-      ?? NSTextField(labelWithString: "")
-    label.identifier = column.identifier
-    label.font = BrandType.native(13)
-    label.lineBreakMode = .byTruncatingMiddle
-    if let entry = rowAt(row) {
-      if column.identifier.rawValue == "name" {
-        let name = DisplayPath.name(entry.path, offline: offlineCatalog)
-        label.stringValue = (entry.is_directory ? "▸  " : "") + name
-      } else {
-        let parent = DisplayPath.parent(entry.path, offline: offlineCatalog)
-        label.stringValue = DisplayPath.readable(parent, root: "/", offline: offlineCatalog)
-      }
-    } else {
+    let key = column.identifier.rawValue
+    let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? ResultCell
+      ?? makeCell(column.identifier)
+    guard let label = cell.textField else { return cell }
+    guard let entry = rowAt(row) else {
       label.stringValue = ""
+      label.toolTip = nil
+      cell.imageView?.image = nil
       loadPage(row / 128 * 128)
+      return cell
     }
-    return label
+    switch key {
+    case "Name":
+      label.stringValue = DisplayPath.name(entry.path, offline: offlineCatalog)
+      label.toolTip = entry.path
+      setIcon(entry, on: cell)
+    case "Path":
+      let parent = DisplayPath.parent(entry.path, offline: offlineCatalog)
+      label.stringValue = DisplayPath.readable(parent, root: "/", offline: offlineCatalog)
+      label.toolTip = parent
+    default:
+      label.stringValue = metadataText(entry, column: key)
+      if !entry.metadata_loaded && !offlineCatalog { fetchMetadata(entry) }
+    }
+    return cell
+  }
+
+  private func makeCell(_ id: NSUserInterfaceItemIdentifier) -> ResultCell {
+    let cell = ResultCell()
+    cell.identifier = id
+    let name = id.rawValue == "Name"
+    let label = NSTextField(labelWithString: "")
+    label.lineBreakMode = .byTruncatingMiddle
+    label.maximumNumberOfLines = 1
+    label.cell?.usesSingleLineMode = true
+    label.cell?.wraps = false
+    if !name { label.textColor = .secondaryLabelColor }
+    if !name && id.rawValue != "Path" { label.alignment = .right }
+    cell.addSubview(label)
+    cell.textField = label
+    cell.setLabelFont(BrandType.native(name ? 14 : 13))
+    if name {
+      let image = NSImageView()
+      image.setAccessibilityElement(false)
+      cell.addSubview(image)
+      cell.imageView = image
+    }
+    return cell
+  }
+
+  private func setIcon(_ row: Row, on cell: ResultCell) {
+    let ticket = displayed
+    let image = icons.image(row, offline: offlineCatalog) { [weak self] in
+      guard let self, self.displayed == ticket, self.current else { return }
+      let column = self.table.column(withIdentifier: .init("Name"))
+      guard column >= 0 else { return }
+      self.table.enumerateAvailableRowViews { _, index in
+        if let item = self.rowAt(index),
+          let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell,
+          cell.awaitingIcon { self.setIcon(item, on: cell) }
+      }
+    }
+    cell.awaitingIcon = image == nil
+    cell.imageView?.image = image ?? (row.is_directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
+  }
+
+  private func metadataText(_ entry: Row, column: String) -> String {
+    if column == "Size" { return entry.is_directory ? "—" : (entry.size.map(sizes.string(fromByteCount:)) ?? "—") }
+    return entry.modified.map { dates.string(from: Date(timeIntervalSince1970: Double($0))) } ?? "—"
+  }
+
+  private func fetchMetadata(_ row: Row) {
+    let index = row.index, ticket = displayed
+    guard fetchingMetadata[index] == nil, current else { return }
+    if fetchingMetadata.count > 64 {
+      let range = table.rows(in: table.visibleRect)
+      for (key, work) in fetchingMetadata where !NSLocationInRange(key, range) {
+        work.cancel()
+        fetchingMetadata.removeValue(forKey: key)
+      }
+    }
+    let operation = RowMetadataOperation(row: row) { [weak self] work, result in
+      guard let self, self.fetchingMetadata[index] === work else { return }
+      self.fetchingMetadata.removeValue(forKey: index)
+      guard self.current, self.displayed == ticket, self.rowAt(index)?.path == row.path else { return }
+      self.pages[index / 128 * 128]?[index % 128] = result
+      for key in ["Size", "Modified"] {
+        let column = self.table.column(withIdentifier: .init(key))
+        if column >= 0, let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell {
+          cell.textField?.stringValue = self.metadataText(result, column: key)
+        }
+      }
+    }
+    fetchingMetadata[index] = operation
+    metadataQueue.addOperation(operation)
   }
 
   private func rowAt(_ row: Int) -> Row? {
@@ -513,28 +713,162 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
   }
 
-  private var selection: Row? {
-    guard displayed == generation else { return nil }
-    return rowAt(table.selectedRow)
+  private var current: Bool { ready && !quitting && displayed == generation }
+
+  private func allows(_ action: String) -> Bool {
+    current && ClassicFileActions.allows(action, count: table.numberOfSelectedRows, offline: offlineCatalog)
   }
-  private func localFileURL(for row: Row?) -> URL? {
-    guard !offlineCatalog, let row else { return nil }
-    return URL(fileURLWithPath: row.path, isDirectory: row.is_directory)
+
+  func tableViewSelectionDidChange(_ notification: Notification) {
+    guard !replacingRows else { return }
+    selectionEpoch &+= 1
+    confirmedEpoch = nil
+    guard current else { return }
+    updateStatus()
+    let indices = table.selectedRowIndexes
+    let epoch = selectionEpoch, ticket = displayed
+    let ranges = indices.rangeView.map { [$0.lowerBound, $0.upperBound] }
+    let cached = indices.count <= 1024 ? indices.compactMap { rowAt($0)?.path } : []
+    let fallback = cached.count == indices.count ? jsonString(cached) : "null"
+    engine.perform({ try decode(cn_select($0, ticket, jsonString(ranges), fallback)) }) { [weak self] result in
+      guard let self, self.current, self.displayed == ticket, self.selectionEpoch == epoch else { return }
+      guard case .success(let reply) = result, reply.status == "ok", reply.selection_count == indices.count else {
+        self.status.stringValue = "索引已更新，请重新选择文件。"
+        return
+      }
+      self.confirmedEpoch = epoch
+      if self.actions.preview.isVisible { self.updatePreview() }
+    }
   }
+
+  // The serial engine resolves a click before its command. Reject partial matches,
+  // a new selection, and delayed replies from a previous index or query.
+  private func resolve(limit: Int = 0, top: Bool = false, _ completion: @escaping ([String]) -> Void) {
+    guard current, table.numberOfSelectedRows > 0 else { return }
+    let epoch = selectionEpoch, ticket = displayed, count = table.numberOfSelectedRows
+    engine.perform({ handle in
+      try decode(top ? cn_selection_top_paths(handle, 0) : cn_selection_paths(handle, limit))
+    }) { [weak self] result in
+      guard let self, self.current, self.displayed == ticket, self.selectionEpoch == epoch else { return }
+      guard self.confirmedEpoch == epoch, case .success(let reply) = result,
+        reply.status == "ok", let paths = reply.paths, !paths.isEmpty,
+        top || paths.count == (limit > 0 ? min(limit, count) : count)
+      else {
+        self.status.stringValue = "无法定位全部选中项目，请重新选择。"
+        return
+      }
+      completion(paths)
+    }
+  }
+
+  private func updatePreview() {
+    if !allows("preview") { actions.preview.hide(); return }
+    resolve(limit: PreviewController.limit) { [weak self] in self?.actions.preview.update($0) }
+  }
+
+  private func perform(_ action: String) {
+    if action == "preview", actions.preview.isVisible { actions.preview.hide(); return }
+    guard allows(action) else { return }
+    if table.numberOfSelectedRows > 4096 && action != "preview" {
+      status.stringValue = "一次可处理 4,096 个项目，请分批操作。"
+      return
+    }
+    let epoch = selectionEpoch
+    let top = ["copyTo", "moveTo", "trash"].contains(action)
+    resolve(limit: action == "preview" ? PreviewController.limit : 0, top: top) { [weak self] paths in
+      guard let self else { return }
+      let terminal = (self.preferences["terminal"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      self.actions.perform(action, paths: paths, offline: self.offlineCatalog, terminal: terminal) { [weak self] commit in
+        guard let self, self.current, self.selectionEpoch == epoch else { return }
+        self.resolve(top: top) { latest in
+          guard paths == latest else { self.status.stringValue = "文件已变化，请重新选择。"; return }
+          commit()
+        }
+      }
+    }
+  }
+
   @objc private func openClicked() {
-    if table.clickedRow >= 0, let url = localFileURL(for: selection) { NSWorkspace.shared.open(url) }
+    if table.clickedRow >= 0, table.selectedRowIndexes.contains(table.clickedRow) { perform("open") }
   }
   @objc private func openSelected() {
-    guard displayed == generation, let url = localFileURL(for: selection ?? rowAt(0)) else { return }
-    NSWorkspace.shared.open(url)
+    guard current, !offlineCatalog, total > 0 else { return }
+    if table.selectedRow < 0 { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
+    perform("open")
   }
-  @objc private func revealSelected() {
-    if let url = localFileURL(for: selection) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+  @objc private func revealSelected() { perform("reveal") }
+  @objc private func copyPath() { perform("paths") }
+  @objc private func showInfo() { perform("info") }
+
+  private func canDrag(_ indices: IndexSet, at origin: NSPoint) -> Bool {
+    guard current, !offlineCatalog, !indices.isEmpty, indices.count <= 4096 else { return false }
+    if indices.allSatisfy({ rowAt($0) != nil }) { return true }
+    // A multi-selection can span evicted pages. Resolve it as one unit so
+    // AppKit never silently drops the rows that are no longer on screen.
+    guard let event = NSApp.currentEvent, indices == table.selectedRowIndexes else { return false }
+    resolve { [weak self] paths in
+      guard let self, NSEvent.pressedMouseButtons & 1 != 0 else { return }
+      let items = paths.map { path -> NSDraggingItem in
+        let item = NSDraggingItem(pasteboardWriter: fileURL(path) as NSURL)
+        item.setDraggingFrame(NSRect(origin: origin, size: NSSize(width: 24, height: 24)),
+          contents: FileIcons.filePlaceholder)
+        return item
+      }
+      self.table.beginDraggingSession(with: items, event: event, source: self)
+    }
+    return false
   }
-  @objc private func copyPath() {
-    if let selection {
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(selection.path, forType: .string)
+
+  func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
+    -> NSDragOperation { .copy }
+
+  func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+    guard current, !offlineCatalog, let item = rowAt(row) else { return nil }
+    return URL(fileURLWithPath: item.path, isDirectory: item.is_directory) as NSURL
+  }
+
+  private func checkTable() {
+    guard relevanceSorting, let first = rowAt(0), first.is_directory,
+      DisplayPath.name(first.path, offline: offlineCatalog) == "Coding" else {
+      finishCheck(error: "Incorrect initial folder order"); return
+    }
+    let indices = IndexSet(integersIn: 0..<min(2, total))
+    table.selectRowIndexes(indices, byExtendingSelection: false)
+    window.contentView?.layoutSubtreeIfNeeded()
+    let frame = table.rect(ofRow: 0)
+    guard let event = NSEvent.mouseEvent(with: .rightMouseDown,
+      location: table.convert(NSPoint(x: frame.midX, y: frame.midY), to: nil), modifierFlags: [],
+      timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1),
+      let menu = table.menu(for: event), table.selectedRowIndexes == indices,
+      menu.items.contains(where: { $0.representedObject as? String == "paths" }),
+      allows("paths"), allows("open") != offlineCatalog,
+      table.canDragRows(with: indices, at: .zero) != offlineCatalog,
+      (tableView(table, pasteboardWriterForRow: 0) != nil) != offlineCatalog
+    else { finishCheck(error: "AppKit context menu, selection or drag guard failed"); return }
+    guard let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ResultCell,
+      let label = cell.textField else { finishCheck(error: "Missing selected cell"); return }
+    cell.layoutSubtreeIfNeeded()
+    guard label.frame.height > 0, abs(label.frame.midY - cell.bounds.midY) <= 0.5 else {
+      finishCheck(error: "Selected text is off center"); return
+    }
+    let expected = indices.compactMap { rowAt($0)?.path }
+    resolve { [weak self] paths in
+      guard let self else { return }
+      let board = NSPasteboard.withUniqueName()
+      defer { board.releaseGlobally() }
+      ClassicFileActions.write("paths", paths: paths, offline: self.offlineCatalog, to: board)
+      guard paths == expected, board.string(forType: .string) == expected.joined(separator: "\n") else {
+        self.finishCheck(error: "Copied paths do not match the selection"); return
+      }
+      if !self.offlineCatalog {
+        ClassicFileActions.write("copy", paths: paths, offline: false, to: board)
+        let urls = board.readObjects(forClasses: [NSURL.self]) as? [URL]
+        guard urls?.map(\.path) == expected else { self.finishCheck(error: "Invalid copied URLs"); return }
+      }
+      self.finishCheck(error: nil)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+      self?.finishCheck(error: "Timed out resolving the AppKit selection")
     }
   }
 
@@ -546,8 +880,10 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     (preferences[key] as? String ?? "").split(whereSeparator: \.isNewline)
       .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
   }
+  private var finishedCheck = false
   private func finishCheck(error: String?) {
-    guard let checkOutput else { return }
+    guard let checkOutput, !finishedCheck else { return }
+    finishedCheck = true
     let data: [String: Any] = ["error": error as Any? ?? NSNull(), "rows": total, "version": ProcessInfo.processInfo.operatingSystemVersionString]
     try? JSONSerialization.data(withJSONObject: data).write(to: URL(fileURLWithPath: checkOutput))
     Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in NSApp.terminate(nil) }

@@ -150,7 +150,8 @@ impl Observer {
         exclusions: &Exclusions,
         events: &mut Vec<FsEvent>,
     ) -> bool {
-        if fswalk::privacy::policy().blocks(path, rules.root_path)
+        if fswalk::privacy::application(path)
+            || fswalk::privacy::policy().blocks(path, rules.root_path)
             || rules.ignores(path)
             || exclusions.is_excluded(path, true)
             || self.own.iter().any(|p| p == path)
@@ -218,7 +219,7 @@ impl Observer {
                 continue;
             }
             let (node_type, flag) = if kind.is_dir() {
-                if self.scheduled.insert(child.clone()) {
+                if !fswalk::privacy::application(&child) && self.scheduled.insert(child.clone()) {
                     if self.hot.iter().any(|hot| hot == path)
                         && !name.as_encoded_bytes().starts_with(b".")
                     {

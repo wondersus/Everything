@@ -1028,6 +1028,11 @@ pub unsafe extern "C" fn cn_select(
         state.selection_instance = state.cache.instance();
         let mut sample = Vec::new();
         if generation != state.generation {
+            // EFU display names are not filesystem keys. A stale page must not
+            // resolve a Windows or relative path against the virtual tree.
+            if state.cache.is_catalog() {
+                return Ok(json!({"status":"stale"}));
+            }
             let Some(paths) = cached else {
                 return Ok(json!({"status":"stale"}));
             };
@@ -1082,7 +1087,8 @@ pub unsafe extern "C" fn cn_select(
                         continue;
                     };
                     if sample.len() < 128 {
-                        sample.push(path.clone());
+                        sample.push(state.cache.catalog_entry(id)
+                            .map_or_else(|| path.clone(), |entry| PathBuf::from(&entry.filename)));
                     }
                     if keep_paths {
                         state.selection_paths.push(path);
@@ -1166,7 +1172,9 @@ pub unsafe extern "C" fn cn_selected(engine: *mut Engine, generation: u64, paths
         let mut selected_paths = Vec::new();
         for &i in &state.selection_positions {
             if (paths || selected_paths.len() < 128)
-                && let Some(path) = state.cache.node_path(state.results[i])
+                && let Some(path) = state.cache.catalog_entry(state.results[i])
+                    .map(|entry| PathBuf::from(&entry.filename))
+                    .or_else(|| state.cache.node_path(state.results[i]))
             {
                 selected_paths.push(path);
             }

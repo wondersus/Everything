@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAF4E9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0A08" media="(prefers-color-scheme: dark)">
+  <title>Everything — Open. Type. Found. | Mac file search</title>
+  <meta name="description" content="Everything is open-source file search for Apple Silicon Macs. The cursor is already in the search field, narrow by path or type, press Space to preview. Your index stays on this Mac.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Everything — Open. Type. Found. | Mac file search">
+  <meta property="og:description" content="Type half a name, a folder or a path. The index and every query stay on this Mac.">
+  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-dark.jpg?v=1.0.7">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/app-icon.png" type="image/png" sizes="128x128">
+  <link rel="alternate" href="./" hreflang="zh-CN">
+  <link rel="stylesheet" href="assets/site.css?v=1.0.7">
+  <script src="assets/site.js?v=1.0.7" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+  <header class="page-header">
+    <div class="shell navigation">
+      <a class="brand" href="en.html"><img src="assets/app-icon.png" width="36" height="36" alt="">Everything</a>
+      <nav class="sections" aria-label="On this page">
+        <a href="#interface">Interface</a>
+        <a href="#try">Try it</a>
+        <a href="#syntax">Syntax</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="language" href="./" lang="zh-CN" hreflang="zh-CN">中文</a>
+        <a class="button nav-download" href="downloads/Everything-1.0.7-arm64.dmg">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="interface" aria-labelledby="hero-title">
+      <div class="shell hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Native macOS · Index stays local</p>
+          <h1 id="hero-title">Open. Type.<br><span>Found.</span></h1>
+          <p class="hero-lead">Choose where to search, then type part of a file name, a folder or a path. The index and every query stay on this Mac.</p>
+          <div class="actions">
+            <a class="button primary" href="downloads/Everything-1.0.7-arm64.dmg">Download 1.0.7</a>
+            <a class="button secondary" href="#demo">Watch the 7-second demo</a>
+          </div>
+          <p class="requirements">Version 1.0.7 · Apple Silicon · macOS 12+ · <a href="#setup">Get started</a></p>
+        </div>
+        <figure class="workspace">
+          <a class="app-image" id="workspace-full" href="assets/workspace-light-xl.webp" target="_blank" rel="noopener">
+            <picture id="workspace-picture">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/workspace-dark.webp 800w, assets/workspace-dark-xl.webp 1520w" sizes="(max-width: 850px) calc(100vw - 48px), (min-width: 1440px) 752px, 58vw">
+              <img id="workspace-image" src="assets/workspace-light.webp"
+                srcset="assets/workspace-light.webp 800w, assets/workspace-light-xl.webp 1520w"
+                sizes="(max-width: 850px) calc(100vw - 48px), (min-width: 1440px) 752px, 58vw"
+                width="1520" height="960" fetchpriority="high"
+                alt="The Everything window with a glass search field, file list and file inspector">
+            </picture>
+          </a>
+          <figcaption class="workspace-caption">
+            <span>Everything <span class="caption-detail">· macOS 27 window</span></span>
+            <fieldset class="appearance" id="appearance" hidden>
+              <legend class="sr-only">Appearance of the app screenshot</legend>
+              <label><input type="radio" name="appearance" value="dark" checked><span>Dark</span></label>
+              <label><input type="radio" name="appearance" value="light"><span>Light</span></label>
+            </fieldset>
+          </figcaption>
+        </figure>
+      </div>
+      <ul class="shell highlights">
+        <li>
+          <span class="highlight-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6M12 4v16M9 20h6"/></svg></span>
+          <strong>The cursor is ready</strong>
+          <p>The search field is focused as soon as the window appears. ⌘F brings you back and selects your last query.</p>
+        </li>
+        <li>
+          <span class="highlight-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h9M7.5 6v1.4c0 3.6-2 6.9-5 8.6"/><path d="M5 11.6c1.4 2 3.4 3.6 5.6 4.5"/><path d="M14 20l3.5-9 3.5 9"/><path d="M15.3 17h4.4"/></svg></span>
+          <strong>Pinyin keeps up</strong>
+          <p>The hint steps aside on the first composing letter, and candidates follow the insertion point. It won’t jump the gun while you’re still choosing characters.</p>
+        </li>
+        <li>
+          <span class="highlight-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 10.4v3.6l2.3 1.4M9.5 2.6h5M12 2.6V6"/></svg></span>
+          <strong>50.99 ms</strong>
+          <p>Median keystroke-to-first-paint across 100k files with 0 ms input delay (M2 Pro).</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="shell try-section" id="try" aria-labelledby="try-title">
+      <div class="section-copy">
+        <p class="eyebrow">Search syntax</p>
+        <h2 id="try-title">Type what<br>you remember.</h2>
+        <p>Names, paths and extensions are all plain input. New profiles sort by relevance; switch to date, size or location whenever you like.</p>
+        <dl class="syntax">
+          <div><dt>A folder named Coding</dt><dd><code>folder: exact:Coding</code></dd></div>
+          <div><dt>A path inside a desktop project</dt><dd><code>desktop/coding/taoan</code></dd></div>
+          <div><dt>Camera originals in Pictures</dt><dd><code>path:Pictures/ ext:heic</code></dd></div>
+          <div><dt>PDFs starting with Report-01</dt><dd><code>Report-01*.pdf</code></dd></div>
+          <div><dt>Markdown changed this week</dt><dd><code>ext:md dm:pastweek</code></dd></div>
+        </dl>
+        <a class="text-link" href="https://github.com/wondersus/Everything/blob/main/docs/EXAMPLES.md">More search examples</a>
+      </div>
+      <div class="try-panel" id="try-panel" data-status="{count} matches" data-single-status="1 match">
+        <div class="try-top"><strong>Try it yourself</strong><span>Sample files</span></div>
+        <div class="try-controls" id="try-controls" hidden>
+          <label class="sr-only" for="try-query">Search for a file name, path or extension</label>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20 20"/></svg>
+            <input id="try-query" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Try a name, path or ext:pdf">
+          </div>
+          <div class="examples" role="group" aria-label="Example queries">
+            <button type="button" data-query="Coding">Coding</button>
+            <button type="button" data-query="ext:pdf">ext:pdf</button>
+            <button type="button" data-query="Coast">Coast</button>
+          </div>
+        </div>
+        <div class="try-list">
+          <ul class="sample-results" id="try-results" aria-label="Sample search results">
+            <li data-extension="" data-path="Desktop/Coding"><span class="file-type directory" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7.6A1.6 1.6 0 0 1 4.6 6h3.9l1.7 2h9.2A1.6 1.6 0 0 1 21 9.6v7.8A1.6 1.6 0 0 1 19.4 19H4.6A1.6 1.6 0 0 1 3 17.4z"/></svg></span><div><strong>Coding</strong><span>Desktop</span></div><small>Folder</small></li>
+            <li data-extension="pdf" data-path="Projects/Atlas/Atlas Cover.pdf"><span class="file-type pdf" aria-hidden="true">PDF</span><div><strong>Atlas Cover.pdf</strong><span>Projects / Atlas</span></div><small>PDF</small></li>
+            <li data-extension="md" data-path="Documents/Coast/海岸田野笔记.md"><span class="file-type markdown" aria-hidden="true">MD</span><div><strong lang="zh-CN">海岸田野笔记.md</strong><span>Documents / Coast</span></div><small>Markdown</small></li>
+            <li data-extension="swift" data-path="Desktop/Coding/SearchEngine.swift"><span class="file-type swift" aria-hidden="true">SW</span><div><strong>SearchEngine.swift</strong><span>Desktop / Coding</span></div><small>Swift</small></li>
+            <li data-extension="heic" data-path="Pictures/Coast/海岸.heic"><span class="file-type" aria-hidden="true">HEIC</span><div><strong lang="zh-CN">海岸.heic</strong><span>Pictures / Coast</span></div><small>Image</small></li>
+          </ul>
+          <p id="try-empty" class="try-empty" hidden>No sample files match. Try “Coast” or “path:Pictures/ ext:heic”.</p>
+        </div>
+        <p class="try-status" id="try-status" role="status">5 sample files</p>
+      </div>
+    </section>
+
+    <section class="shell manual" id="syntax" aria-labelledby="syntax-title">
+      <div class="manual-head">
+        <p class="eyebrow">Search grammar</p>
+        <h2 id="syntax-title">One field.<br>Plenty of power.</h2>
+        <p>Space means and, a pipe means or, an exclamation mark excludes, and parentheses group conditions. Case is ignored by default; whole word, full path, regex and diacritic folding are opt-in.</p>
+      </div>
+      <div class="grammar-grid">
+        <article class="grammar-card">
+          <h3>Narrow the location</h3>
+          <dl>
+            <div><dt>A folder named exactly Coding</dt><dd><code>folder: exact:Coding</code></dd></div>
+            <div><dt>PDFs directly inside Downloads</dt><dd><code>parent:"~/Downloads" ext:pdf</code></dd></div>
+            <div><dt>Markdown in a project tree</dt><dd><code>infolder:"~/Documents/Projects" ext:md</code></dd></div>
+            <div><dt>A path segment on the Desktop</dt><dd><code>desktop/Projects/Design</code></dd></div>
+          </dl>
+        </article>
+        <article class="grammar-card">
+          <h3>Time, type, size</h3>
+          <dl>
+            <div><dt>Design notes changed this week</dt><dd><code>design ext:md;pdf dm:pastweek</code></dd></div>
+            <div><dt>PNGs or JPEGs over 10 MB</dt><dd><code>ext:png;jpg;jpeg size:&gt;10MB</code></dd></div>
+            <div><dt>A “budget” spreadsheet</dt><dd><code>(budget | 预算) ext:xlsx;numbers</code></dd></div>
+            <div><dt>Modified today / created this week</dt><dd><code>dm:today</code> / <code>dc:pastweek</code></dd></div>
+          </dl>
+        </article>
+        <article class="grammar-card">
+          <h3>Content, duplicates, structure</h3>
+          <dl>
+            <div><dt>Text inside candidate plain files</dt><dd><code>ext:txt;md content:"meeting notes"</code></dd></div>
+            <div><dt>Videos with identical content</dt><dd><code>ext:mov;mp4 file: dupe:sha256</code></dd></div>
+            <div><dt>Folders with a Sources child</dt><dd><code>folder: childfolder:Sources</code></dd></div>
+            <div><dt>Camera-style file names</dt><dd><code>regex:^IMG_[0-9]+ ext:heic;jpg</code></dd></div>
+          </dl>
+        </article>
+      </div>
+      <p class="manual-note"><code>content:</code> reads raw text only (UTF-8 / UTF-16). It does not extract text from PDFs, Office files or archives. Hash and content queries read from disk, so narrowing by folder or type first saves I/O. Regex follows Rust’s syntax, without PCRE backreferences or lookaround. EFU lists exported from Windows Everything open offline; the same spelling can map to different attributes on each side, so note the active switches when comparing. <a href="https://github.com/wondersus/Everything/blob/main/docs/EXAMPLES.md">Full examples</a> · <a href="https://github.com/wondersus/Everything/blob/main/docs/COMPATIBILITY.md">Compatibility notes</a></p>
+    </section>
+
+    <section class="film" id="demo" aria-labelledby="film-title">
+      <div class="shell film-grid">
+        <div class="section-copy">
+          <p class="eyebrow">7-second recording</p>
+          <h2 id="film-title">Look before<br>you open.</h2>
+          <p>Type <code>atlas</code>, pick the PDF. In a wide window its inspector slides in from the right. Space opens Quick Look. ⌘R reveals the file in Finder.</p>
+          <dl class="shortcuts">
+            <div><dt><kbd>⌘F</kbd></dt><dd>Focus the search field</dd></div>
+            <div><dt><kbd>↓</kbd></dt><dd>Move to results</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>Open Quick Look</dd></div>
+            <div><dt><kbd>⌘R</kbd></dt><dd>Reveal in Finder</dd></div>
+          </dl>
+        </div>
+        <figure class="film-media" id="film-media">
+          <a class="play-preview" href="assets/search-and-inspect.mp4" aria-label="Play the seven-second app recording">
+            <img src="assets/demo-poster.webp" loading="lazy" decoding="async" width="960" height="607" alt="">
+            <span class="play-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.4v13.2L19 12z"/></svg></span>
+          </a>
+          <video controls playsinline preload="none" hidden width="1440" height="910"
+            aria-label="An app recording showing atlas typed, a PDF selected and its inspector opened."></video>
+          <figcaption>Recorded in the native macOS window with sample files.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="shortcut-band" id="shortcuts" aria-labelledby="shortcuts-title">
+      <div class="shell">
+        <div class="shortcut-head">
+          <p class="eyebrow">Shortcut reference</p>
+          <h2 id="shortcuts-title">Everyday moves,<br>still on the keys.</h2>
+          <p>Select a local result and press Space to preview or Return to open. The shortcuts below cover the full workspace on macOS 14 and later. You can change the global shortcut in Settings.</p>
+        </div>
+        <div class="key-groups">
+          <div class="key-group">
+            <h3>Summon &amp; search</h3>
+            <dl>
+              <div><dt><kbd>⇧⌘Space</kbd></dt><dd>Summon Everything</dd></div>
+              <div><dt><kbd>⌘F</kbd></dt><dd>Focus search and select</dd></div>
+              <div><dt><kbd>⇧⌘F</kbd></dt><dd>Advanced search</dd></div>
+              <div><dt><kbd>⌘/</kbd></dt><dd>Syntax help</dd></div>
+            </dl>
+          </div>
+          <div class="key-group">
+            <h3>Browse results</h3>
+            <dl>
+              <div><dt><kbd>↓</kbd></dt><dd>Move into results</dd></div>
+              <div><dt><kbd>Space</kbd></dt><dd>Quick Look</dd></div>
+              <div><dt><kbd>⌘O</kbd></dt><dd>Open the file</dd></div>
+              <div><dt><kbd>⌘R</kbd></dt><dd>Reveal in Finder</dd></div>
+              <div><dt><kbd>⌘A</kbd></dt><dd>Select all</dd></div>
+            </dl>
+          </div>
+          <div class="key-group">
+            <h3>Tabs &amp; files</h3>
+            <dl>
+              <div><dt><kbd>⌘T</kbd></dt><dd>New search tab</dd></div>
+              <div><dt><kbd>⌘W</kbd></dt><dd>Close the tab</dd></div>
+              <div><dt><kbd>⌘[ / ⌘]</kbd></dt><dd>Back / forward in submitted searches</dd></div>
+              <div><dt><kbd>F2</kbd></dt><dd>Rename</dd></div>
+              <div><dt><kbd>F8</kbd></dt><dd>Move to Trash</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell setup" id="setup" aria-labelledby="setup-title">
+      <div class="section-copy">
+        <p class="eyebrow">Install &amp; permissions</p>
+        <h2 id="setup-title">Choose where<br>to search.</h2>
+        <p>Grant Desktop, Documents, Downloads, Movies, Music or Pictures individually in Settings → Privacy. On macOS 12–13, use Search Scope (搜索范围…) at the bottom of the window. Full Disk Access is optional.</p>
+        <p class="setup-aside"><strong>Find your own originals, recordings and edits.</strong> Everything skips libraries managed by Photos and Music. You can find an app by name without indexing files inside its bundle.</p>
+      </div>
+      <ol class="setup-steps">
+        <li><h3>Open from Applications</h3><p>Open the 1.0.7 DMG, drag Everything into Applications, then open it from there. The app is ad-hoc signed and has not been notarized by Apple. If macOS cannot verify it, check the download source and <a href="downloads/SHA256SUMS">SHA-256 checksum</a> first.</p></li>
+        <li>
+          <h3>Choose your search scope</h3>
+          <p>On first launch, choose Later (稍后) to search local files the app can already read. For more coverage, follow the guide to enable Full Disk Access for Everything, then reopen the app as prompted.</p>
+          <p>Revisit the guide anytime from Help → Full Disk Access Guide (帮助 → 完全磁盘访问指南…).</p>
+          <details>
+            <summary>Where is Full Disk Access?</summary>
+            <p><strong>macOS 13 and later</strong><br>System Settings → Privacy &amp; Security → Full Disk Access</p>
+            <p><strong>macOS 12</strong><br>System Preferences → Security &amp; Privacy → Privacy → Full Disk Access</p>
+            <p>If Everything is missing, click +, select Everything in Applications and enable access.</p>
+          </details>
+        </li>
+        <li><h3>Type part of a file name</h3><p>Grant Pictures and try <code>path:Pictures/ ext:heic</code>. Results refresh as folders join the index. Select a local file and press Space to preview, or drag it into Finder to copy it.</p></li>
+      </ol>
+    </section>
+
+    <section class="performance" id="performance" aria-labelledby="performance-title">
+      <div class="shell">
+        <div class="perf-top">
+          <div class="perf-copy">
+            <p class="eyebrow">Performance &amp; local index</p>
+            <h2 id="performance-title">The list lands<br>with the keystroke.</h2>
+            <p>In a live-window comparison with 100,000 files, 0 ms input delay and an M2 Pro, text change to AppKit’s first paint measured 50.99 ms at p50 and 56.52 ms at p95. Each query returned 20,000 results; two warmups and ten samples per delay setting.</p>
+          </div>
+          <div class="perf-stats">
+            <div class="perf-stat"><strong>50.99 ms</strong><span>Keystroke to first paint · p50</span></div>
+            <div class="perf-stat alt"><strong>56.52 ms</strong><span>Same run · p95</span></div>
+          </div>
+        </div>
+        <div class="perf-cards">
+          <div class="perf-card"><h3>On-device index</h3><p>The index lives on this Mac. Per-directory notifications track creates, moves, renames and deletes, while the remaining granted folders are reconciled in background batches; offline changes fill in over time.</p></div>
+          <div class="perf-card"><h3>One engine</h3><p>The interface, the command-line tool and the local Unix socket share one search library; <code>wx live</code> queries the live index of the running app.</p></div>
+          <div class="perf-card"><h3>Separate profiles</h3><p>The default profile lives in <code>~/Library/Application Support/local.everything.finder/</code>; <code>--profile</code> or <code>EVERYTHING_PROFILE</code> gives each index its own settings, bookmarks and socket.</p></div>
+        </div>
+        <p class="perf-note">Method, samples and reproduction commands are in the <a href="https://github.com/wondersus/Everything/blob/main/docs/VALIDATION.md">performance notes</a>; scope and privacy are in the <a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">user guide</a>.</p>
+      </div>
+    </section>
+
+    <section class="shell faq" id="faq" aria-labelledby="faq-title">
+      <div class="section-copy">
+        <h2 id="faq-title">Before you<br>install.</h2>
+      </div>
+      <div class="questions">
+        <details><summary>Will it run on my Mac?</summary><p>Requires Apple Silicon and macOS 12 or later. The classic window on macOS 12–13 supports context menus, dragging multiple files and Quick Look. macOS 14–15 use standard materials. macOS 26 and later use Liquid Glass. The app’s interface is in Simplified Chinese.</p></details>
+        <details><summary>Where does it actually search?</summary><p>Everything indexes readable local files in scope. For example, it can find a file in <code>Music/Recordings</code> and skips the Music app’s <code>Music/Music</code> folder. Your Library, iCloud Drive, the Trash and media library packages stay excluded. <a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">Search scope and privacy</a></p></details>
+        <details><summary>Will Gatekeeper block the first launch?</summary><p>The public build is ad-hoc signed and has not been notarized by Apple. If macOS cannot verify the developer, check the download source and <a href="downloads/SHA256SUMS">SHA-256 checksums</a>, then review the <a href="https://github.com/wondersus/Everything/blob/main/docs/RELEASE.md#安装字体和升级">installation and upgrade instructions</a>.</p></details>
+        <details><summary>Can it read a Windows Everything file list?</summary><p>Yes. EFU files exported from Windows Everything open offline and can be searched by name, type, size or date. Everything for Mac is an independent implementation. <a href="https://github.com/wondersus/Everything/blob/main/docs/COMPATIBILITY.md">Compatibility notes</a></p></details>
+        <details><summary>Do I have to retype frequent searches?</summary><p>No. Save a query as a bookmark and open it again without rebuilding the whole expression.</p></details>
+        <details><summary>Can I call it from a script?</summary><p>Yes. While the app is running, the bundled command-line tool queries the same live index:<code>/Applications/Everything.app/Contents/MacOS/wx live 'folder: exact:Coding' --limit 10</code><a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md">User guide</a></p></details>
+      </div>
+    </section>
+
+    <section class="download-section" id="download" aria-labelledby="download-title">
+      <div class="shell download-inner">
+        <img src="assets/app-icon.png" width="64" height="64" loading="lazy" alt="">
+        <h2 id="download-title">It opens ready<br>for your first keystroke.</h2>
+        <p>Apple Silicon · macOS 12+ · DMG installer</p>
+        <div class="actions">
+          <a class="button primary" href="downloads/Everything-1.0.7-arm64.dmg">Download for Mac</a>
+          <a class="button secondary" href="downloads/SHA256SUMS">SHA-256 checksums</a>
+        </div>
+        <p class="download-fallback">Download stuck? The <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.7">GitHub release page</a> works too (assuming you can reach GitHub).</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <div class="shell footer-content">
+      <span>Everything <span class="footer-license">· MIT open source</span><svg class="easter-frog" viewBox="0 0 24 20" aria-hidden="true" focusable="false"><circle cx="8" cy="6.2" r="3.4" fill="var(--lime)"/><circle cx="16" cy="6.2" r="3.4" fill="var(--lime)"/><path d="M4.2 9.4h15.6v3.3c0 3-2.4 5.3-5.4 5.3H9.6c-3 0-5.4-2.3-5.4-5.3Z" fill="var(--lime)"/><circle cx="8" cy="6.2" r="1.3" fill="var(--on-lime)"/><circle cx="16" cy="6.2" r="1.3" fill="var(--on-lime)"/><path d="M9.4 13.6h5.2" stroke="var(--on-lime)" stroke-width="1.3" stroke-linecap="round"/></svg></span>
+      <nav aria-label="Project links">
+        <a href="https://github.com/wondersus/Everything">GitHub</a>
+        <a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md">User guide</a>
+        <a href="https://github.com/wondersus/Everything/blob/main/CONTRIBUTING.md">Contribute</a>
+        <a href="https://github.com/wondersus/Everything/issues/new/choose">Feedback</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

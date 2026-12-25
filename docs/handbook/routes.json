@@ -1,0 +1,352 @@
+{
+  "schema": 1,
+  "baseline": "1.0.7",
+  "routes": [
+    {
+      "id": "query-syntax",
+      "task": "扩展查询语法、布尔优先级和转义",
+      "chapter": "docs/handbook/SEARCH.md",
+      "sources": [
+        "engine/everything-mac-syntax/src/lib.rs",
+        "engine/search-cache/src/query_preprocessor.rs",
+        "engine/search-cache/src/query.rs"
+      ],
+      "tests": [
+        "engine/everything-mac-syntax/tests/precedence_matrix.rs",
+        "engine/everything-mac-syntax/tests/escapes.rs",
+        "engine/everything-mac-syntax/tests/optimizer_metadata_tail.rs"
+      ],
+      "acceptance": "对同一组嵌套表达式、带空格的路径和引号转义，核对解析树、优化树和最终命中集合。无效表达式应返回预期错误。"
+    },
+    {
+      "id": "path-relevance",
+      "task": "修复目录检索、路径匹配与相关性排序",
+      "chapter": "docs/handbook/SEARCH.md",
+      "sources": [
+        "engine/search-cache/src/query.rs",
+        "engine/search-cache/src/cache/relevance.rs",
+        "engine/search-cache/src/sort_index.rs",
+        "bridge/src/sort.rs"
+      ],
+      "tests": [
+        "engine/search-cache/tests/parent_infolder_filters.rs",
+        "Tests/benchmark_replay.py",
+        "Sources/EverythingMacNative/ClassicApplication.swift"
+      ],
+      "acceptance": "同一合成目录中，搜索 coding 并限定文件夹时，相关性排序将 Coding 排在 older-coding 和 coding-draft 前面。desktop/coding/taoan 命中预期路径，换排序不丢结果。"
+    },
+    {
+      "id": "metadata-filters",
+      "task": "修改大小、日期、类型筛选与缺值排序",
+      "chapter": "docs/handbook/SEARCH.md",
+      "sources": [
+        "engine/search-cache/src/query/properties.rs",
+        "engine/search-cache/src/type_and_size.rs",
+        "bridge/src/metadata.rs",
+        "bridge/src/sort.rs"
+      ],
+      "tests": [
+        "engine/search-cache/tests/metadata_filters_tests.rs",
+        "engine/search-cache/src/tests/date_edges.rs",
+        "Tests/interchange.py"
+      ],
+      "acceptance": "分别核对普通文件、目录与离线清单的逻辑大小、磁盘占用、日期边界及缺失值。升序和降序逐页结果均与完整排序一致。"
+    },
+    {
+      "id": "personal-folders",
+      "task": "排查桌面、文稿、下载、影片、音乐、图片缺失或应用私有内容被误扫",
+      "chapter": "docs/handbook/INDEX.md",
+      "sources": [
+        "Sources/EverythingMacNative/PersonalFolderAccess.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
+        "Sources/EverythingMacNative/LiveModel.swift",
+        "engine/fswalk/src/privacy.rs",
+        "engine/search-cache/src/lib.rs",
+        "bridge/src/private_watch.rs"
+      ],
+      "tests": [
+        "Tests/privacy_scope.py",
+        "Tests/personal_scope_open.py"
+      ],
+      "acceptance": "在合成主目录逐一授权，确认新增目录内的普通文件可见，应用包保留名称。包内资源、未选中的标准目录、云盘重定向和媒体资料库均排除。撤销后重新打开也不暴露旧记录。"
+    },
+    {
+      "id": "snapshot-recovery",
+      "task": "修改首次扫描、快照迁移、取消与失败恢复",
+      "chapter": "docs/handbook/INDEX.md",
+      "sources": [
+        "Sources/EverythingMacNative/IndexLocation.swift",
+        "Sources/EverythingMacNative/LiveModel.swift",
+        "engine/search-cache/src/persistent.rs",
+        "bridge/src/profile.rs"
+      ],
+      "tests": [
+        "engine/search-cache/tests/scan_cancellation.rs",
+        "engine/search-cache/src/tests/damaged_index.rs",
+        "Tests/live_profile.py"
+      ],
+      "acceptance": "能载入兼容的旧快照。取消重扫后原有效索引仍可查询，无旧索引时可重新扫描。模拟损坏或迁移失败后核对错误信息和原始文件。"
+    },
+    {
+      "id": "live-index",
+      "task": "诊断文件变动、挂载卷与重启后离线补录",
+      "chapter": "docs/handbook/INDEX.md",
+      "sources": [
+        "bridge/src/live.rs",
+        "bridge/src/private_watch.rs",
+        "engine/search-cache/src/changes.rs",
+        "engine/search-cache/src/mounts.rs",
+        "Sources/EverythingMacNative/LiveModel.swift"
+      ],
+      "tests": [
+        "Tests/watch.py",
+        "Tests/live_profile.py",
+        "engine/search-cache/tests/fsevent_incremental_tests.rs"
+      ],
+      "acceptance": "合成根中创建、改名和删除后，活动查询只保留当前路径。正常退出期间新增的文件在再次启动后能被补录，重复回放不产生重复行。"
+    },
+    {
+      "id": "first-launch-access",
+      "task": "维护双窗口首开引导、完全磁盘访问与首次索引提示",
+      "chapter": "docs/handbook/MAC_APP.md",
+      "sources": [
+        "Sources/EverythingMacNative/App.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
+        "Sources/EverythingMacNative/FullDiskAccessReminder.swift",
+        "Sources/EverythingMacNative/WorkspaceView.swift"
+      ],
+      "tests": [
+        "Sources/EverythingMacNative/FeatureCheck.swift",
+        "docs/handbook/MAC_APP.md"
+      ],
+      "acceptance": "现代和经典窗口分别用未完成引导的配置启动。已有偏好、旧标记或慢探测不跳过欢迎说明。明确选择后重开不再自动弹，帮助菜单可重看，首次索引完成后自动搜索预输入内容。"
+    },
+    {
+      "id": "search-input",
+      "task": "修复搜索框焦点、中文组字、文字几何与键盘路由",
+      "chapter": "docs/handbook/MAC_APP.md",
+      "sources": [
+        "Sources/EverythingMacNative/SearchField.swift",
+        "Sources/EverythingMacNative/SearchHeaderStyle.swift",
+        "Sources/EverythingMacNative/App.swift",
+        "Sources/EverythingMacNative/Engine.swift"
+      ],
+      "tests": [
+        "Sources/EverythingMacNative/WorkspaceCheck.swift",
+        "Sources/EverythingMacNative/SearchInkCheck.swift",
+        "Sources/EverythingMacNative/FeatureCheck.swift"
+      ],
+      "acceptance": "关闭欢迎面板后无需点击即可键入。首个拼音组合字符隐藏占位，候选按键不触发文件命令。测量状态的文字墨迹中心偏差不超过 1 pt，对比度至少 4.5。"
+    },
+    {
+      "id": "window-material-motion",
+      "task": "调整窗口恢复、玻璃材质、侧栏动画与设置切页",
+      "chapter": "docs/handbook/MAC_APP.md",
+      "sources": [
+        "Sources/EverythingMacNative/AppWindows.swift",
+        "Sources/EverythingMacNative/NativeStyles.swift",
+        "Sources/EverythingMacNative/WorkspaceView.swift",
+        "Sources/EverythingMacNative/SidebarSelection.swift",
+        "Sources/EverythingMacNative/Preferences.swift"
+      ],
+      "tests": [
+        "Sources/EverythingMacNative/SidebarMotionCheck.swift",
+        "Sources/EverythingMacNative/WorkspaceCheck.swift",
+        "Sources/EverythingMacNative/FeatureCheck.swift"
+      ],
+      "acceptance": "启动窗口位置稳定，关窗重开只出现一个搜索窗口。连续切换索引动态和全部文件时高亮跟随当前行。宽窗详情滑入、窄窗弹出，减少动态效果和降低透明度分支可用，设置切页尺寸稳定。"
+    },
+    {
+      "id": "results-and-preview",
+      "task": "修复分页、选区身份、选中文字居中、右键菜单、拖出与快速查看",
+      "chapter": "docs/handbook/MAC_APP.md",
+      "sources": [
+        "Sources/EverythingMacNative/Engine.swift",
+        "Sources/EverythingMacNative/LiveModel.swift",
+        "Sources/EverythingMacNative/ResultsTable.swift",
+        "Sources/EverythingMacNative/RowMetadata.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
+        "Sources/EverythingMacNative/FileActions.swift"
+      ],
+      "tests": [
+        "Sources/EverythingMacNative/SelectionCheck.swift",
+        "Sources/EverythingMacNative/WorkspaceCheck.swift",
+        "Sources/EverythingMacNative/ScrollCheck.swift",
+        "docs/handbook/MAC_APP.md"
+      ],
+      "acceptance": "滚动跨页后换查询，旧页和旧属性不会覆盖新结果。重复事件单击只亮一行。实时插入行后原选中对象保持一致，空格预览跟随正确文件，关闭后不再迟到弹出。两套窗口右击已选行保留多选，文字居中，拖出本机结果与选区一致。"
+    },
+    {
+      "id": "native-abi",
+      "task": "增加跨 Swift、C 与 Rust 的字段或分页接口",
+      "chapter": "docs/handbook/BRIDGE.md",
+      "sources": [
+        "Sources/CNative/include/everything_mac_native.h",
+        "bridge/src/lib.rs",
+        "Sources/EverythingMacNative/Engine.swift"
+      ],
+      "tests": [
+        "bridge/src/lib.rs",
+        "docs/handbook/BRIDGE.md"
+      ],
+      "acceptance": "三端声明和空值解码一致。旧代次请求不会覆盖当前结果，边界页没有重复或漏行。成功、失败和取消路径均在消费完返回值后将每份缓冲区释放一次。"
+    },
+    {
+      "id": "cli-export",
+      "task": "扩展 wx 查询、本机 IPC、结果导出与 EFU 往返",
+      "chapter": "docs/handbook/BRIDGE.md",
+      "sources": [
+        "bridge/src/cli.rs",
+        "bridge/src/ipc.rs",
+        "bridge/src/export.rs",
+        "engine/search-cache/src/file_list.rs",
+        "Sources/EverythingMacNative/CatalogActions.swift"
+      ],
+      "tests": [
+        "Tests/interchange.py",
+        "Tests/live_profile.py",
+        "Tests/benchmark_outputs.py"
+      ],
+      "acceptance": "使用同一夹具核对总数、偏移与分页，区分快照查询和运行实例。带逗号、引号和中文的 EFU 重新打开后路径、属性和缺值符合原始记录。"
+    },
+    {
+      "id": "sharing-services",
+      "task": "维护 HTTP、ETP 与共享目录范围",
+      "chapter": "docs/handbook/BRIDGE.md",
+      "sources": [
+        "bridge/src/service/mod.rs",
+        "bridge/src/service/http.rs",
+        "bridge/src/service/etp.rs",
+        "Sources/EverythingMacNative/SharingView.swift"
+      ],
+      "tests": [
+        "Tests/interchange.py",
+        "docs/handbook/BRIDGE.md"
+      ],
+      "acceptance": "仅在本机合成环境验证两种协议。搜索可见范围与文件下载范围分别符合配置，未共享文件不可下载，停止服务后不再接受新查询。"
+    },
+    {
+      "id": "file-actions",
+      "task": "新增文件命令或修复批量改名、拷贝、移动和废纸篓",
+      "chapter": "docs/handbook/WORKFLOWS.md",
+      "sources": [
+        "Sources/EverythingMacNative/FileActions.swift",
+        "Sources/EverythingMacNative/ClassicFileActions.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
+        "Sources/EverythingMacNative/FileBatch.swift",
+        "Sources/EverythingMacNative/ResultsTable.swift",
+        "Sources/EverythingMacNative/LiveModel.swift"
+      ],
+      "tests": [
+        "Sources/EverythingMacNative/SelectionCheck.swift",
+        "Sources/EverythingMacNative/WorkspaceCheck.swift",
+        "docs/handbook/WORKFLOWS.md"
+      ],
+      "acceptance": "改选后等待中的动作不作用于新对象。改名冲突保留目标内容并回退已完成项，移动中断保留实际完成项，模拟部分移除失败时只有成功路径从索引撤下。离线清单不执行磁盘动作。"
+    },
+    {
+      "id": "search-library",
+      "task": "修改书签、宏、搜索历史、标签与偏好持久化",
+      "chapter": "docs/handbook/WORKFLOWS.md",
+      "sources": [
+        "Sources/EverythingMacNative/SearchLibrary.swift",
+        "Sources/EverythingMacNative/LibraryTools.swift",
+        "Sources/EverythingMacNative/SearchTabs.swift",
+        "Sources/EverythingMacNative/Preferences.swift"
+      ],
+      "tests": [
+        "Sources/EverythingMacNative/FeatureCheck.swift",
+        "Sources/EverythingMacNative/WorkspaceCheck.swift",
+        "docs/handbook/WORKFLOWS.md"
+      ],
+      "acceptance": "完整宏词可以展开，引号内原样保留，循环引用报错。浏览历史不改变顺序，清空后迟到任务不回填。切标签保留各自范围，重开后书签及已保存偏好仍在，损坏的原文件得到保留。"
+    },
+    {
+      "id": "mac-integrations",
+      "task": "维护全局快捷键、访达服务与搜索 URL",
+      "chapter": "docs/handbook/WORKFLOWS.md",
+      "sources": [
+        "Sources/EverythingMacNative/ActivationShortcut.swift",
+        "Sources/EverythingMacNative/SystemIntegration.swift",
+        "Sources/EverythingMacNative/App.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
+        "Resources/Info.plist"
+      ],
+      "tests": [
+        "Sources/EverythingMacNative/FeatureCheck.swift",
+        "docs/handbook/WORKFLOWS.md"
+      ],
+      "acceptance": "注册冲突或保存失败时旧快捷键仍有效。退出录制后按键归还搜索框。现代窗口从访达选择文件时限定其父目录，含空格、中文和特殊字符的路径在 URL 往返后保持完整。"
+    },
+    {
+      "id": "search-latency",
+      "task": "优化连续键入、取消、候选复用与首屏延迟",
+      "chapter": "docs/handbook/PERFORMANCE.md",
+      "sources": [
+        "engine/search-cache/src/name_index.rs",
+        "engine/search-cache/src/query/refinement.rs",
+        "bridge/src/lib.rs",
+        "Sources/EverythingMacNative/Engine.swift",
+        "Sources/EverythingMacNative/ResultsTable.swift"
+      ],
+      "tests": [
+        "Tests/benchmark_replay.py",
+        "Tests/benchmark_prefix.py",
+        "Sources/EverythingMacNative/Benchmark.swift"
+      ],
+      "acceptance": "同一夹具对照基线与候选构建，输入、续写、退格和切换范围的总数、高亮及逐页有序结果一致。分别记录引擎耗时和键入到首次绘制耗时，并给出样本量。"
+    },
+    {
+      "id": "memory-footprint",
+      "task": "测量和压缩本地快照、EFU 加载与空闲内存占用",
+      "chapter": "docs/handbook/PERFORMANCE.md",
+      "sources": [
+        "engine/search-cache/src/persistent.rs",
+        "engine/search-cache/src/file_list.rs",
+        "engine/search-cache/src/names.rs",
+        "Sources/EverythingMacNative/Engine.swift"
+      ],
+      "tests": [
+        "Tests/open_memory.c",
+        "Tests/benchmark_replay.py",
+        "Sources/EverythingMacNative/IdleCheck.swift"
+      ],
+      "acceptance": "用同一份合成数据库和 EFU 分别在独立进程测量加载后 RSS、峰值 RSS 和内存占用，单列 GUI 空闲样本。两份构建加载条数与查询结果一致。"
+    },
+    {
+      "id": "build-release",
+      "task": "检查构建目标、签名、公开源码与发行附件",
+      "chapter": "docs/handbook/DISTRIBUTION.md",
+      "sources": [
+        "Resources/Info.plist",
+        "scripts/build.sh",
+        "scripts/public-release.sh",
+        "scripts/public_history.py",
+        "scripts/publish-github.py"
+      ],
+      "tests": [
+        "Tests/release_contract.py",
+        "scripts/verify.sh",
+        "docs/handbook/DISTRIBUTION.md"
+      ],
+      "acceptance": "核对实际主程序架构、最低部署版本、签名、版本和构建号。发行标签与源码归档对应，安装盘只读挂载后应用可验证，安装盘和源码归档的摘要均匹配清单。"
+    },
+    {
+      "id": "website-release",
+      "task": "同步 GitHub Pages 与独立产品站的版本、下载和首启说明",
+      "chapter": "docs/handbook/DISTRIBUTION.md",
+      "sources": [
+        "docs/index.html",
+        "docs/showcase/tour.js",
+        "site/public/index.html",
+        "site/public/en.html",
+        "scripts/prepare-site.py"
+      ],
+      "tests": [
+        "scripts/prepare-site.py",
+        "docs/handbook/DISTRIBUTION.md"
+      ],
+      "acceptance": "站点源文件检查通过。中英文页面版本与应用一致，桌面和窄屏均能查看首次使用说明。发布后匿名下载的安装盘与同版本发行清单中对应摘要一致。"
+    }
+  ]
+}

@@ -11,3 +11,7 @@ jobs:
         run: cargo test --locked -p everything-mac-syntax -p search-cancel
       - name: Check public source inputs
         run: python3 Tests/release_contract.py --public
+      - name: Check handbook routes, examples and site sources
+        run: |
+          python3 Tests/handbook.py
+          python3 scripts/prepare-site.py --check
