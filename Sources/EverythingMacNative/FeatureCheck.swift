@@ -55,12 +55,14 @@ final class FeatureCheck {
     let marker = profile.appendingPathComponent("full-disk-onboarding-v2")
     let status = OSAllocatedUnfairLock(initialState: FullDiskAccessStatus.denied)
     let reads = OSAllocatedUnfairLock(initialState: 0)
-    var settingsOpens = 0
-    func reminder(_ directory: URL, version: Int = 27) -> FullDiskAccessReminder {
-      FullDiskAccessReminder(profile: directory, guide: DiskAccessGuide(majorVersion: version), probe: {
+    var settingsURLs: [String] = []
+    let legacyPane = "x-apple.systempreferences:com.apple.preference.security"
+    let modernPane = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+    func reminder(_ directory: URL, version: Int = 27, minor: Int = 0) -> FullDiskAccessReminder {
+      FullDiskAccessReminder(profile: directory, guide: DiskAccessGuide(majorVersion: version, minorVersion: minor), probe: {
         reads.withLock { $0 += 1 }
         return status.withLock { $0 }
-      }, openSettings: { settingsOpens += 1 })
+      }, openSettings: { settingsURLs.append($0.absoluteString); return true })
     }
     func button(_ title: String, in view: NSView?) -> NSButton? {
       if let candidate = view as? NSButton, candidate.title == title { return candidate }
@@ -97,13 +99,13 @@ final class FeatureCheck {
       if let sheet = window.attachedSheet { try render(sheet, suffix: "monterey-guide") }
       try press("稍后")
       try await waitFor { self.window.attachedSheet == nil }
-      try check(fresh.needsAttention && settingsOpens == 0 && files.fileExists(atPath: marker.path),
+      try check(fresh.needsAttention && settingsURLs.isEmpty && files.fileExists(atPath: marker.path),
         "Later acknowledges the guide, keeps the badge and leaves Settings closed")
       try await waitFor { self.window.isKeyWindow }
       try check(model.activeQueryEditor != nil, "The search field regains focus after Later")
     }
     do {
-      let returning = reminder(profile)
+      let returning = reminder(profile, minor: 3)
       returning.start(in: window)
       try await waitFor { returning.needsAttention && self.window.isKeyWindow && NSApp.isActive }
       try check(window.attachedSheet == nil, "Reopening with denied access shows only the badge")
@@ -113,10 +115,12 @@ final class FeatureCheck {
       }
       returning.present()
       try check(window.attachedSheet != nil, "Clicking the badge attaches its sheet in the same event")
+      if let sheet = window.attachedSheet { try render(sheet, suffix: "privacy-guide") }
       returning.present()
       try press("打开系统设置")
-      try await waitFor { self.window.attachedSheet == nil && settingsOpens == 1 }
-      try check(returning.needsAttention, "The badge reopens the reminder and its Settings action runs once")
+      try await waitFor { self.window.attachedSheet == nil && !settingsURLs.isEmpty }
+      try check(returning.needsAttention && settingsURLs == [modernPane + "?Privacy_AllFiles"],
+        "The badge opens the privacy row once on macOS 27.3")
       status.withLock { $0 = .granted }
       returning.refresh()
       try await waitFor { !returning.needsAttention }
@@ -128,9 +132,21 @@ final class FeatureCheck {
       let guide = DiskAccessGuide(majorVersion: major)
       try check(guide.path.contains("完全磁盘访问权限") &&
         guide.path.hasPrefix(major == 12 ? "安全性与隐私 → 隐私" : "隐私与安全性") &&
-        guide.enable.contains("解锁") == (major == 12) &&
+        guide.settingsPane == legacyPane && guide.enable.contains("解锁") == (major == 12) &&
         guide.folderAccess.contains("搜索范围") == (major < 14),
         "macOS \(major) uses the matching privacy path and folder entry")
+    }
+    for (major, minor, needsClick) in [(27, 2, false), (27, 3, true), (27, 4, true), (28, 0, true)] {
+      let guide = DiskAccessGuide(majorVersion: major, minorVersion: minor)
+      let pane = needsClick ? modernPane : legacyPane
+      var attempts: [String] = []
+      guide.openSystemSettings { url in
+        attempts.append(url.absoluteString)
+        return attempts.count == 2
+      }
+      try check(guide.path.contains("再点「完全磁盘访问权限」这一行") == needsClick &&
+        attempts == [pane + "?Privacy_AllFiles", pane],
+        "macOS \(major).\(minor) matches the displayed step, anchor and fallback")
     }
     try files.removeItem(at: marker)
     for name in ["preferences.json", IndexLocation.filename, IndexLocation.legacyFilename, "full-disk-reminder-seen"] {
@@ -157,19 +173,20 @@ final class FeatureCheck {
     }
     status.withLock { $0 = .granted }
     do {
-      let allowed = reminder(profile)
+      let allowed = reminder(profile, minor: 2)
       allowed.start(in: window)
       try await waitFor { self.window.attachedSheet != nil }
       if let sheet = window.attachedSheet { try render(sheet, suffix: "welcome") }
       try press("开始搜索")
       try await waitFor { self.window.attachedSheet == nil && files.fileExists(atPath: marker.path) }
-      try check(!allowed.needsAttention && settingsOpens == 1,
+      try check(!allowed.needsAttention && settingsURLs.count == 1,
         "A positive probe offers immediate search without silently skipping setup")
       allowed.present()
       try await waitFor { self.window.attachedSheet != nil }
       try press("打开系统设置")
-      try await waitFor { self.window.attachedSheet == nil && settingsOpens == 2 }
-      try check(!allowed.needsAttention, "Help can open Settings even without a badge")
+      try await waitFor { self.window.attachedSheet == nil && settingsURLs.count == 2 }
+      try check(!allowed.needsAttention && settingsURLs.last == legacyPane + "?Privacy_AllFiles",
+        "Help keeps the direct link through macOS 27.2 even without a badge")
       status.withLock { $0 = .denied }
       NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
       try await waitFor { allowed.needsAttention && self.window.isKeyWindow && NSApp.isActive }

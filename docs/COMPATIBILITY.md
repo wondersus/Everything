@@ -1,8 +1,8 @@
 # Windows Everything 兼容性清单
 
-核对日期为 2026-12-05。对照基线为官网下载页的 Everything **1.4.1.1032**。同页的 **1.5.0.1424b Beta** 单独列出新增范围。下表的 Mac 端说明已更新至 1.0.7。界面功能以 macOS 14 起的完整工作区为准。macOS 12–13 的经典窗口支持右键文件操作、多选拖出、列排序和快速查看，差异见[使用手册](USER_GUIDE.md#系统版本)。整版逐项对等、原版数据库互读、Windows 官方客户端互操作认证仍待完成。[官方版本](https://www.voidtools.com/downloads/) · [1.5 说明](https://www.voidtools.com/everything-1.5/)
+核对日期为 2026-12-05。对照基线为官网下载页的 Everything **1.4.1.1032**。同页的 **1.5.0.1424b Beta** 单独列出新增范围。下表的 Mac 端说明已更新至 1.0.8。界面功能以 macOS 14 起的完整工作区为准。macOS 12–13 的经典窗口支持右键文件操作、多选拖出、列排序和快速查看，差异见[使用手册](USER_GUIDE.md#系统版本)。整版逐项对等、原版数据库互读、Windows 官方客户端互操作认证仍待完成。[官方版本](https://www.voidtools.com/downloads/) · [1.5 说明](https://www.voidtools.com/everything-1.5/)
 
-| Windows 的功能范围 | Everything 1.0.7 的具体行为 | 边界或验证方法 |
+| Windows 的功能范围 | Everything 1.0.8 的具体行为 | 边界或验证方法 |
 | --- | --- | --- |
 | 首次建立索引、常驻、快速启动 | 原生目录枚举，内存名称索引，压缩快照，后台元数据刷新。可配置扫描范围 | 已对 108,561 项合成目录和 52,778 项 SDK 目录建库 |
 | NTFS MFT、USN、ReFS 文件号和卷维护 | 使用 macOS 文件系统 API、单目录通知和持久化快照。支持目录创建、移动、改名、删除及重启补录 | macOS 用目录核对补齐离线变化，Windows 使用卷上的文件记录和日志。深层目录更新时间随目录规模变化。[官方索引](https://www.voidtools.com/support/everything/indexes/) |

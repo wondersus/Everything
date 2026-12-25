@@ -93,7 +93,7 @@
 | `/Volumes/Archive/Users/example/Library/a` | 挂载卷上的用户资源库仍受保护 |
 | `/private/var/folders/…` | 从外层扫描时跳过，显式把根选在这棵临时树中另行判断 |
 
-1.0.7 的默认保留位置按主目录下完整的两层组件判断，包括 `Music/Music`、`Music/iTunes`、`Movies/TV`、`Movies/iMovie Events`、`Movies/iMovie Projects` 及 `Pictures` 下的 `Photo Booth Library`、`iPhoto Library` 和 `Aperture Library`。系统媒体资料库还按后缀识别，例如 `.photoslibrary` 和 `.musiclibrary`。应用包要验证两件事，分别是包名在结果中可见、包内路径未被收录。把包内目录直接设为扫描根、添加包含规则、恢复旧快照和接到深层事件时也要守住边界。
+1.0.8 的默认保留位置按主目录下完整的两层组件判断，包括 `Music/Music`、`Music/iTunes`、`Movies/TV`、`Movies/iMovie Events`、`Movies/iMovie Projects` 及 `Pictures` 下的 `Photo Booth Library`、`iPhoto Library` 和 `Aperture Library`。系统媒体资料库还按后缀识别，例如 `.photoslibrary` 和 `.musiclibrary`。应用包要验证两件事，分别是包名在结果中可见、包内路径未被收录。把包内目录直接设为扫描根、添加包含规则、恢复旧快照和接到深层事件时也要守住边界。
 
 对新路径规则写正反例，至少包括名称大小写变化、同前缀兄弟、挂载卷别名、嵌套同名目录、链接到被排除目录以及旧快照曾经收录该路径。只在搜索结果里隐藏条目无法阻止前面读过属性、图标或子项。
 

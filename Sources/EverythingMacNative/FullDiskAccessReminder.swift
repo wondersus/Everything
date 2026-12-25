@@ -9,10 +9,31 @@ enum FullDiskAccessStatus: Int32 {
 }
 
 struct DiskAccessGuide {
+  static let current: Self = {
+    let system = ProcessInfo.processInfo.operatingSystemVersion
+    return Self(majorVersion: system.majorVersion, minorVersion: system.minorVersion)
+  }()
+
   let majorVersion: Int
+  var minorVersion: Int = 0
+  var requiresRowClick: Bool { majorVersion > 27 || (majorVersion == 27 && minorVersion >= 3) }
   var settingsName: String { majorVersion < 13 ? "系统偏好设置" : "系统设置" }
   var path: String {
-    majorVersion < 13 ? "安全性与隐私 → 隐私 → 完全磁盘访问权限" : "隐私与安全性 → 完全磁盘访问权限"
+    if requiresRowClick { return "打开「隐私与安全」后，再点「完全磁盘访问权限」这一行。" }
+    return majorVersion < 13 ? "安全性与隐私 → 隐私 → 完全磁盘访问权限" : "隐私与安全性 → 完全磁盘访问权限"
+  }
+  // On macOS 27.3 the anchor scrolls to the row. It no longer opens the list.
+  var settingsPane: String {
+    requiresRowClick ? "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+      : "x-apple.systempreferences:com.apple.preference.security"
+  }
+  @MainActor func openSystemSettings(open: (URL) -> Bool = NSWorkspace.shared.open) {
+    for address in [settingsPane + "?Privacy_AllFiles", settingsPane] {
+      if let url = URL(string: address), open(url) { return }
+    }
+    if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") {
+      _ = open(app)
+    }
   }
   var enable: String {
     let action = majorVersion < 13 ? "点左下角的锁解锁，勾选 Everything。" : "开启 Everything 旁的开关。"
@@ -29,7 +50,7 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
   private weak var window: NSWindow?
   private weak var reminderSheet: NSWindow?
   private let probe: @Sendable () -> FullDiskAccessStatus
-  private let openSettings: @MainActor @Sendable () -> Void
+  private let openSettings: @MainActor @Sendable (URL) -> Bool
   private let marker: URL
   private let guide: DiskAccessGuide
   private var firstLaunch = false
@@ -40,11 +61,11 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
 
   nonisolated init(
     profile: URL = URL(fileURLWithPath: AppProfile.directory, isDirectory: true),
-    guide: DiskAccessGuide = DiskAccessGuide(majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
+    guide: DiskAccessGuide = .current,
     probe: @escaping @Sendable () -> FullDiskAccessStatus = {
       FullDiskAccessStatus(rawValue: cn_full_disk_access_status()) ?? .unknown
     },
-    openSettings: @escaping @MainActor @Sendable () -> Void = { FullDiskAccessReminder.openSystemSettings() }
+    openSettings: @escaping @MainActor @Sendable (URL) -> Bool = { NSWorkspace.shared.open($0) }
   ) {
     self.probe = probe
     self.openSettings = openSettings
@@ -52,17 +73,6 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
     // The legacy marker was also written for a probe result, without showing any UI.
     marker = profile.appendingPathComponent("full-disk-onboarding-v2")
     super.init()
-  }
-
-  nonisolated static func openSystemSettings() {
-    let workspace = NSWorkspace.shared
-    let pane = "x-apple.systempreferences:com.apple.preference.security"
-    for address in [pane + "?Privacy_AllFiles", pane] {
-      if let url = URL(string: address), workspace.open(url) { return }
-    }
-    if let app = workspace.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") {
-      workspace.open(app)
-    }
   }
 
   func start(in window: NSWindow) {
@@ -137,9 +147,13 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
     let alert = NSAlert()
     alert.alertStyle = .informational
     alert.messageText = welcome ? "欢迎使用 Everything" : "完全磁盘访问指南"
-    alert.informativeText = canSearch
-      ? "如果已开启完全磁盘访问权限，就可以直接搜索。想确认搜索范围，可按下面的步骤检查。"
-      : "开启完全磁盘访问权限，可扩大本地搜索范围。选「稍后」也能搜索当前可读的文件。"
+    if canSearch {
+      alert.informativeText = "如果已开启完全磁盘访问权限，就可以直接搜索。想确认搜索范围，可按下面的步骤检查。"
+    } else if welcome {
+      alert.informativeText = "开启完全磁盘访问权限，可扩大本地搜索范围。选「稍后」也能搜索当前可读的文件。"
+    } else {
+      alert.informativeText = "尚未确认完全磁盘访问权限。若开关已打开，重启应用后仍有感叹号，请在权限列表中选中 Everything，点「−」移除，再点「＋」从「应用程序」重新添加。"
+    }
     alert.accessoryView = instructions()
     let settings = "打开" + guide.settingsName
     alert.addButton(withTitle: canSearch ? "开始搜索" : settings)
@@ -152,7 +166,7 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
       self.reminderSheet = nil
       guard response == .alertFirstButtonReturn || response == .alertSecondButtonReturn else { return }
       if welcome { self.recordChoice() }
-      if response == settingsResponse { self.openSettings() }
+      if response == settingsResponse { self.guide.openSystemSettings(open: self.openSettings) }
     }
   }
 

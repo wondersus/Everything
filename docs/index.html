@@ -13,7 +13,7 @@
   <meta property="og:url" content="https://wondersus.github.io/Everything/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="showcase/brand.png?v=1.0.1" type="image/png">
-  <link rel="stylesheet" href="showcase/tour.css?v=1.0.7">
+  <link rel="stylesheet" href="showcase/tour.css?v=1.0.8">
   <script src="showcase/tour.js" defer></script>
 </head>
 <body>
@@ -34,10 +34,10 @@
       <div class="primary">
         <p data-en="Type a file name or path to search your Mac. Narrow results in the sidebar and see file details in the same window.">输入文件名或路径，查找 Mac 上的文件。用侧栏缩小范围，选中结果就能在原处查看详情。</p>
         <div class="actions">
-          <a class="download" href="https://github.com/wondersus/Everything/releases/download/v1.0.7/Everything-1.0.7-arm64.dmg"><span aria-hidden="true">↓</span> <span data-en="Download for Mac">下载 Mac 版</span></a>
+          <a class="download" href="https://github.com/wondersus/Everything/releases/download/v1.0.8/Everything-1.0.8-arm64.dmg"><span aria-hidden="true">↓</span> <span data-en="Download for Mac">下载 Mac 版</span></a>
           <a href="#start" data-en="Get started">首次使用</a>
         </div>
-        <small data-en="Version 1.0.7 · Apple Silicon · macOS 12+">1.0.7 正式版 · Apple Silicon · macOS 12+</small>
+        <small data-en="Version 1.0.8 · Apple Silicon · macOS 12+">1.0.8 正式版 · Apple Silicon · macOS 12+</small>
       </div>
     </section>
 
@@ -90,7 +90,7 @@
         <h2 id="start-title" data-en="Get started">首次使用</h2>
         <p data-en="For Apple Silicon Macs running macOS 12 or later. The app is in Simplified Chinese.">适用于运行 macOS 12 及以上的 Apple Silicon Mac。应用界面为简体中文。</p>
         <p data-en="macOS 26 and later use Liquid Glass. macOS 14–15 use standard materials. The classic window on macOS 12–13 supports context menus, dragging multiple files and Quick Look.">macOS 26 起使用系统 Liquid Glass，macOS 14–15 使用标准材质。macOS 12–13 的经典窗口支持右键菜单、多选拖出和快速查看。</p>
-        <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.7" data-en="Release notes and checksums ↗">发行说明与文件校验 ↗</a>
+        <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.8" data-en="Release notes and checksums ↗">发行说明与文件校验 ↗</a>
       </div>
       <ol>
         <li>
@@ -99,7 +99,7 @@
         </li>
         <li>
           <h3 data-en="Choose what to search">选择搜索范围</h3>
-          <p data-en="Choose Later (稍后) to search local files the app can already read. For more coverage, follow the prompt to enable Full Disk Access for Everything, then reopen the app.">首次打开时可选「稍后」，先搜索已有权限读取的本地文件。想扩大范围，可按引导为 Everything 打开「完全磁盘访问权限」，再按系统提示重新打开应用。</p>
+          <p data-en="Choose Later (稍后) to search files the app can already read. For more coverage, use the settings button in the guide. On macOS 27.3 and later, this opens Privacy &amp; Security. Click Full Disk Access there. Earlier versions still try to open Full Disk Access directly. If you enable it, quit and reopen Everything.">首次打开时选「稍后」，即可搜索当前可读的文件。想扩大范围，在指南里点设置按钮。macOS 27.3 起会打开「隐私与安全」，再点「完全磁盘访问权限」。旧版系统仍尝试直接打开该页面。授权后请退出并重新打开 Everything。</p>
           <details>
             <summary data-en="Which folders can I search?">哪些文件夹可以搜？</summary>
             <p data-en="Grant Desktop, Documents, Downloads, Movies, Music or Pictures individually under Settings → Privacy. On macOS 12–13, choose Search Scope (搜索范围…) at the bottom of the window.">桌面、文稿、下载、影片、音乐、图片都能单独授权。在「设置 → 隐私」里选择目录。macOS 12–13 用窗口底部的「搜索范围…」。</p>
@@ -107,9 +107,11 @@
           </details>
           <details>
             <summary data-en="Where is Full Disk Access?">在哪里开启完全磁盘访问权限？</summary>
-            <p><strong data-en="macOS 13 and later">macOS 13 及以上</strong><br><span data-en="System Settings → Privacy &amp; Security → Full Disk Access">系统设置 → 隐私与安全性 → 完全磁盘访问权限</span></p>
+            <p><strong data-en="macOS 27.3 and later">macOS 27.3 及以上</strong><br><span data-en="System Settings → Privacy &amp; Security → Full Disk Access">系统设置 → 隐私与安全 → 完全磁盘访问权限</span></p>
+            <p><strong>macOS 13–27.2</strong><br><span data-en="System Settings → Privacy &amp; Security → Full Disk Access">系统设置 → 隐私与安全性 → 完全磁盘访问权限</span></p>
             <p><strong>macOS 12</strong><br><span data-en="System Preferences → Security &amp; Privacy → Privacy → Full Disk Access">系统偏好设置 → 安全性与隐私 → 隐私 → 完全磁盘访问权限</span></p>
             <p data-en="If Everything is missing, click + and choose Everything in Applications. To return to the guide, choose 帮助 → 完全磁盘访问指南… (Help → Full Disk Access Guide).">找不到 Everything 时，点「＋」添加「应用程序」里的 Everything。可随时从「帮助 → 完全磁盘访问指南…」重新打开引导。</p>
+            <p data-en="If the switch is on but access still fails after restarting Everything, remove the old entry with − and add the installed app again with +. Confirm your choice and reopen Everything.">开关已开，重启应用后仍未生效？选中旧条目，点「−」移除，再点「＋」从「应用程序」重新添加，确认后重新打开 Everything。</p>
           </details>
         </li>
         <li>
