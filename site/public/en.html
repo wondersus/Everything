@@ -10,12 +10,12 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Everything — Open. Type. Found. | Mac file search">
   <meta property="og:description" content="Type half a name, a folder or a path. The index and every query stay on this Mac.">
-  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-dark.jpg?v=1.0.6">
+  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-dark.jpg?v=1.0.7">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/app-icon.png" type="image/png" sizes="128x128">
   <link rel="alternate" href="./" hreflang="zh-CN">
-  <link rel="stylesheet" href="assets/site.css?v=1.0.6">
-  <script src="assets/site.js" defer></script>
+  <link rel="stylesheet" href="assets/site.css?v=1.0.7">
+  <script src="assets/site.js?v=1.0.7" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
@@ -31,7 +31,7 @@
       </nav>
       <div class="nav-actions">
         <a class="language" href="./" lang="zh-CN" hreflang="zh-CN">中文</a>
-        <a class="button nav-download" href="downloads/Everything-1.0.6-arm64.dmg">Download</a>
+        <a class="button nav-download" href="downloads/Everything-1.0.7-arm64.dmg">Download</a>
       </div>
     </div>
   </header>
@@ -44,10 +44,10 @@
           <h1 id="hero-title">Open. Type.<br><span>Found.</span></h1>
           <p class="hero-lead">Choose where to search, then type part of a file name, a folder or a path. The index and every query stay on this Mac.</p>
           <div class="actions">
-            <a class="button primary" href="downloads/Everything-1.0.6-arm64.dmg">Download 1.0.6</a>
+            <a class="button primary" href="downloads/Everything-1.0.7-arm64.dmg">Download 1.0.7</a>
             <a class="button secondary" href="#demo">Watch the 7-second demo</a>
           </div>
-          <p class="requirements">Version 1.0.6 · Apple Silicon · macOS 12+ · <a href="#setup">Get started</a></p>
+          <p class="requirements">Version 1.0.7 · Apple Silicon · macOS 12+ · <a href="#setup">Get started</a></p>
         </div>
         <figure class="workspace">
           <a class="app-image" id="workspace-full" href="assets/workspace-light-xl.webp" target="_blank" rel="noopener">
@@ -97,6 +97,7 @@
         <dl class="syntax">
           <div><dt>A folder named Coding</dt><dd><code>folder: exact:Coding</code></dd></div>
           <div><dt>A path inside a desktop project</dt><dd><code>desktop/coding/taoan</code></dd></div>
+          <div><dt>Camera originals in Pictures</dt><dd><code>path:Pictures/ ext:heic</code></dd></div>
           <div><dt>PDFs starting with Report-01</dt><dd><code>Report-01*.pdf</code></dd></div>
           <div><dt>Markdown changed this week</dt><dd><code>ext:md dm:pastweek</code></dd></div>
         </dl>
@@ -122,10 +123,11 @@
             <li data-extension="pdf" data-path="Projects/Atlas/Atlas Cover.pdf"><span class="file-type pdf" aria-hidden="true">PDF</span><div><strong>Atlas Cover.pdf</strong><span>Projects / Atlas</span></div><small>PDF</small></li>
             <li data-extension="md" data-path="Documents/Coast/海岸田野笔记.md"><span class="file-type markdown" aria-hidden="true">MD</span><div><strong lang="zh-CN">海岸田野笔记.md</strong><span>Documents / Coast</span></div><small>Markdown</small></li>
             <li data-extension="swift" data-path="Desktop/Coding/SearchEngine.swift"><span class="file-type swift" aria-hidden="true">SW</span><div><strong>SearchEngine.swift</strong><span>Desktop / Coding</span></div><small>Swift</small></li>
+            <li data-extension="heic" data-path="Pictures/Coast/海岸.heic"><span class="file-type" aria-hidden="true">HEIC</span><div><strong lang="zh-CN">海岸.heic</strong><span>Pictures / Coast</span></div><small>Image</small></li>
           </ul>
-          <p id="try-empty" class="try-empty" hidden>No sample files match. It doesn’t know that word, and it won’t pretend to. Try “Coding” or “ext:pdf”.</p>
+          <p id="try-empty" class="try-empty" hidden>No sample files match. Try “Coast” or “path:Pictures/ ext:heic”.</p>
         </div>
-        <p class="try-status" id="try-status" role="status">4 sample files</p>
+        <p class="try-status" id="try-status" role="status">5 sample files</p>
       </div>
     </section>
 
@@ -197,7 +199,7 @@
         <div class="shortcut-head">
           <p class="eyebrow">Shortcut reference</p>
           <h2 id="shortcuts-title">Everyday moves,<br>still on the keys.</h2>
-          <p>From summoning the window to opening a file, you never reach for the mouse. The global shortcut is ⇧⌘Space by default; change or disable it in Settings.</p>
+          <p>Select a local result and press Space to preview or Return to open. The shortcuts below cover the full workspace on macOS 14 and later. You can change the global shortcut in Settings.</p>
         </div>
         <div class="key-groups">
           <div class="key-group">
@@ -237,11 +239,11 @@
       <div class="section-copy">
         <p class="eyebrow">Install &amp; permissions</p>
         <h2 id="setup-title">Choose where<br>to search.</h2>
-        <p>Full Disk Access is optional. Grant Desktop, Documents or Downloads individually in the app’s Settings → Privacy. On macOS 12–13, use Search Scope (搜索范围…) at the bottom of the window.</p>
-        <p class="setup-aside">Everything skips <strong>Music, Pictures, Movies, the Trash and your Library</strong> by default, including Mail, Messages, app containers and iCloud Drive. Media in ordinary project folders stays searchable.</p>
+        <p>Grant Desktop, Documents, Downloads, Movies, Music or Pictures individually in Settings → Privacy. On macOS 12–13, use Search Scope (搜索范围…) at the bottom of the window. Full Disk Access is optional.</p>
+        <p class="setup-aside"><strong>Find your own originals, recordings and edits.</strong> Everything skips libraries managed by Photos and Music. You can find an app by name without indexing files inside its bundle.</p>
       </div>
       <ol class="setup-steps">
-        <li><h3>Open from Applications</h3><p>Open the 1.0.6 DMG, drag Everything into Applications, then open it from there. The app is ad-hoc signed and has not been notarized by Apple. If macOS cannot verify it, check the download source and <a href="downloads/SHA256SUMS">SHA-256 checksum</a> first.</p></li>
+        <li><h3>Open from Applications</h3><p>Open the 1.0.7 DMG, drag Everything into Applications, then open it from there. The app is ad-hoc signed and has not been notarized by Apple. If macOS cannot verify it, check the download source and <a href="downloads/SHA256SUMS">SHA-256 checksum</a> first.</p></li>
         <li>
           <h3>Choose your search scope</h3>
           <p>On first launch, choose Later (稍后) to search local files the app can already read. For more coverage, follow the guide to enable Full Disk Access for Everything, then reopen the app as prompted.</p>
@@ -253,7 +255,7 @@
             <p>If Everything is missing, click +, select Everything in Applications and enable access.</p>
           </details>
         </li>
-        <li><h3>Type part of a file name</h3><p>Keep searching as the index updates. Results refresh as new folders become available. On macOS 14 and later, select a result and press Space to preview it.</p></li>
+        <li><h3>Type part of a file name</h3><p>Grant Pictures and try <code>path:Pictures/ ext:heic</code>. Results refresh as folders join the index. Select a local file and press Space to preview, or drag it into Finder to copy it.</p></li>
       </ol>
     </section>
 
@@ -284,8 +286,8 @@
         <h2 id="faq-title">Before you<br>install.</h2>
       </div>
       <div class="questions">
-        <details><summary>Will it run on my Mac?</summary><p>Apple Silicon, macOS 12 or later. macOS 26 and later gets native Liquid Glass; 14–15 use standard system materials; 12–13 use a classic AppKit window. The interface follows Reduce Motion and Reduce Transparency. The app’s interface is in Simplified Chinese.</p></details>
-        <details><summary>Where does it actually search?</summary><p>Only the local folders you grant. Desktop, Documents and Downloads can be authorized separately, and Full Disk Access widens the scope. Music, Photos libraries, iCloud and other system-managed locations are excluded by default. <a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">Search scope and privacy</a></p></details>
+        <details><summary>Will it run on my Mac?</summary><p>Requires Apple Silicon and macOS 12 or later. The classic window on macOS 12–13 supports context menus, dragging multiple files and Quick Look. macOS 14–15 use standard materials. macOS 26 and later use Liquid Glass. The app’s interface is in Simplified Chinese.</p></details>
+        <details><summary>Where does it actually search?</summary><p>Everything indexes readable local files in scope. For example, it can find a file in <code>Music/Recordings</code> and skips the Music app’s <code>Music/Music</code> folder. Your Library, iCloud Drive, the Trash and media library packages stay excluded. <a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">Search scope and privacy</a></p></details>
         <details><summary>Will Gatekeeper block the first launch?</summary><p>The public build is ad-hoc signed and has not been notarized by Apple. If macOS cannot verify the developer, check the download source and <a href="downloads/SHA256SUMS">SHA-256 checksums</a>, then review the <a href="https://github.com/wondersus/Everything/blob/main/docs/RELEASE.md#安装字体和升级">installation and upgrade instructions</a>.</p></details>
         <details><summary>Can it read a Windows Everything file list?</summary><p>Yes. EFU files exported from Windows Everything open offline and can be searched by name, type, size or date. Everything for Mac is an independent implementation. <a href="https://github.com/wondersus/Everything/blob/main/docs/COMPATIBILITY.md">Compatibility notes</a></p></details>
         <details><summary>Do I have to retype frequent searches?</summary><p>No. Save a query as a bookmark and open it again without rebuilding the whole expression.</p></details>
@@ -299,10 +301,10 @@
         <h2 id="download-title">It opens ready<br>for your first keystroke.</h2>
         <p>Apple Silicon · macOS 12+ · DMG installer</p>
         <div class="actions">
-          <a class="button primary" href="downloads/Everything-1.0.6-arm64.dmg">Download for Mac</a>
+          <a class="button primary" href="downloads/Everything-1.0.7-arm64.dmg">Download for Mac</a>
           <a class="button secondary" href="downloads/SHA256SUMS">SHA-256 checksums</a>
         </div>
-        <p class="download-fallback">Download stuck? The <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.6">GitHub release page</a> works too (assuming you can reach GitHub).</p>
+        <p class="download-fallback">Download stuck? The <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.7">GitHub release page</a> works too (assuming you can reach GitHub).</p>
       </div>
     </section>
   </main>

@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.6/Everything-1.0.6-arm64.dmg">Download for Mac ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.7/Everything-1.0.7-arm64.dmg">Download for Mac ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=en">Explore the interface ↗</a>
   · <a href="docs/handbook/README.md">Developer handbook (中文)</a>
   · <a href="README.md">简体中文</a>
 </p>
 
-<p align="center">Version 1.0.6 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese</p>
+<p align="center">Version 1.0.7 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=en">
   <picture>
@@ -24,6 +24,8 @@
     <img src="docs/showcase/hero-light.jpg" width="100%" alt="The native Everything window, with file categories in the sidebar and a capsule search field above file names, locations and dates.">
   </picture>
 </a>
+
+**New in 1.0.7**　Find originals in Pictures, recordings in Music and edits in Movies once you grant access. Everything skips Photos and Music libraries. On macOS 12–13 you can also right-click results, select multiple files and drag them into Finder.
 
 ## Find a file in one window
 
@@ -46,6 +48,7 @@
 | --- | --- |
 | A folder named Coding | `folder: exact:Coding` |
 | Part of a path under Desktop | `desktop/coding/taoan` |
+| HEIC and DNG originals under Pictures | `infolder:"~/Pictures" ext:heic;dng` |
 | PDFs whose names start with Report-01 | `Report-01*.pdf` |
 | Markdown files edited in the past week | `ext:md dm:pastweek` |
 
@@ -53,13 +56,13 @@ New profiles sort by relevance. The local index follows moves and renames, and y
 
 ## Install on your Mac
 
-1. Open the **1.0.6** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.0.6) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
-2. Follow the welcome guide to enable Full Disk Access and reopen Everything, or choose 稍后 (Later) to start with readable files. You can reopen the guide from 帮助 → 完全磁盘访问指南… (Help → Full Disk Access Guide). Desktop, Documents and Downloads also have separate controls. [Scope and privacy](docs/USER_GUIDE.md#本地文件和隐私)
-3. **macOS 26 and later** uses system Liquid Glass. **macOS 14–15** uses standard system materials. **macOS 12–13** has a classic AppKit window with folder permissions under 搜索范围… (Search Scope). The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
+1. Open the **1.0.7** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.0.7) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
+2. Follow the welcome guide to enable Full Disk Access and reopen Everything, or choose 稍后 (Later) to start with readable files. You can reopen the guide from 帮助 → 完全磁盘访问指南… (Help → Full Disk Access Guide). You can grant Desktop, Documents, Downloads, Movies, Music and Pictures individually. Apps remain searchable by name. Everything skips the files inside app bundles. [Scope and privacy](docs/USER_GUIDE.md#本地文件和隐私)
+3. Use native Liquid Glass on **macOS 26 and later** and standard materials on **macOS 14–15**. In the classic AppKit window on **macOS 12–13**, choose 搜索范围… (Search Scope) for folder permissions. The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 
 ## Continue development with an AI agent
 
-Follow one query from a [ten-row EFU fixture](docs/handbook/example.efu) through indexing, ranking, and a native window. The [developer handbook in Chinese](docs/handbook/README.md) includes seven chapters, a [machine-readable task map](docs/handbook/routes.json), [performance experiments](docs/handbook/PERFORMANCE.md), and the [product site sources](site/README.md). [Download the current development ZIP](https://github.com/wondersus/Everything/archive/refs/heads/main.zip) for source and guides added after the release. The tagged archive preserves the original release source.
+Follow one query from a [ten-row EFU fixture](docs/handbook/example.efu) through indexing, ranking, and a native window. The [developer handbook in Chinese](docs/handbook/README.md) includes seven chapters, a [machine-readable task map](docs/handbook/routes.json), [performance experiments](docs/handbook/PERFORMANCE.md), and the [product site sources](site/README.md). [Download the current development ZIP](https://github.com/wondersus/Everything/archive/refs/heads/main.zip) for the latest source and guides. The tagged archive preserves the release source.
 
 Give your agent a task and the starter prompt. The guide walks it through a clean build, synthetic test data, the relevant code paths, and verification in a real macOS window. It includes an English starter prompt and tested commands. [AI developer guide](docs/AGENT_GUIDE.md) · [Repository agent instructions](AGENTS.md)
 

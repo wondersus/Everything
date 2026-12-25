@@ -654,7 +654,7 @@ code {
   box-shadow: inset 0 0 0 1px rgba(23, 20, 14, .14);
 }
 
-.try-list { min-height: 232px; }
+.try-list { min-height: 292px; }
 .sample-results { display: grid; gap: 1px; padding: 10px clamp(8px, 1.4vw, 12px) 8px; }
 .sample-results li {
   display: grid;
@@ -1210,7 +1210,6 @@ kbd {
   .appearance label span { padding-inline: 10px; min-height: 27px; }
   .sample-results li { grid-template-columns: 34px minmax(0, 1fr); }
   .sample-results li small { display: none; }
-  .try-list { min-height: 214px; }
   .perf-stats { grid-template-columns: minmax(0, 1fr); }
   .perf-stat + .perf-stat { border-left: 0; border-top: 1px solid var(--perf-line); }
   .setup-steps li { padding: 22px 0 22px 46px; }

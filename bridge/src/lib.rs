@@ -589,8 +589,11 @@ pub unsafe extern "C" fn cn_rows(
                 ResultRow {
                     index: start + offset,
                     id: id.get(),
-                    path: node.path.into_os_string().into_string()
-                        .unwrap_or_else(|path| path.to_string_lossy().into_owned()),
+                    path: match catalog {
+                        Some(entry) => entry.filename.clone(),
+                        None => node.path.into_os_string().into_string()
+                            .unwrap_or_else(|path| path.to_string_lossy().into_owned()),
+                    },
                     size,
                     allocated_size,
                     modified: metadata.as_ref().and_then(|m| m.mtime()).map(|v| v.get()),
@@ -968,6 +971,28 @@ mod tests {
             cn_buffer_free(buffer);
         }
         value
+    }
+
+    #[test]
+    fn catalog_rows_and_selections_use_the_source_spelling() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("foreign.efu");
+        let expected = r"C:\Demo\图片\Coast.heic";
+        fs::write(&source, format!("Filename,Attributes\n{expected},32\n")).unwrap();
+        static STOP_TEST: AtomicBool = AtomicBool::new(false);
+        let cache = SearchCache::open_catalog(&source, &STOP_TEST).unwrap();
+        let mut engine = Engine(Arc::new(Mutex::new(State::new(cache, source))));
+        unsafe {
+            let request = cn_request_new();
+            let result = reply(cn_search(&mut engine, request, 7, c"Coast".as_ptr(), c"".as_ptr(), false));
+            cn_request_free(request);
+            assert_eq!(result["total"], 1);
+            assert_eq!(reply(cn_rows(&mut engine, 7, 0, 1))["rows"][0]["path"], expected);
+            let selected = reply(live::cn_select(&mut engine, 7, c"[[0,1]]".as_ptr(), c"null".as_ptr()));
+            assert_eq!(selected["paths"], json!([expected]));
+            assert_eq!(reply(live::cn_selected(&mut engine, 7, false))["paths"], json!([expected]));
+            assert_eq!(reply(live::cn_selection_paths(&mut engine, 0))["paths"], json!([expected]));
+        }
     }
 
     #[test]

@@ -184,7 +184,7 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
     separator.boxType = .separator
     separator.widthAnchor.constraint(equalToConstant: width).isActive = true
     stack.addArrangedSubview(separator)
-    let footnote = label("只需桌面、文稿或下载？可在" + guide.folderAccess + "单独授权。音乐、照片图库和 iCloud 仍会跳过。", width: width)
+    let footnote = label("也可在" + guide.folderAccess + "单独加入桌面、文稿、下载、影片、音乐或图片。音乐资料库、照片图库和 iCloud 仍会跳过。", width: width)
     footnote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
     footnote.textColor = .secondaryLabelColor
     stack.addArrangedSubview(footnote)

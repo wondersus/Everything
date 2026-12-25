@@ -16,11 +16,14 @@ import tempfile
 import time
 
 
-def read_trap(folders):
+def read_trap(folders, bundles=()):
     rules = " ".join(f"(subpath {json.dumps(str(path))})" for path in folders)
+    packages = "".join(
+        f"(deny file-read-data (with send-signal SIGKILL) (literal {json.dumps(str(app))}))"
+        for app in bundles)
     return [
         "/usr/bin/sandbox-exec", "-p",
-        f"(version 1) (allow default) (deny file-read* (with send-signal SIGKILL) {rules})",
+        f"(version 1) (allow default) (deny file-read* (with send-signal SIGKILL) {rules}){packages}",
     ]
 
 
@@ -49,18 +52,25 @@ def run_round(wx, previous_wx, number):
         doc = write(home / "Documents" / "两级 目录" / marker)
         desktop = home / "Desktop"
         downloads = home / "Downloads"
+        media_folders = [home / name for name in ("Movies", "Music", "Pictures")]
+        app = home / "Applications/Photo Tools/Demo.APP"
         private = [
             home / name for name in (
-                "Music", "Pictures", "Movies", ".Trash", "Library/Mobile Documents",
+                "Music/Music", "Music/iTunes", "Movies/TV", "Movies/iMovie Events",
+                "Movies/iMovie Projects", "Pictures/Family.photoslibrary", "Pictures/Photo Booth Library",
+                "Pictures/iPhoto Library", "Pictures/Aperture Library", "iCloud Drive",
+                ".Trash", "Library/Mobile Documents",
                 "Library/CloudStorage", "Library/Mail", "Library/Containers",
                 "Library/Messages",
             )
         ] + [project / "Moved.PHOTOSLIBRARY", project / "Old.musiclibrary",
-             project / ".Spotlight-V100"]
+             project / ".Spotlight-V100", app / "Contents"]
         for folder in private:
             write(folder / marker, "protected sentinel")
-        (project / "shortcut").symlink_to(home / "Music", target_is_directory=True)
-        local = {doc}
+        (project / "shortcut").symlink_to(home / "Music/Music", target_is_directory=True)
+        local = {doc, write(home / "Movies/TV clips" / (label + ".mov")),
+                 write(home / "Music/Studio/Music" / (label + ".wav")),
+                 write(home / "Pictures/Exports" / (label + ".jpg"))}
         scenario = ("real-folders", "cloud-desktop", "missing-downloads",
                     "provider-desktop", "local-desktop-redirect")[number % 5]
         if scenario == "cloud-desktop":
@@ -85,10 +95,12 @@ def run_round(wx, previous_wx, number):
         private.extend([stub, project / "Late.photoslibrary"])
         basic = {public, media, hidden}
 
-        quiet = read_trap(private + [desktop, home / "Documents", downloads])
-        expanded = read_trap(private)
+        quiet = read_trap(private + [desktop, home / "Documents", downloads, *media_folders], [app])
+        expanded = read_trap(private, [app])
         canary = subprocess.run([*expanded, "/bin/cat", private[0] / marker], capture_output=True)
         assert canary.returncode == -signal.SIGKILL, "the protected-read canary must fire"
+        app_test = subprocess.run([*expanded, "/bin/ls", app], capture_output=True)
+        assert app_test.returncode == -signal.SIGKILL, "bundle enumeration must be trapped"
 
         def run(*args, guard=expanded, binary=wx, check=True):
             result = subprocess.run([*guard, binary, *args], env=env, capture_output=True,
@@ -104,6 +116,8 @@ def run_round(wx, previous_wx, number):
         prefs.write_text('{"localSearchEnabled":false}')
         run("scan", str(home), guard=quiet)
         assert query(guard=quiet) == basic
+        assert query("ext:app", guard=quiet) == {str(app)}
+        assert run("scan", str(app), guard=quiet, check=False).returncode > 0
         denied = run("scan", str(project / "shortcut" / "child"), guard=quiet, check=False)
         assert denied.returncode > 0 and "隐私" in denied.stderr
         assert query(guard=quiet) == basic
@@ -114,6 +128,7 @@ def run_round(wx, previous_wx, number):
             prefs.write_text('{"includeLocalUserFolders":false,"localSearchEnabled":false}')
             run("scan", str(home), guard=[], binary=previous_wx)
             assert query(guard=quiet) == basic
+            assert query("ext:app", guard=quiet) == {str(app)}
 
         # The new default also applies to profiles where the old disabled key was saved.
         prefs.write_text('{"includeLocalUserFolders":false}' if number % 2 else "{}")
@@ -168,6 +183,10 @@ def run_round(wx, previous_wx, number):
         try:
             live(watcher, label, basic | local)
             timings["upgrade_seconds"] = round(time.monotonic() - startup, 3)
+            live(watcher, "ext:app", {str(app)})
+            for folder in media_folders:
+                live(watcher, f'{label} infolder:"~/{folder.name}"',
+                     {name for name in local if Path(name).is_relative_to(folder)})
             live(watcher, f'{label} infolder:"~/Documents"', {doc})
             live(watcher, f'{label} parent:"{home / "Documents/两级 目录"}"', {doc})
             alias = Path("/tmp") / home.relative_to("/private/tmp")
@@ -188,11 +207,16 @@ def run_round(wx, previous_wx, number):
             second.rename(outside)
             timings["move_seconds"] = round(live(watcher, label, basic | local | {str(outside)}), 3)
             write(project / "Late.photoslibrary" / marker, "private event")
+            write(home / "Music/Music/Media" / (label + " private.mp3"), "private event")
+            write(app / "Contents/Resources" / (label + " private.png"), "private event")
+            exported = home / "Pictures" / (label + " exported.jpg")
+            local.add(write(exported))
             outside.unlink()
             timings["delete_seconds"] = round(live(watcher, label, basic | local), 3)
         finally:
             stop(watcher)
         assert query() == basic | local
+        assert query("ext:app") == {str(app)}
 
         # Changes while the process is stopped are reconciled on reopening.
         new_doc = Path(doc).with_name(label + " 离线.txt")

@@ -41,6 +41,15 @@ final class FeatureCheck {
 
   /// Exercises the actual sheet and both actions without changing a system privacy setting.
   func checkDiskAccessReminder(in profile: URL) async throws {
+    let keys = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures"]
+    try check(PersonalFolder.allCases.map(\.key) == keys &&
+      keys.enumerated().allSatisfy { index, key in
+        let folder = PersonalFolder(rawValue: UInt8(index))
+        return folder?.key == key &&
+          PersonalFolder.addressed(in: "path:~/\(key)/sample", directory: "") == folder &&
+          PersonalFolder.addressed(in: "", directory: "\(NSHomeDirectory())/\(key)") == folder &&
+          PersonalFolder.addressed(in: "\(key)Archive/sample", directory: "") == nil
+      }, "Standard folder identifiers and path hints cover all six user folders without prefix collisions")
     let files = FileManager.default
     try files.createDirectory(at: profile, withIntermediateDirectories: true)
     let marker = profile.appendingPathComponent("full-disk-onboarding-v2")

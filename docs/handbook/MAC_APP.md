@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.0.6 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
+给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.0.7 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
 
 | 用户看到的现象 | 先找到这两个位置 | 最有用的证据 |
 | --- | --- | --- |
@@ -44,7 +44,7 @@
 
 [ClassicApplication.swift](../../Sources/EverythingMacNative/ClassicApplication.swift) 从 `NSApplication.shared` 和 `application.run()` 开始。`buildWindow()` 构造 `NSSearchField`、文件夹开关、`NSTableView` 与底部状态栏。`window.isReleasedWhenClosed = false` 保留实例，经典分支自行处理窗口居中和 `EverythingClassicWindow` 的帧保存。`showWindow` 将焦点交给 `field`。不要把这个分支的 `center()` 复制到现代窗口。
 
-经典分支正常启动先显示窗口，再获取配置锁。锁成功后即调用 `accessReminder.start(in:)`，然后才迁移和启动 IPC。接口启动失败会记日志，依然可以继续准备本地搜索。读取偏好和隐藏项后，`configureLocalSearch` 决定范围，`openIndex` 或 `rescan` 完成后由 `accept` 接管结果和实时更新。`--classic-check` 专门检查文件夹排序和离线行为，会绕过首开说明，不能用来判断真实首次体验。
+经典分支正常启动先显示窗口，再获取配置锁。锁成功后即调用 `accessReminder.start(in:)`，然后才迁移和启动 IPC。接口启动失败会记日志，依然可以继续准备本地搜索。读取偏好和隐藏项后，`configureLocalSearch` 决定范围，`openIndex` 或 `rescan` 完成后由 `accept` 接管结果和实时更新。`--classic-check` 检查经典列表、文件夹排序和离线行为，会绕过首开说明，不能用来判断真实首次体验。
 
 经典窗口启动时对显式 `--index` 传入 `readOnly: true`。普通启动仍会使用配置目录，手动验收时保留 `--profile`。
 
@@ -78,9 +78,9 @@
 
 1. 先分清普通本机索引、只读快照和离线 EFU。核对搜索范围、根目录、忽略规则、当前集合、目录过滤和隐藏记录。确认查询已经完成，排除 `scopeUpdating` 期间暂时没有命中。不要用授权提醒图标判定路径一定可读。
 2. [PersonalFolderAccess.swift](../../Sources/EverythingMacNative/PersonalFolderAccess.swift) 中 `PersonalFolder.addressed` 只解析字符串。它能识别 `Desktop/…`、`~/Desktop/…`、当前用户主目录绝对路径及部分带限定符的查询。单独输入 `coding` 无法确定目标在哪个个人目录，不应据此请求读取桌面。
-3. 工作区 `WorkspaceResults.requestedFolder` 只在本机模式、允许本机搜索且该目录状态需要授权时提供相应入口。`Model.canRequestFolderAccess` 还会排除正在加载、扫描、关闭、已有请求等时段。经典窗口使用底部「搜索范围…」。逐目录授权限于用户点选的桌面、文稿或下载。
+3. 工作区 `WorkspaceResults.requestedFolder` 只在本机模式、允许本机搜索且该目录状态需要授权时提供相应入口。`Model.canRequestFolderAccess` 还会排除正在加载、扫描、关闭、已有请求等时段。经典窗口使用底部「搜索范围…」。逐目录授权限于用户点选的桌面、文稿、下载、影片、音乐或图片。
 4. `PersonalFolderAccess.request` 在后台执行请求，成功后把当前代码签名标识写入 `local-folder-access.json`。`confirmedMask` 仅采纳匹配当前签名的记录。重签名可能让旧授权记录不再匹配。`requestFolderAccess` 用 `load(restoringOnFailure:activatingFolder:)` 切换范围，已有有效索引时保留恢复路径。记录已存但当前无法加载时，依照界面提示重开。
-5. 检查 [隐私分类](../../engine/fswalk/src/privacy.rs) 与 [搜索范围探测](../../engine/search-cache/src/lib.rs)。可打开废纸篓是探测信号，不能承诺所有路径都能读。音乐、图片、影片、用户资源库、云盘和媒体图库等排除规则仍然有效。不要为了判断是否显示一个帮助按钮就在主线程遍历私人目录，或预取它们的文件图标。
+5. 检查 [隐私分类](../../engine/fswalk/src/privacy.rs) 与 [搜索范围探测](../../engine/search-cache/src/lib.rs)。可打开废纸篓是探测信号，不能承诺所有路径都能读。影片、音乐、图片里的普通文件可随授权加入。用户资源库、云盘、应用包内部、媒体资料库和[保留位置](INDEX.md#授权与路径边界)仍跳过。不要为了判断是否显示一个帮助按钮就在主线程遍历私人目录，或预取它们的文件图标。
 
 ### 第一次索引和空结果使用不同条件
 
@@ -178,6 +178,12 @@
 2. `restoreSelection` 和 `applyRestoredSelection` 在新结果上重建范围。计划执行文件操作时使用 `resolveSelection(limit:topLevel:)` 或 `resolveTopSelection`。父文件夹及其子项一起选中时，移动、移入废纸篓等操作需要特别核对顶层去重。`selectedPaths` 可能只是摘要，不能依靠数组长度判断完整选择数量。
 3. [FileActions.swift](../../Sources/EverythingMacNative/FileActions.swift) 的 `perform` 在 `selectionLoading` 时会等待结果，并核对选区、索引、查询、活动标签和关闭状态。快捷键、双击、菜单和右键要汇入同一套检查。`offlineCatalog` 的离线记录仅允许受支持的复制路径、复制名称、隐藏等动作。Windows 路径即使看起来像本机路径，也不能顺手打开、探测或删除本机文件。
 4. 复现竞态时只用合成目录。例如创建 A、B 两个同名文件，点 A 后立刻切换排序或触发目录变化，随后先验证「拷贝路径」。正确结果应当对应原对象，或在上下文已失效时放弃操作。完成这一步后再考虑有副作用的文件动作。
+
+### 经典列表与完整工作区共用同一个单元格
+
+两套窗口的文字、图标位置都由 [ResultsTable.swift](../../Sources/EverythingMacNative/ResultsTable.swift) 中的 `ResultCell` 处理。根据单元格当前高度和文本实际行高算出中心，再按显示器像素倍率取整。修改字号或密度后，分别检查中文、英文、数字和日期。先选中一行，用高亮上下边缘识别几何中心，再用未选中行对照。测量 `label.frame.midY` 与 `cell.bounds.midY` 的差只能确认控件位置，仍需看字体本身的墨迹、下行部和重音符号是否完整。
+
+经典窗口的 `checkTable` 在有序合成夹具里选中两行，向第一行发送右键事件，检查菜单、选区、拖出资格和文字位置。另用离线 EFU 核对路径可复制但本机操作不可用。在目标系统手动测试时，再右击未选中的第三行，检查菜单切到新目标。向访达的空白测试目录拖出两个本机文件，确认两个副本都到达、源文件仍在。完整工作区的选区与动作验证另见 [文件工作流](WORKFLOWS.md)。
 
 ### 空格快速查看只使用一套系统面板
 
@@ -319,7 +325,7 @@ TMPDIR="$lab" python3 Tests/live_profile.py "$app"
 TMPDIR="$lab" python3 Tests/live_profile.py "$app" --classic-ui
 ```
 
-只改经典窗口排序时使用三项明确的文件夹夹具。运行后检查返回数量以及 `error`。Windows 离线清单的另一组夹具见 [verify.sh](../../scripts/verify.sh)。
+验证经典列表时使用三项明确的文件夹夹具。运行后检查返回数量以及 `error`。Windows 离线清单的另一组夹具见 [verify.sh](../../scripts/verify.sh)。
 
 ```sh
 mkdir -p "$lab/folders/Coding" "$lab/folders/older-coding" "$lab/folders/coding-draft"

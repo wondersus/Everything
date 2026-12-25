@@ -924,7 +924,11 @@ impl SearchCache {
                 {
                     cuts.push(child);
                 } else if !nodes[child].children.is_empty() {
-                    visit(nodes, child, path, cuts);
+                    if fswalk::privacy::application(path) {
+                        cuts.extend_from_slice(&nodes[child].children);
+                    } else {
+                        visit(nodes, child, path, cuts);
+                    }
                 }
                 path.pop();
             }
@@ -1391,9 +1395,10 @@ impl SearchCache {
         paths.retain(|p| !self.indexed_local_folders.contains(p));
         let personal = fswalk::privacy::policy();
         paths.sort_by_key(|p| {
-            if !personal.personal().any(|allowed| allowed == p) { return 3; }
+            if !personal.personal().any(|allowed| allowed == p) { return 6; }
             match p.file_name().and_then(|name| name.to_str()) {
-                Some("Downloads") => 0, Some("Desktop") => 1, _ => 2,
+                Some("Downloads") => 0, Some("Desktop") => 1, Some("Documents") => 2,
+                Some("Movies") => 3, Some("Music") => 4, _ => 5,
             }
         });
         paths

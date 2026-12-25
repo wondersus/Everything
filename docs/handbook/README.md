@@ -1,10 +1,10 @@
 # Everything 开发手册
 
-**从一个搜不到的文件开始，沿源码追到索引、查询、屏幕和发行包。** 以 Apple Silicon 版 Everything 1.0.6（构建 52）为基线，写给准备修第一个问题的开发者、在仓库里工作的 AI 和接手发行的人。每章按任务切开，可以单独读。
+**从一个搜不到的文件开始，沿源码追到索引、查询、屏幕和发行包。** 以 Apple Silicon 版 Everything 1.0.7（构建 53）为基线，写给准备修第一个问题的开发者、在仓库里工作的 AI 和接手发行的人。每章按任务切开，可以单独读。
 
 [首次构建](../AGENT_GUIDE.md) · [20 条任务路线](routes.json) · [十行文件清单](example.efu) · [验收记录](../VALIDATION.md) · [安装与使用](../USER_GUIDE.md) · [下载当前主分支开发资料](https://github.com/wondersus/Everything/archive/refs/heads/main.zip)
 
-> **下载前先选版本。** 想接着开发，选包含本手册的主分支或 [Release 页面](https://github.com/wondersus/Everything/releases/tag/v1.0.6) 中固定到提交的开发包。要复核当时发出的程序，选 `v1.0.6` 标签及该版本的原始附件。手册、复现实验与官网源码是在正式版之后补入主分支的。正式版的应用代码、标签和校验文件保持原样。
+> **下载前先选版本。** 想接着开发，选包含本手册的主分支。要复核已发布的程序，选 [1.0.7 发行页](https://github.com/wondersus/Everything/releases/tag/v1.0.7) 的同版源码、安装盘和校验文件。自 1.0.7 起，手册、复现实验与官网源码随正式版源码归档一起分发。
 
 ## 从哪章进入
 

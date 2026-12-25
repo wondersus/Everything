@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import os
+import plistlib
 from pathlib import Path
 import re
 import subprocess
@@ -26,7 +27,8 @@ def read(path):
 
 def routes():
     guide = json.loads(read(BOOK / "routes.json"))
-    check(guide["schema"] == 1 and guide["baseline"] == "1.0.6", "Unexpected guide schema or baseline")
+    version = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())["CFBundleShortVersionString"]
+    check(guide["schema"] == 1 and guide["baseline"] == version, "Unexpected guide schema or baseline")
     ids = set()
     chapters = set()
     for route in guide["routes"]:

@@ -10,12 +10,12 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Everything — 打开就输入 · Mac 文件搜索">
   <meta property="og:description" content="记得半个文件名、一个文件夹或一段路径，打进去就行。索引与查询都在本机完成。">
-  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-dark.jpg?v=1.0.6">
+  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-dark.jpg?v=1.0.7">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/app-icon.png" type="image/png" sizes="128x128">
   <link rel="alternate" href="en.html" hreflang="en">
-  <link rel="stylesheet" href="assets/site.css?v=1.0.6">
-  <script src="assets/site.js" defer></script>
+  <link rel="stylesheet" href="assets/site.css?v=1.0.7">
+  <script src="assets/site.js?v=1.0.7" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至主要内容</a>
@@ -31,7 +31,7 @@
       </nav>
       <div class="nav-actions">
         <a class="language" href="en.html" lang="en" hreflang="en">English</a>
-        <a class="button nav-download" href="downloads/Everything-1.0.6-arm64.dmg">下载</a>
+        <a class="button nav-download" href="downloads/Everything-1.0.7-arm64.dmg">下载</a>
       </div>
     </div>
   </header>
@@ -44,10 +44,10 @@
           <h1 id="hero-title">打开就输入，<br><span>结果已经在了。</span></h1>
           <p class="hero-lead">选择搜索范围后，直接输入半个文件名、一个文件夹或一段路径。索引与查询都在这台 Mac 上完成。</p>
           <div class="actions">
-            <a class="button primary" href="downloads/Everything-1.0.6-arm64.dmg">下载 1.0.6</a>
+            <a class="button primary" href="downloads/Everything-1.0.7-arm64.dmg">下载 1.0.7</a>
             <a class="button secondary" href="#demo">看 7 秒演示</a>
           </div>
-          <p class="requirements">1.0.6 正式版 · Apple Silicon · macOS 12 起 · <a href="#setup">首次使用</a></p>
+          <p class="requirements">1.0.7 正式版 · Apple Silicon · macOS 12 起 · <a href="#setup">首次使用</a></p>
         </div>
         <figure class="workspace">
           <a class="app-image" id="workspace-full" href="assets/workspace-light-xl.webp" target="_blank" rel="noopener">
@@ -97,6 +97,7 @@
         <dl class="syntax">
           <div><dt>名叫 Coding 的文件夹</dt><dd><code>folder: exact:Coding</code></dd></div>
           <div><dt>桌面项目里的一段路径</dt><dd><code>desktop/coding/taoan</code></dd></div>
+          <div><dt>「图片」中的相机原片</dt><dd><code>path:Pictures/ ext:heic</code></dd></div>
           <div><dt>以 Report-01 开头的 PDF</dt><dd><code>Report-01*.pdf</code></dd></div>
           <div><dt>过去一周改过的 Markdown</dt><dd><code>ext:md dm:pastweek</code></dd></div>
         </dl>
@@ -122,10 +123,11 @@
             <li data-extension="pdf" data-path="Projects/Atlas/Atlas Cover.pdf"><span class="file-type pdf" aria-hidden="true">PDF</span><div><strong>Atlas Cover.pdf</strong><span>Projects / Atlas</span></div><small>PDF</small></li>
             <li data-extension="md" data-path="Documents/Coast/海岸田野笔记.md"><span class="file-type markdown" aria-hidden="true">MD</span><div><strong>海岸田野笔记.md</strong><span>Documents / Coast</span></div><small>Markdown</small></li>
             <li data-extension="swift" data-path="Desktop/Coding/SearchEngine.swift"><span class="file-type swift" aria-hidden="true">SW</span><div><strong>SearchEngine.swift</strong><span>Desktop / Coding</span></div><small>Swift</small></li>
+            <li data-extension="heic" data-path="Pictures/Coast/海岸.heic"><span class="file-type" aria-hidden="true">HEIC</span><div><strong>海岸.heic</strong><span>Pictures / Coast</span></div><small>图片</small></li>
           </ul>
-          <p id="try-empty" class="try-empty" hidden>没有匹配的示例文件。它不认识这个词，也不打算假装认识。试试「Coding」或「ext:pdf」。</p>
+          <p id="try-empty" class="try-empty" hidden>没有匹配的示例文件。试试「海岸」或「path:Pictures/ ext:heic」。</p>
         </div>
-        <p class="try-status" id="try-status" role="status">4 项示例</p>
+        <p class="try-status" id="try-status" role="status">5 项示例</p>
       </div>
     </section>
 
@@ -197,7 +199,7 @@
         <div class="shortcut-head">
           <p class="eyebrow">快捷键速查</p>
           <h2 id="shortcuts-title">常用动作，<br>都留在键盘上。</h2>
-          <p>从唤起、搜索到打开文件，不必摸鼠标。全局快捷键默认是 ⇧⌘空格，可以在设置里修改或关闭。</p>
+          <p>选中本机结果，按空格预览，按回车打开。下列快捷键以 macOS 14 起的完整工作区为准。全局快捷键可在设置中修改或关闭。</p>
         </div>
         <div class="key-groups">
           <div class="key-group">
@@ -237,11 +239,11 @@
       <div class="section-copy">
         <p class="eyebrow">安装与权限</p>
         <h2 id="setup-title">第一次打开，<br>你来选搜哪里。</h2>
-        <p>完全磁盘访问权限是可选的。只想搜桌面、文稿或下载？在应用的「设置 → 隐私」里单独授权即可。macOS 12–13 用窗口底部的「搜索范围…」。</p>
-        <p class="setup-aside"><strong>默认跳过</strong>音乐、图片、影片、废纸篓和用户资源库（含邮件、信息、App 容器、iCloud Drive）。普通项目目录里的音频、图片和视频仍可搜索。</p>
+        <p>桌面、文稿、下载、影片、音乐、图片都能单独授权。打开「设置 → 隐私」，或在 macOS 12–13 的窗口底部点「搜索范围…」。完全磁盘访问权限可选。</p>
+        <p class="setup-aside"><strong>搜自己的原片、录音和剪辑。</strong>照片图库、音乐资料库等应用管理的位置仍会跳过。能找到应用程序本身，也不会展开应用包内部的文件。</p>
       </div>
       <ol class="setup-steps">
-        <li><h3>从「应用程序」启动</h3><p>打开 1.0.6 的 DMG，将 Everything 拖入「应用程序」，再从那里打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。若系统提示无法验证，请先核对下载来源和 <a href="downloads/SHA256SUMS">SHA-256</a>。</p></li>
+        <li><h3>从「应用程序」启动</h3><p>打开 1.0.7 的 DMG，将 Everything 拖入「应用程序」，再从那里打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。若系统提示无法验证，请先核对下载来源和 <a href="downloads/SHA256SUMS">SHA-256</a>。</p></li>
         <li>
           <h3>选择搜索范围</h3>
           <p>首次打开时可选「稍后」，先搜索已有权限读取的本地文件。想扩大范围，可按引导为 Everything 开启「完全磁盘访问权限」，再按系统提示重新打开应用。</p>
@@ -253,7 +255,7 @@
             <p>找不到 Everything 时，点「＋」添加「应用程序」里的 Everything，再开启权限。</p>
           </details>
         </li>
-        <li><h3>输入文件名，开始搜索</h3><p>记得一部分文件名就够了。索引更新时可以继续搜索，新目录就绪后结果会自动刷新。macOS 14 及以上可选中结果，按空格键预览。</p></li>
+        <li><h3>输入文件名，开始搜索</h3><p>授权「图片」后试试 <code>path:Pictures/ ext:heic</code>。新目录就绪后结果自动刷新。选中本机文件，按空格预览，或拖到访达拷贝。</p></li>
       </ol>
     </section>
 
@@ -284,8 +286,8 @@
         <h2 id="faq-title">装之前，<br>先问清楚。</h2>
       </div>
       <div class="questions">
-        <details><summary>我的 Mac 跑得动吗？</summary><p>Apple Silicon、macOS 12 起。macOS 26 起是原生 Liquid Glass；14–15 用标准系统材质；12–13 是经典 AppKit 窗口。系统开了「减少动态效果」或「降低透明度」，界面会跟着调整。</p></details>
-        <details><summary>它到底在搜哪里？</summary><p>只索引你授权的本地范围。桌面、文稿、下载可以分别授权，完全磁盘访问能再扩大范围。音乐、照片图库、iCloud 等系统托管位置默认排除。<a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">搜索范围与隐私</a></p></details>
+        <details><summary>我的 Mac 跑得动吗？</summary><p>支持 macOS 12 及以上的 Apple Silicon Mac。macOS 12–13 的经典窗口支持右键菜单、多选拖出和快速查看。macOS 14–15 采用标准系统材质，macOS 26 起使用原生 Liquid Glass。</p></details>
+        <details><summary>它到底在搜哪里？</summary><p>按可读范围索引本机文件。比如 <code>Music/录音</code> 里的文件可搜，音乐应用管理的 <code>Music/Music</code> 仍跳过。用户资源库、iCloud Drive、废纸篓和媒体资料库包继续排除。<a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">搜索范围与隐私</a></p></details>
         <details><summary>首次打开会被拦吗？</summary><p>公开版采用 ad-hoc 签名，尚未经 Apple 公证。若 macOS 提示无法验证开发者，请先确认下载来源并核对 <a href="downloads/SHA256SUMS">SHA-256 校验文件</a>，再查看<a href="https://github.com/wondersus/Everything/blob/main/docs/RELEASE.md#安装字体和升级">安装与升级说明</a>。</p></details>
         <details><summary>Windows 的 EFU 能读吗？</summary><p>能。Windows Everything 导出的文件清单可以离线打开，按名称、类型、大小和日期查询。Everything for Mac 是独立的 macOS 实现。<a href="https://github.com/wondersus/Everything/blob/main/docs/COMPATIBILITY.md">兼容性清单</a></p></details>
         <details><summary>常用查询还要重打吗？</summary><p>不用。存成书签，下次直接打开，整段表达式不用再敲一遍。</p></details>
@@ -299,10 +301,10 @@
         <h2 id="download-title">打开它，光标已经在等你。</h2>
         <p>Apple Silicon · macOS 12 起 · DMG 安装包</p>
         <div class="actions">
-          <a class="button primary" href="downloads/Everything-1.0.6-arm64.dmg">下载 Mac 版</a>
+          <a class="button primary" href="downloads/Everything-1.0.7-arm64.dmg">下载 Mac 版</a>
           <a class="button secondary" href="downloads/SHA256SUMS">SHA-256 校验</a>
         </div>
-        <p class="download-fallback">下载卡住了？<a href="https://github.com/wondersus/Everything/releases/tag/v1.0.6">GitHub 发行页</a>也能下（前提是你能访问 GitHub）。</p>
+        <p class="download-fallback">下载卡住了？<a href="https://github.com/wondersus/Everything/releases/tag/v1.0.7">GitHub 发行页</a>也能下（前提是你能访问 GitHub）。</p>
       </div>
     </section>
   </main>

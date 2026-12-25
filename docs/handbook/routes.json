@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "baseline": "1.0.6",
+  "baseline": "1.0.7",
   "routes": [
     {
       "id": "query-syntax",
@@ -54,10 +54,11 @@
     },
     {
       "id": "personal-folders",
-      "task": "排查桌面、文稿、下载缺失或私人目录被误扫",
+      "task": "排查桌面、文稿、下载、影片、音乐、图片缺失或应用私有内容被误扫",
       "chapter": "docs/handbook/INDEX.md",
       "sources": [
         "Sources/EverythingMacNative/PersonalFolderAccess.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
         "Sources/EverythingMacNative/LiveModel.swift",
         "engine/fswalk/src/privacy.rs",
         "engine/search-cache/src/lib.rs",
@@ -67,7 +68,7 @@
         "Tests/privacy_scope.py",
         "Tests/personal_scope_open.py"
       ],
-      "acceptance": "在合成主目录只授权桌面后能查到其目标路径。未选中的目录、云盘重定向和媒体图库仍被排除，撤销后重新打开也不暴露旧记录。"
+      "acceptance": "在合成主目录逐一授权，确认新增目录内的普通文件可见，应用包保留名称。包内资源、未选中的标准目录、云盘重定向和媒体资料库均排除。撤销后重新打开也不暴露旧记录。"
     },
     {
       "id": "snapshot-recovery",
@@ -157,13 +158,14 @@
     },
     {
       "id": "results-and-preview",
-      "task": "修复异步分页、选区身份、事件重复高亮与快速查看",
+      "task": "修复分页、选区身份、选中文字居中、右键菜单、拖出与快速查看",
       "chapter": "docs/handbook/MAC_APP.md",
       "sources": [
         "Sources/EverythingMacNative/Engine.swift",
         "Sources/EverythingMacNative/LiveModel.swift",
         "Sources/EverythingMacNative/ResultsTable.swift",
         "Sources/EverythingMacNative/RowMetadata.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
         "Sources/EverythingMacNative/FileActions.swift"
       ],
       "tests": [
@@ -172,7 +174,7 @@
         "Sources/EverythingMacNative/ScrollCheck.swift",
         "docs/handbook/MAC_APP.md"
       ],
-      "acceptance": "滚动跨页后换查询，旧页和旧属性不会覆盖新结果。重复事件单击只亮一行。实时插入行后原选中对象保持一致，空格预览跟随正确文件，关闭后不再迟到弹出。"
+      "acceptance": "滚动跨页后换查询，旧页和旧属性不会覆盖新结果。重复事件单击只亮一行。实时插入行后原选中对象保持一致，空格预览跟随正确文件，关闭后不再迟到弹出。两套窗口右击已选行保留多选，文字居中，拖出本机结果与选区一致。"
     },
     {
       "id": "native-abi",
@@ -229,6 +231,8 @@
       "chapter": "docs/handbook/WORKFLOWS.md",
       "sources": [
         "Sources/EverythingMacNative/FileActions.swift",
+        "Sources/EverythingMacNative/ClassicFileActions.swift",
+        "Sources/EverythingMacNative/ClassicApplication.swift",
         "Sources/EverythingMacNative/FileBatch.swift",
         "Sources/EverythingMacNative/ResultsTable.swift",
         "Sources/EverythingMacNative/LiveModel.swift"

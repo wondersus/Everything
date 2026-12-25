@@ -3,13 +3,17 @@ import Foundation
 import Security
 
 enum PersonalFolder: UInt8, CaseIterable, Hashable, Identifiable {
-  case desktop, documents, downloads
+  // Shared with fswalk::privacy::PERSONAL_FOLDERS and the saved grant mask.
+  case desktop = 0, documents = 1, downloads = 2, movies = 3, music = 4, pictures = 5
   var id: UInt8 { rawValue }
   var key: String {
     switch self {
     case .desktop: return "Desktop"
     case .documents: return "Documents"
     case .downloads: return "Downloads"
+    case .movies: return "Movies"
+    case .music: return "Music"
+    case .pictures: return "Pictures"
     }
   }
   var title: String {
@@ -17,6 +21,20 @@ enum PersonalFolder: UInt8, CaseIterable, Hashable, Identifiable {
     case .desktop: return "桌面"
     case .documents: return "文稿"
     case .downloads: return "下载"
+    case .movies: return "影片"
+    case .music: return "音乐"
+    case .pictures: return "图片"
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .desktop: return "menubar.dock.rectangle"
+    case .documents: return "doc"
+    case .downloads: return "arrow.down.circle"
+    case .movies: return "film"
+    case .music: return "music.note"
+    case .pictures: return "photo"
     }
   }
 
@@ -94,7 +112,7 @@ enum PersonalFolderAccess {
     case 0: return
     case 1: throw messageError("\(folder.title)目录不存在。")
     case 2: throw messageError("\(folder.title)已重定向或由云端同步。")
-    default: throw messageError("macOS 未允许访问\(folder.title)。请在系统的「文件与文件夹」权限中查看 Everything。")
+    default: throw messageError("无法读取「\(folder.title)」。请检查文件夹的读取权限，或在系统设置中查看 Everything 的完全磁盘访问权限。")
     }
   }
 }

@@ -306,18 +306,7 @@ final class FileActions {
     run { _ = try Self.renameExclusive(path: url.path, name: name) }
   }
   static func renameExclusive(path: String, name: String) throws -> String {
-    guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
-      throw messageError("请输入有效文件名。")
-    }
-    let destination = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(
-      name
-    ).path
-    if path == destination { return destination }
-    let result = path.withCString { from in
-      destination.withCString { to in renamex_np(from, to, UInt32(RENAME_EXCL)) }
-    }
-    if result != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-    return destination
+    try FileBatch.renameExclusive(path: path, name: name)
   }
 
   /// Items inside a selected folder go to the Trash with that folder.

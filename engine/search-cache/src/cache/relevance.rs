@@ -203,7 +203,7 @@ impl SearchCache {
     }
 
     fn preferred_folder_parents(&self) -> Vec<SlabIndex> {
-        // The privacy policy provides the standard paths in Desktop, Documents, Downloads order.
+        // Keep the grant order, with Desktop, Documents and Downloads ahead of media folders.
         fswalk::privacy::policy()
             .personal()
             .filter_map(|path| self.find_exact_path(path))

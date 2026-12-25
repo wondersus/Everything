@@ -174,6 +174,34 @@ enum WorkspaceCheck {
         input("ext:swift")
         try await wait { model.query == "ext:swift" && !model.searching && model.total == 2 }
         checked.append("AppKit query field → two indexed Swift files")
+        try await wait { table.numberOfRows == 2 && model.rows[1] != nil }
+        table.layoutSubtreeIfNeeded()
+        let both = IndexSet(integersIn: 0..<2)
+        let point = table.convert(NSPoint(x: table.bounds.midX, y: table.rect(ofRow: 1).midY), to: nil)
+        guard let click = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
+          let menu = table.menu(for: click),
+          table.selectedRowIndexes == IndexSet(integer: 1),
+          menu.items.contains(where: { $0.representedObject as? String == "copy" }) else {
+          throw messageError("右键未定位到所点结果")
+        }
+        table.selectRowIndexes(both, byExtendingSelection: false)
+        try await wait { model.selectionCount == 2 && !model.selectionLoading }
+        guard table.menu(for: click) != nil, table.selectedRowIndexes == both,
+          table.canDragRows(with: both, at: table.convert(point, from: nil)),
+          both.allSatisfy({ index in
+            let item = table.dataSource?.tableView?(table, pasteboardWriterForRow: index) as? NSURL
+            return item?.isFileURL == true && item?.path == model.rows[index]?.path
+          }),
+          let cell = table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ResultCell,
+          let label = cell.textField,
+          abs(label.frame.midY - cell.bounds.midY) <= 0.5 else {
+          throw messageError("多选菜单、文件拖出或行内文字位置异常")
+        }
+        try await capture(window, output, "results-selected")
+        checked.append("Right click targets a row, preserves a group and exports both native file URLs with centered labels")
+        table.deselectAll(nil)
         input("海岸")
         try await wait { model.total == 1 && model.rows[0]?.path.contains("海岸") == true }
         if let editor = field.currentEditor() as? NSTextView {

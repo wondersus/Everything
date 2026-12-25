@@ -13,7 +13,7 @@
   <meta property="og:url" content="https://wondersus.github.io/Everything/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="showcase/brand.png?v=1.0.1" type="image/png">
-  <link rel="stylesheet" href="showcase/tour.css?v=1.0.6">
+  <link rel="stylesheet" href="showcase/tour.css?v=1.0.7">
   <script src="showcase/tour.js" defer></script>
 </head>
 <body>
@@ -34,10 +34,10 @@
       <div class="primary">
         <p data-en="Type a file name or path to search your Mac. Narrow results in the sidebar and see file details in the same window.">输入文件名或路径，查找 Mac 上的文件。用侧栏缩小范围，选中结果就能在原处查看详情。</p>
         <div class="actions">
-          <a class="download" href="https://github.com/wondersus/Everything/releases/download/v1.0.6/Everything-1.0.6-arm64.dmg"><span aria-hidden="true">↓</span> <span data-en="Download for Mac">下载 Mac 版</span></a>
+          <a class="download" href="https://github.com/wondersus/Everything/releases/download/v1.0.7/Everything-1.0.7-arm64.dmg"><span aria-hidden="true">↓</span> <span data-en="Download for Mac">下载 Mac 版</span></a>
           <a href="#start" data-en="Get started">首次使用</a>
         </div>
-        <small data-en="Version 1.0.6 · Apple Silicon · macOS 12+">1.0.6 正式版 · Apple Silicon · macOS 12+</small>
+        <small data-en="Version 1.0.7 · Apple Silicon · macOS 12+">1.0.7 正式版 · Apple Silicon · macOS 12+</small>
       </div>
     </section>
 
@@ -89,8 +89,8 @@
       <div class="section-copy">
         <h2 id="start-title" data-en="Get started">首次使用</h2>
         <p data-en="For Apple Silicon Macs running macOS 12 or later. The app is in Simplified Chinese.">适用于运行 macOS 12 及以上的 Apple Silicon Mac。应用界面为简体中文。</p>
-        <p data-en="macOS 26 and later use Liquid Glass. macOS 14–15 use standard materials. macOS 12–13 open a classic AppKit window.">macOS 26 起使用系统 Liquid Glass。macOS 14–15 使用标准材质，macOS 12–13 提供 AppKit 经典窗口。</p>
-        <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.6" data-en="Release notes and checksums ↗">发行说明与文件校验 ↗</a>
+        <p data-en="macOS 26 and later use Liquid Glass. macOS 14–15 use standard materials. The classic window on macOS 12–13 supports context menus, dragging multiple files and Quick Look.">macOS 26 起使用系统 Liquid Glass，macOS 14–15 使用标准材质。macOS 12–13 的经典窗口支持右键菜单、多选拖出和快速查看。</p>
+        <a href="https://github.com/wondersus/Everything/releases/tag/v1.0.7" data-en="Release notes and checksums ↗">发行说明与文件校验 ↗</a>
       </div>
       <ol>
         <li>
@@ -101,6 +101,11 @@
           <h3 data-en="Choose what to search">选择搜索范围</h3>
           <p data-en="Choose Later (稍后) to search local files the app can already read. For more coverage, follow the prompt to enable Full Disk Access for Everything, then reopen the app.">首次打开时可选「稍后」，先搜索已有权限读取的本地文件。想扩大范围，可按引导为 Everything 打开「完全磁盘访问权限」，再按系统提示重新打开应用。</p>
           <details>
+            <summary data-en="Which folders can I search?">哪些文件夹可以搜？</summary>
+            <p data-en="Grant Desktop, Documents, Downloads, Movies, Music or Pictures individually under Settings → Privacy. On macOS 12–13, choose Search Scope (搜索范围…) at the bottom of the window.">桌面、文稿、下载、影片、音乐、图片都能单独授权。在「设置 → 隐私」里选择目录。macOS 12–13 用窗口底部的「搜索范围…」。</p>
+            <p data-en="Find your own photos, recordings and videos, or an app by name. Everything skips app bundle contents, managed media libraries, iCloud Drive, your Library and the Trash.">可搜索自己保存的照片、录音、视频和应用程序名称。应用包内部、媒体资料库、iCloud Drive、用户资源库和废纸篓继续排除。</p>
+          </details>
+          <details>
             <summary data-en="Where is Full Disk Access?">在哪里开启完全磁盘访问权限？</summary>
             <p><strong data-en="macOS 13 and later">macOS 13 及以上</strong><br><span data-en="System Settings → Privacy &amp; Security → Full Disk Access">系统设置 → 隐私与安全性 → 完全磁盘访问权限</span></p>
             <p><strong>macOS 12</strong><br><span data-en="System Preferences → Security &amp; Privacy → Privacy → Full Disk Access">系统偏好设置 → 安全性与隐私 → 隐私 → 完全磁盘访问权限</span></p>
@@ -109,7 +114,7 @@
         </li>
         <li>
           <h3 data-en="Find your first file">查找第一个文件</h3>
-          <p data-en="Type part of a file name. On macOS 14 and later, select a result and press Space to preview it.">输入文件名的一部分即可搜索。macOS 14 及以上可选中结果，按空格键预览。</p>
+          <p data-en="Type part of a file name. Select a local result, press Space to preview or Return to open. Drag it into Finder to copy it.">输入文件名的一部分，选中本机结果后按空格预览、回车打开，也可以直接拖到访达拷贝。</p>
         </li>
       </ol>
     </section>

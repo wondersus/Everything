@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 struct RenameItem: Identifiable {
@@ -7,8 +8,21 @@ struct RenameItem: Identifiable {
   var id: String { source.path }
 }
 
-@available(macOS 14, *)
 enum FileBatch {
+  static func renameExclusive(path: String, name: String) throws -> String {
+    guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
+      throw messageError("请输入有效文件名。")
+    }
+    let destination = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(
+      name
+    ).path
+    if path == destination { return destination }
+    let result = path.withCString { from in
+      destination.withCString { to in renamex_np(from, to, UInt32(RENAME_EXCL)) }
+    }
+    if result != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    return destination
+  }
   static func plan(_ paths: [String], find: String, replacement: String, regex: Bool) throws
     -> [RenameItem]
   {
@@ -45,14 +59,14 @@ enum FileBatch {
     var completed: [RenameItem] = []
     for item in plan {
       do {
-        _ = try FileActions.renameExclusive(
+        _ = try renameExclusive(
           path: item.source.path, name: item.destination.lastPathComponent)
         completed.append(item)
       } catch {
         var failed: [String] = []
         for earlier in completed.reversed() {
           do {
-            _ = try FileActions.renameExclusive(
+            _ = try renameExclusive(
               path: earlier.destination.path, name: earlier.source.lastPathComponent)
           } catch { failed.append(earlier.destination.path) }
         }

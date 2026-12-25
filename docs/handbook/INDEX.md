@@ -56,9 +56,9 @@
 
 **当前索引覆盖到哪里？** 查进程策略、扫描根、排除规则和快照所记的已完成范围。即使系统允许读取，产品仍主动排除某些位置。即使某个文件夹已通过检查，也可能还在补建队列里。
 
-[PersonalFolderAccess](../../Sources/EverythingMacNative/PersonalFolderAccess.swift) 以当前代码签名唯一哈希核对 `local-folder-access.json`，把 Desktop、Documents、Downloads 依次映射到掩码的第 0、1、2 位。顺序与 Rust 的 `PERSONAL_FOLDERS` 一致。重签后旧记录可能失效，重新选择要搜索的目录即可。不要把这份 JSON 当作 macOS 授权数据库，也不要往里手填新签名。
+[PersonalFolderAccess](../../Sources/EverythingMacNative/PersonalFolderAccess.swift) 以当前代码签名唯一哈希核对 `local-folder-access.json`，把 Desktop、Documents、Downloads、Movies、Music、Pictures 依次映射到掩码的第 0–5 位。新增的三位追加在末尾，保留旧目录的编号。顺序与 Rust 的 `PERSONAL_FOLDERS` 一致。重签后旧记录可能失效，重新选择要搜索的目录即可。不要把这份 JSON 当作 macOS 授权数据库，也不要往里手填新签名。
 
-- 本地范围开关关闭时，三个标准文件夹状态为 `off`。真实账户没有全盘许可且缺少相应位时返回 `permission`，不逐个探测三个位置。
+- 本地范围开关关闭时，六个标准文件夹状态为 `off`。真实账户没有全盘许可且缺少相应位时返回 `permission`，跳过对应位置的探测。
 - 具备检查条件时，`wx_personal_folder_status` 先核对目录本身。链接、非目录、无本地数据标记、非本地挂载、文件提供者或云同步标记会阻止直接加入。再看系统的云端属性，最后用不跟随链接的目录打开验证。返回值 0、1、2、其他分别对应 `available`、`missing`、`redirected`、`unreadable`。
 - 测试账户若明确判定与登录主目录不同，允许检查合成的标准目录。这解释了为何临时主目录里的桌面能被测试读取，却不能拿这条结果证明真实账户已授予完全磁盘访问。
 - GUI 有签名绑定的单目录记录。独立的 `wx search`、`wx scan` 和 `wx watch` 使用自身进程的初始化条件，CLI 读取本地范围偏好，调用不带 GUI 授权位的 `configure_local_folders`。比较结果时先核对这层差异。要看 GUI 当前允许的活动数据，走同配置的 `wx live`。
@@ -80,13 +80,20 @@
 
 | 路径 | 判断 |
 | --- | --- |
-| `/Users/example/Music/track.wav` | 用户音乐目录，跳过 |
+| `/Users/example/Music/track.wav` | 允许「音乐」后，按普通文件继续检查 |
+| `/Users/example/Music/Music/Media/track.wav` | 默认由音乐应用管理，跳过 |
+| `/Users/example/Music/Recordings/Music/track.wav` | 保留名称出现在普通子目录中，仍按普通文件检查 |
+| `/Users/example/Movies/TV Projects/clip.mov` | 允许「影片」后可搜。同级的 `TV` 才是保留位置 |
+| `/Users/example/Pictures/Coast/海岸.heic` | 允许「图片」后可搜，另查是否有用户自定义忽略项 |
+| `/Applications/Example.app` | 索引应用本身，跳过包内的 `Contents` 等路径 |
 | `/Users/example/MusicProjects/track.wav` | 普通项目文件，可继续检查其他规则 |
 | `/Users/example/Projects/Documents/readme` | 项目内同名文件夹，不触发主目录的文稿边界 |
 | `/Users/example/Desktop/Family.photoslibrary/db` | 即便桌面已加入，图库包仍被排除 |
 | `/Users/Shared/Documents/plan` | Shared 不按普通用户主目录分类 |
 | `/Volumes/Archive/Users/example/Library/a` | 挂载卷上的用户资源库仍受保护 |
 | `/private/var/folders/…` | 从外层扫描时跳过，显式把根选在这棵临时树中另行判断 |
+
+1.0.7 的默认保留位置按主目录下完整的两层组件判断，包括 `Music/Music`、`Music/iTunes`、`Movies/TV`、`Movies/iMovie Events`、`Movies/iMovie Projects` 及 `Pictures` 下的 `Photo Booth Library`、`iPhoto Library` 和 `Aperture Library`。系统媒体资料库还按后缀识别，例如 `.photoslibrary` 和 `.musiclibrary`。应用包要验证两件事，分别是包名在结果中可见、包内路径未被收录。把包内目录直接设为扫描根、添加包含规则、恢复旧快照和接到深层事件时也要守住边界。
 
 对新路径规则写正反例，至少包括名称大小写变化、同前缀兄弟、挂载卷别名、嵌套同名目录、链接到被排除目录以及旧快照曾经收录该路径。只在搜索结果里隐藏条目无法阻止前面读过属性、图标或子项。
 
@@ -230,7 +237,7 @@ D:\Lab\Empty\,,,,16
 
 [LiveModel.requestFolderAccess](../../Sources/EverythingMacNative/LiveModel.swift) 和经典窗口的授权动作调用 `PersonalFolderAccess.request`。后台只检查用户选中的那一个标准目录，通过后把签名记录原子写入配置。切换前，`Engine.open` 按调用方要求先保存有效的当前库，再执行 `PersonalFolderAccess.activate`。激活会重新验证路径并把该目录加入进程策略。若保存或激活失败，返回相应错误。已保存授权与索引已更新是两件独立的事。
 
-[cn_engine_open_scoped](../../bridge/src/lib.rs) 在恢复树后算出 `missing_local_scope()`。标准目录只在与扫描根有祖先或后代关系时进入候选。允许的可浏览挂载点则必须位于根之下。当前优先序依次为下载、桌面、文稿、其余挂载点。以下伪代码保留了影响行为的分支。
+[cn_engine_open_scoped](../../bridge/src/lib.rs) 在恢复树后算出 `missing_local_scope()`。标准目录只在与扫描根有祖先或后代关系时进入候选。允许的可浏览挂载点则必须位于根之下。当前优先序依次为下载、桌面、文稿、影片、音乐、图片、其余挂载点。补建次序与授权掩码的位序独立。以下伪代码保留了影响行为的分支。
 
 ```text
 pending = 现在允许的本地范围 - 快照已完成且仍允许的范围

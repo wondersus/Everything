@@ -10,8 +10,8 @@
 
 - 首屏展示实际 macOS 窗口。深浅色图取自项目已有的合成文件夹具，提供 800 和 1,520 像素两档 WebP。大图链接便于手机放大查看。
 - 页首、下载区与浏览器标签页使用同一份 128 像素白瓷底应用图标。实窗中的角色使用透明底。
-- 搜索面板只筛选随 HTML 提供的四条示例。支持名称、路径、扩展名以及空格组合。完整搜索语法由应用实现，页面链接到仓库里的查询手册。
-- 首屏的「首次使用」链接直达 `#setup`。三步说明涵盖安装、可选的完全磁盘访问和首次搜索。折叠内容区分 macOS 12 和 13 以后系统的权限路径。应用内可从「帮助 → 完全磁盘访问指南…」重新查看引导。
+- 搜索面板只筛选随 HTML 提供的五条示例。输入 `path:Pictures/ ext:heic` 应只剩 `Pictures/Coast/海岸.heic`，点击「海岸」或英文页的「Coast」应得到两项。支持名称、路径（可带 `path:`）、扩展名以及空格组合。完整搜索语法由应用实现，页面链接到仓库里的查询手册。
+- 首屏的「首次使用」链接直达 `#setup`。三步说明涵盖安装、可选的完全磁盘访问和首次搜索。中英文页面也应说明六个个人文件夹的授权、普通媒体与应用资料库的差别，以及经典窗口的右键和拖出操作。折叠内容区分 macOS 12 和 13 以后系统的权限路径。应用内可从「帮助 → 完全磁盘访问指南…」重新查看引导。
 - 录屏复用 GitHub 导览的 6.67 秒无声视频。访客点播放后浏览器才请求 MP4。页面使用系统字体，静态资源与 HTML 同站提供。
 - 产品页的信息层级参考 [Google Chrome](https://www.google.com/chrome/)、[Apple MacBook Air](https://www.apple.com/macbook-air/) 和 [Linear](https://linear.app/)。实窗素材与界面构图使用 Everything 自己的内容。
 
@@ -27,7 +27,7 @@
 
 ## 2　更新双语页面并检查源码
 
-版本取自 [Info.plist](../Resources/Info.plist) 的 `CFBundleShortVersionString`。中英文各有三个直接下载入口，分别位于页首导航、首屏按钮和下载横幅。它们都应指向 `downloads/Everything-<版本>-arm64.dmg`。同步更新可见版本号、首次使用说明、`downloads/SHA256SUMS` 与对应的 GitHub 发行页备用链接。
+版本取自 [Info.plist](../Resources/Info.plist) 的 `CFBundleShortVersionString`。中英文各有三个直接下载入口，分别位于页首导航、首屏按钮和下载横幅。它们都应指向 `downloads/Everything-<版本>-arm64.dmg`。同步更新可见版本号、静态资源的缓存版本、首次使用说明、`downloads/SHA256SUMS` 与对应的 GitHub 发行页备用链接。
 
 ```sh
 python3 scripts/prepare-site.py --check

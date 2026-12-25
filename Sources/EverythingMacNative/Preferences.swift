@@ -463,14 +463,14 @@ struct PreferencesView: View {
           Button("打开完全磁盘访问设置…") { FullDiskAccessReminder.openSystemSettings() }
         }
       } footer: {
-        Text("单独授权的目录会直接加入本机索引。完全磁盘访问也可加入访达可见的本地磁盘，重新打开后生效。")
+        Text("默认搜索范围包含「应用程序」。完全磁盘访问可加入下方可读的个人文件夹和本地磁盘，重新打开后生效。")
           .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
       Section {
         Toggle("自动索引本机个人文件夹与已挂载磁盘", isOn: setting(\.localSearchEnabled))
         if let access = model.localSearchAccess {
           ForEach(PersonalFolder.allCases) { folder in
-            LabeledContent(folder.title) {
+            LabeledContent {
               HStack(spacing: 8) {
                 Text(folderStatus(access.folders[folder.key]))
                 if prefs.localSearchEnabled && model.folderNeedsAccess(folder) {
@@ -478,6 +478,8 @@ struct PreferencesView: View {
                     .disabled(!model.canRequestFolderAccess)
                 }
               }
+            } label: {
+              Label(folder.title, systemImage: folder.symbol)
             }
           }
         }
@@ -490,8 +492,8 @@ struct PreferencesView: View {
           .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
       Section {
-        Text("音乐、图片、影片、用户资源库、云盘目录及媒体图库始终排除。普通目录中的音频、图片和视频文件可以搜索。")
-      } header: { Text("始终排除") }
+        Text("可以搜索个人文件夹里的普通文件。跳过应用包内部、音乐和电视等 App 管理的资料、照片图库、用户资源库和 iCloud 目录。")
+      } header: { Text("隐私边界") }
     }
     .formStyle(.grouped).toggleStyle(.switch).everythingButtonStyle()
   }

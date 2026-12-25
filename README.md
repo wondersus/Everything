@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.6/Everything-1.0.6-arm64.dmg">下载 Mac 版 ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.7/Everything-1.0.7-arm64.dmg">下载 Mac 版 ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=zh">看界面导览 ↗</a>
   · <a href="docs/handbook/README.md">开发手册</a>
   · <a href="README.en.md">English</a>
 </p>
 
-<p align="center">1.0.6 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
+<p align="center">1.0.7 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>
@@ -24,6 +24,8 @@
     <img src="docs/showcase/hero-light.jpg" width="100%" alt="Everything 的原生 Mac 窗口。左侧按文件类型导航，中央胶囊搜索框下方显示文件名、位置和日期。">
   </picture>
 </a>
+
+**1.0.7 新增**　「图片」里的原片、「音乐」里的录音和「影片」里的剪辑都能在授权后搜索。照片图库和音乐资料库继续排除。macOS 12–13 也支持右键操作、多选和拖出文件。
 
 ## 在一扇窗口里找文件
 
@@ -46,6 +48,7 @@
 | --- | --- |
 | 名叫 Coding 的文件夹 | `folder: exact:Coding` |
 | 桌面项目里的一段路径 | `desktop/coding/taoan` |
+| 「图片」及子目录中的相机原片 | `infolder:"~/Pictures" ext:heic;dng` |
 | 一批以 Report-01 开头的 PDF | `Report-01*.pdf` |
 | 过去一周改过的 Markdown 文件 | `ext:md dm:pastweek` |
 
@@ -53,9 +56,9 @@
 
 ## 装到你的 Mac
 
-1. 下载 **1.0.6** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.0.6) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
-2. 首次打开时，按引导开启「完全磁盘访问权限」并重新打开应用，或选「稍后」直接搜索。可随时从「帮助 → 完全磁盘访问指南…」回到说明。只想搜桌面、文稿或下载，也可单独授权。[搜索范围与隐私](docs/USER_GUIDE.md#本地文件和隐私)
-3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质；**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
+1. 下载 **1.0.7** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.0.7) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
+2. 首次打开时，按引导开启「完全磁盘访问权限」并重新打开应用，或选「稍后」直接搜索。可随时从「帮助 → 完全磁盘访问指南…」回到说明。桌面、文稿、下载、影片、音乐、图片可逐一授权。应用程序按名称可搜，应用包内部不参与索引。[搜索范围与隐私](docs/USER_GUIDE.md#本地文件和隐私)
+3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质。**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 
 ## 用 AI 接着开发
 

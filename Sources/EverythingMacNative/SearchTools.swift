@@ -167,8 +167,8 @@ struct FileInspector: View {
       if let path {
         ScrollView {
           VStack(alignment: .leading, spacing: 13) {
-            let url = URL(fileURLWithPath: path)
             let display = DisplayPath.parts(path, offline: model.offlineCatalog)
+            let ext = (display.name as NSString).pathExtension
             ZStack {
               RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.5))
               if let thumbnail {
@@ -189,7 +189,7 @@ struct FileInspector: View {
               info(
                 "类型",
                 type == .typeDirectory
-                  ? "文件夹" : (url.pathExtension.isEmpty ? "文件" : url.pathExtension.uppercased()))
+                  ? (ext.lowercased() == "app" ? "应用程序" : "文件夹") : (ext.isEmpty ? "文件" : ext.uppercased()))
             }
             if let size = attributes[.size] as? NSNumber {
               info(
@@ -220,12 +220,16 @@ struct FileInspector: View {
         thumbnail = nil
         attributes = [:]
         guard let path, !model.offlineCatalog else { return }
-        let url = URL(fileURLWithPath: path)
         let meta = await Task.detached(priority: .utility) {
           try? FileManager.default.attributesOfItem(atPath: path)
         }.value
         guard !Task.isCancelled else { return }
         attributes = meta ?? [:]
+        if (path as NSString).pathExtension.lowercased() == "app" {
+          thumbnail = NSImage(systemSymbolName: "app", accessibilityDescription: "应用程序")
+          return
+        }
+        let url = URL(fileURLWithPath: path, isDirectory: attributes[.type] as? FileAttributeType == .typeDirectory)
         let request = QLThumbnailGenerator.Request(
           fileAt: url, size: CGSize(width: 210, height: 150),
           scale: 2, representationTypes: .all)

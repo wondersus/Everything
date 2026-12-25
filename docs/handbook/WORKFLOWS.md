@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-本章按 1.0.6 的实际行为组织，适合接到「给右键菜单加一个动作」「让书签记住新条件」「修复关闭设置后快捷键失效」这类需求的 Agent。主要代码位于 [EverythingMacNative](../../Sources/EverythingMacNative)。现代工作区和经典窗口的能力不同。窗口与键盘路由见 [原生 Mac 应用](MAC_APP.md)，查询求值见 [搜索引擎](SEARCH.md)，文件变更如何进入索引见 [索引与恢复](INDEX.md)。
+本章按 1.0.7 的实际行为组织，适合接到「给右键菜单加一个动作」「让书签记住新条件」「修复关闭设置后快捷键失效」这类需求的 Agent。主要代码位于 [EverythingMacNative](../../Sources/EverythingMacNative)。现代工作区和经典窗口的能力不同。窗口与键盘路由见 [原生 Mac 应用](MAC_APP.md)，查询求值见 [搜索引擎](SEARCH.md)，文件变更如何进入索引见 [索引与恢复](INDEX.md)。
 
 ## 1　先写清楚动作会改变什么
 
@@ -31,7 +31,15 @@
 4. 走显式路径分支时，上游已经选好了对象。例如「运行记录」重开某条路径，索引动态从选择的事件取路径。这条分支不会重新解析文件表当前选区。新增破坏性动作要另行考虑目标是否仍存在、是否已经被同名新文件替换。现有代次保护不能证明打开模态面板期间文件从未变化。
 5. `copy` 向剪贴板写文件 URL，供访达粘贴。`paths` 与 `names` 写换行分隔的纯文本。离线 Windows 文件名还要处理反斜杠。不要把展示文本当作可靠的文件传输协议，文件名本身就可能含换行。测试用 `NSPasteboard.withUniqueName()` 保护用户剪贴板。
 
-[经典窗口](../../Sources/EverythingMacNative/ClassicApplication.swift) 的 `selection` 先检查 `displayed == generation`，`localFileURL(for:)` 阻止离线清单落到真实文件。`openSelected` 在没有有效选区时还可能选第一行。这是打开命令的既有行为，不能移植到删除、移动或重命名。经典窗口的菜单和消息处理需要单独接入。
+### 经典窗口从菜单到磁盘
+
+[ClassicApplication](../../Sources/EverythingMacNative/ClassicApplication.swift) 负责选区、代次与菜单，[ClassicFileActions](../../Sources/EverythingMacNative/ClassicFileActions.swift) 执行已解析的命令。两处都要检查离线模式，EFU 只允许拷贝名称或路径文本。修改菜单时，用下面的次序从实际点击追踪到磁盘动作。
+
+1. `tableViewSelectionDidChange` 增加 `selectionEpoch`，向 `cn_select` 发送选中行的半开区间。在少量条目已经全部缓存时可以附加路径回退。只有引擎确认的数量一致，且显示代次、选区都没变化，才记录 `confirmedEpoch`。
+2. `menuWillOpen` 记住菜单弹出时的选区。`contextCommand` 拒绝处理已过期的菜单动作。`openSelected` 在没有有效选区时还可能选第一行。这个便利行为只适合打开命令，不要移植到删除、移动或重命名。
+3. `perform` 先经 `ClassicFileActions.allows` 判断单选、多选和离线限制。单项改名、显示简介和终端命令要求只选一项。普通文件操作一次最多 4,096 项，快速查看取前 1,000 项。更改上限时需同时检查预览和拖拽入口。
+4. `resolve` 在串行队列重新解析原选区，按需调用 `cn_selection_top_paths` 去掉已选父目录中的子项。对拷贝到、移动、改名和废纸篓，弹窗返回后重新核对代次、选区与路径，再执行确认过的命令。路径和选择保护不能证明外部进程未在系统调用前替换对象。
+5. `canDrag` 只允许本地文件。目标都已缓存时由表格逐项提供文件 URL。选区跨过被回收的页面时，先异步取得完整路径，再确认鼠标仍按下才开始拖出。对外拖拽向系统声明拷贝操作。测试时向访达拖出跨页选区，再点一次离线清单的同名行，分别核对目标文件、保留的源文件和离线守卫。
 
 ## 3　磁盘写操作按失败方式设计验收
 

@@ -57,7 +57,7 @@ function filterSamples() {
   for (const { row, path, extension } of entries) {
     const matches = terms.every(term => term.startsWith('ext:')
       ? extension !== '' && term.slice(4).split(';').includes(extension)
-      : path.includes(term));
+      : path.includes(term.startsWith('path:') ? term.slice(5) : term));
     row.hidden = !matches;
     if (matches) count += 1;
   }
