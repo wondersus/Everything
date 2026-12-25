@@ -1,6 +1,18 @@
-# Everything 1.0.7
+# Everything 1.0.8
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.8 完全磁盘访问指南（构建 54）
+
+- **macOS 27.3 起**　点引导中的「打开系统设置」进入「隐私与安全」，再点「完全磁盘访问权限」这一行。首次打开、感叹号、帮助菜单和「设置 → 隐私」都说明了这一步。[Apple 已停用原直达链接](https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes)。
+- **macOS 12 至 27.2**　保留原来的直达链接。打不开时可按指南中的系统路径进入。
+- **开关已开，重启后仍有感叹号**　旧授权可能与新版本签名不匹配。选中权限列表中的 Everything，点「−」移除旧条目，再点「＋」从「应用程序」重新添加，按系统提示确认并重启应用。也可仅授权需要的个人文件夹。
+
+[下载 Apple Silicon 安装盘](https://github.com/wondersus/Everything/releases/download/v1.0.8/Everything-1.0.8-arm64.dmg) · [安装与校验](RELEASE.md#安装字体和升级) · [权限说明](USER_GUIDE.md#本地文件和隐私) · [验收范围](VALIDATION.md#108-完全磁盘访问指南)
+
+**English summary**
+
+On macOS 27.3 and later, open Privacy & Security from the guide, then click Full Disk Access. Earlier versions keep the original direct link. If access still fails after restarting, remove the stale entry and add Everything from Applications again. This Apple Silicon release is ad-hoc signed and has not been notarized by Apple.
 
 ## 1.0.7 更多本地文件和经典窗口升级（构建 53）
 

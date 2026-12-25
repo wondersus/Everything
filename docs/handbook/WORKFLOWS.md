@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-本章按 1.0.7 的实际行为组织，适合接到「给右键菜单加一个动作」「让书签记住新条件」「修复关闭设置后快捷键失效」这类需求的 Agent。主要代码位于 [EverythingMacNative](../../Sources/EverythingMacNative)。现代工作区和经典窗口的能力不同。窗口与键盘路由见 [原生 Mac 应用](MAC_APP.md)，查询求值见 [搜索引擎](SEARCH.md)，文件变更如何进入索引见 [索引与恢复](INDEX.md)。
+本章按 1.0.8 的实际行为组织，适合接到「给右键菜单加一个动作」「让书签记住新条件」「修复关闭设置后快捷键失效」这类需求的 Agent。主要代码位于 [EverythingMacNative](../../Sources/EverythingMacNative)。现代工作区和经典窗口的能力不同。窗口与键盘路由见 [原生 Mac 应用](MAC_APP.md)，查询求值见 [搜索引擎](SEARCH.md)，文件变更如何进入索引见 [索引与恢复](INDEX.md)。
 
 ## 1　先写清楚动作会改变什么
 

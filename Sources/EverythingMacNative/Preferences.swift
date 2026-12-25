@@ -456,13 +456,19 @@ struct PreferencesView: View {
   }
 
   private var privacy: some View {
-    Form {
+    let guide = DiskAccessGuide.current
+    return Form {
       Section {
         LabeledContent("当前搜索范围", value: localSearchStatus)
         if prefs.localSearchEnabled {
-          Button("打开完全磁盘访问设置…") { FullDiskAccessReminder.openSystemSettings() }
+          Button(guide.requiresRowClick ? "打开隐私与安全…" : "打开完全磁盘访问设置…") {
+            guide.openSystemSettings()
+          }
         }
       } footer: {
+        if prefs.localSearchEnabled && guide.requiresRowClick {
+          Text(guide.path).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
         Text("默认搜索范围包含「应用程序」。完全磁盘访问可加入下方可读的个人文件夹和本地磁盘，重新打开后生效。")
           .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
