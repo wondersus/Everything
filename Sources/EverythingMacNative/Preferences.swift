@@ -41,6 +41,7 @@ enum SavedSearchSort {
     _, save in try save()
   }
   var theme = "system"
+  var opaqueWorkspace = false
   var tray = false
   var terminal = ""
   /// Search-as-you-type delay in milliseconds.
@@ -117,6 +118,7 @@ enum SavedSearchSort {
       }
     }
     theme = v["theme"] as? String ?? theme
+    opaqueWorkspace = v["opaqueWorkspace"] as? Bool ?? false
     tray = v["tray"] as? Bool ?? tray
     terminal = v["terminal"] as? String ?? terminal
     if let delay = v["debounce"] as? Int, [0, 35, 100, 300].contains(delay) { debounce = delay }
@@ -130,7 +132,7 @@ enum SavedSearchSort {
   var values: [String: Any] {
     [
       "root": root, "ignores": ignores, "includes": includes,
-      "theme": theme, "tray": tray, "patterns": patterns,
+      "theme": theme, "opaqueWorkspace": opaqueWorkspace, "tray": tray, "patterns": patterns,
       "shortcutEnabled": shortcut != nil, "shortcutKey": shortcut?.key ?? 0,
       "shortcutModifiers": shortcut?.modifiers ?? 0,
       "terminal": terminal, "debounce": debounce, "columns": tableColumns, "compactRows": compactRows, "hiddenColumns": hiddenColumns,
@@ -210,6 +212,7 @@ enum SavedSearchSort {
     patterns = ""
     shortcut = .standard
     theme = "system"
+    opaqueWorkspace = false
     tray = false
     terminal = ""
     debounce = 0
@@ -325,6 +328,15 @@ struct PreferencesView: View {
           Text("跟随系统").tag("system")
           Text("浅色").tag("light")
           Text("深色").tag("dark")
+        }
+        if #available(macOS 26, *) {
+          let detail = "仅让主窗口背景不透明，保留搜索框和按钮的玻璃效果。"
+          Toggle(isOn: setting(\.opaqueWorkspace)) {
+            Text("关闭透明效果")
+            Text(detail)
+          }
+          .accessibilityLabel("关闭透明效果")
+          .accessibilityHint(Text(detail))
         }
         Toggle("显示菜单栏图标", isOn: setting(\.tray))
         Toggle("登录时打开Everything", isOn: Binding(get: { loginAtStart }, set: { enabled in

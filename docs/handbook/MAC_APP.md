@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.0.8 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
+给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.0.9 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
 
 | 用户看到的现象 | 先找到这两个位置 | 最有用的证据 |
 | --- | --- | --- |
@@ -96,7 +96,7 @@
 
 ### 玻璃、底色和内容分别归谁负责
 
-- 窗口层在 [NativeStyles.swift](../../Sources/EverythingMacNative/NativeStyles.swift) 的 `WindowMaterial`。26 起用系统材质作为容器背景，工作区额外叠加语义窗口底色，深色透明度系数 0.60、浅色 0.54。降低透明度，或工作区处于增强对比度时，优先用实色。设置窗口传入的 `workspace` 不同，别把主窗底色参数照搬给所有面板。
+- 窗口层在 [NativeStyles.swift](../../Sources/EverythingMacNative/NativeStyles.swift) 的 `WindowMaterial`。26 起用系统材质作为容器背景，工作区额外叠加语义窗口底色，深色透明度系数 0.60、浅色 0.54。主窗口在开启 `opaqueWorkspace`、系统降低透明度或增强对比度时用实色。偏好沿用 `Preferences.update`，旧配置缺键时为 `false`。只在主窗口把它传给 `WindowMaterial`，设置窗口和各控件的系统偏好保持独立。
 - 交互控件走 `everythingButtonStyle(prominent:)`，26 起选系统玻璃按钮，较老系统回退为有边框的按钮。增加一个工具栏命令时，沿用 `ToolbarItemGroup`、`Button` 或 `Menu`，给图标添加动作名、帮助和开关状态。视图上的符号可以复用，点击范围、选中状态和语义只能归一个控件管理。
 - 搜索框分工在 [SearchHeaderStyle.swift](../../Sources/EverythingMacNative/SearchHeaderStyle.swift)、`everythingSearchMaterial` 和 `SearchField.makeNSView`。26 把输入容器放进 `NSGlassEffectView.contentView`，27 由 SwiftUI 对编辑器自身使用胶囊玻璃，14、15 使用系统材质回退。焦点轮廓在 `SearchChrome` 上层，不拦截点击，增强对比度时加粗。27 降低透明度时使用 `.identity` 和文本底色。排查「框还在，字变糊了」先看 AppKit 宿主与玻璃的合成顺序，再查文字颜色。
 - 搜索结果用 `NSTableView`，索引动态用 SwiftUI `Table`。两者都要保留内容可读性。索引动态显式关闭交替行底色，并遵循降低透明度分支。把每个单元格包在独立的玻璃、阴影和半透明卡片里，会引入多层合成并改变表格选中对比度。

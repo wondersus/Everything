@@ -21,7 +21,7 @@
 
 macOS 26 的搜索栏通过 AppKit 的 `NSGlassEffectView.contentView` 承载原生编辑器。macOS 27 起使用 SwiftUI 的 `.glassEffect(.regular, in: .capsule)`。先确定真实编辑区域、内边距和最终尺寸，最后给整个控件施加材质。SwiftUI 容器间距为 6 pt，搜索框与筛选按钮之间留 10 pt，使二者静止时有独立轮廓。装饰视图使用 `.allowsHitTesting(false)` 和 `.accessibilityHidden(true)`。[Apple 自定义玻璃](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
 
-macOS 26 起，主窗口和设置用 `containerBackground` 设置系统 `regularMaterial`。透明的 AppKit 表格和滚动容器与详情、标题共用窗口底材。侧栏选区和主按钮跟随系统强调色。降低透明度时，窗口和结果表采用各自的系统实色。验收时在浅色、深色、失焦和不同背景上检查列头、路径和次要操作的可读性。[SwiftUI 窗口材质](https://developer.apple.com/videos/play/wwdc2024/10148/) · [Apple 材质指南](https://developer.apple.com/design/human-interface-guidelines/materials)
+macOS 26 起，主窗口和设置默认用 `containerBackground` 设置系统 `regularMaterial`。透明的 AppKit 表格和滚动容器与详情、标题共用窗口底材。侧栏选区和主按钮跟随系统强调色。开启「关闭透明效果」时，只将主窗口容器改用系统窗口底色并移除半透明衬色。保留原来的视图身份，不向子视图注入全局降低透明度选项。降低透明度时，窗口和结果表采用各自的系统实色。验收时在浅色、深色、失焦和不同背景上检查列头、路径和次要操作的可读性。[SwiftUI 窗口材质](https://developer.apple.com/videos/play/wwdc2024/10148/) · [Apple 材质指南](https://developer.apple.com/design/human-interface-guidelines/materials)
 
 **SwiftUI 中嵌入 AppKit 时要检查合成顺序。** 本次中间版本曾把玻璃加在独立的透明兄弟视图上。几何测试通过，实际截图中的搜索文字却被磨砂遮住。当前材质直接附着于编辑器容器。降低透明度时使用系统文本底色和 `Glass.identity`。选项改变时编辑器保持同一视图身份，输入法组合串得以保留。
 
