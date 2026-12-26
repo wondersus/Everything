@@ -232,6 +232,10 @@ final class FeatureCheck {
     defer { NSApp.appearance = appearance }
     let url = directory.appendingPathComponent("preferences.json")
     let prefs = Preferences(fileURL: url)
+    try check(!prefs.opaqueWorkspace, "A new profile keeps the default workspace material")
+    prefs.opaqueWorkspace = true
+    prefs.apply(["theme": "system"])
+    try check(!prefs.opaqueWorkspace, "Older profiles keep the default workspace material")
     let replacement = ActivationShortcut(key: UInt32(kVK_ANSI_P), modifiers: UInt32(controlKey))
     let conflict = ActivationShortcut(key: UInt32(kVK_ANSI_X), modifiers: UInt32(cmdKey))
     var handles: [OpaquePointer: ActivationShortcut] = [:]
@@ -248,15 +252,19 @@ final class FeatureCheck {
     try manager.apply(prefs.shortcut)
     try prefs.update {
       $0.theme = "dark"
+      $0.opaqueWorkspace = true
       $0.debounce = 300
     }
     try prefs.setShortcut(replacement)
     let saved = try Data(contentsOf: url)
     let reloaded = Preferences(fileURL: url)
+    try check(reloaded.opaqueWorkspace, "Opaque workspace survives reopening")
     try check(
       reloaded.shortcut == replacement && reloaded.debounce == 300 && reloaded.theme == "dark"
         && NSApp.appearance?.name == .darkAqua && Array(handles.values) == [replacement],
       "General settings take effect and survive reopening")
+    reloaded.restoreDefaults()
+    try check(!reloaded.opaqueWorkspace, "Restoring defaults restores the workspace material")
     let registered = handles
     let conflicted = (try? prefs.setShortcut(conflict)) == nil
     try check(
@@ -268,12 +276,14 @@ final class FeatureCheck {
       defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
       let changeFailed = (try? prefs.update {
         $0.debounce = 0
+        $0.opaqueWorkspace = false
         $0.theme = "light"
       }) == nil
       let replaceFailed = (try? prefs.setShortcut(.standard)) == nil
       let disableFailed = (try? prefs.setShortcut(nil)) == nil
       try check(
         changeFailed && replaceFailed && disableFailed && prefs.debounce == 300 && prefs.theme == "dark"
+          && prefs.opaqueWorkspace
           && NSApp.appearance?.name == .darkAqua && prefs.shortcut == replacement
           && manager.current == replacement && handles == registered && (try? Data(contentsOf: url)) == saved,
         "A failed write preserves search delay, appearance, shortcut and the original registration")
@@ -743,6 +753,7 @@ final class FeatureCheck {
       $0.identifier?.rawValue == "EverythingMacSettings"
     }) else { throw messageError("SwiftUI Settings window is missing") }
     try check(settings.isVisible && window.attachedSheet == nil, "Settings opens in an independent SwiftUI window")
+    try render(settings, suffix: "general")
     try await checkSettingsTabs(settings)
     try render(settings, suffix: "preferences")
     func rootField(in view: NSView?) -> NSTextField? {

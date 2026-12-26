@@ -1,6 +1,18 @@
-# Everything 1.0.8
+# Everything 1.0.9
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.0.9 主窗口实色背景（构建 55）
+
+- **更容易阅读长列表**　macOS 26 及以上，在「设置 → 通用」打开「关闭透明效果」。主窗口立即使用跟随浅深主题的实色背景，搜索框、按钮、工具栏和设置窗口保留原材质。
+- **按自己的习惯选择**　新装和升级都保持原来的默认外观。开关自动保存，随时可切回。系统辅助功能仍然优先。旧系统保留原有界面。
+- 公开版为 Apple Silicon 构建，使用 ad-hoc 签名，尚未经 Apple 公证。升级后如系统要求，请重新确认原有授权。
+
+[下载 Apple Silicon 安装盘](https://github.com/wondersus/Everything/releases/download/v1.0.9/Everything-1.0.9-arm64.dmg) · [安装与校验](RELEASE.md#安装字体和升级) · [外观说明](USER_GUIDE.md#外观迁移和文件位置) · [验收范围](VALIDATION.md#109-主窗口实色背景)
+
+**English summary**
+
+On macOS 26 and later, choose 关闭透明效果 in Settings → General to give the main window a solid background. The search field, toolbar, buttons and Settings window keep their existing materials. The choice is saved and respects system accessibility settings. The default appearance is unchanged.
 
 ## 1.0.8 完全磁盘访问指南（构建 54）
 

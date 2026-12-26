@@ -68,6 +68,9 @@ enum WorkspaceCheck {
         }
         try await wait { !model.searching && model.total == total }
         checked.append("The launch window accepts search keystrokes without a click")
+        // A previous session can restore a compact window. Start the wide inspector
+        // checks at the standard size before exercising the popover separately.
+        window.setContentSize(.init(width: 1140, height: 720))
         if #available(macOS 26, *) {
           let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
           let background: NSColor = solid ? .controlBackgroundColor : .clear
@@ -151,9 +154,26 @@ enum WorkspaceCheck {
           field.delegate?.controlTextDidChange?(
             Notification(name: NSControl.textDidChangeNotification, object: field))
         }
+        @MainActor func checkOpaqueWorkspace(_ name: String) async throws {
+          guard #available(macOS 26, *) else { return }
+          let selection = table.selectedRowIndexes
+          let editor = field.currentEditor()
+          let background = table.backgroundColor
+          let query = model.query
+          for opaque in [true, false] {
+            try model.prefs.update { $0.opaqueWorkspace = opaque }
+            try await capture(window, output, name + (opaque ? "-opaque" : "-restored"))
+            guard field.window === window, table.window === window, editor != nil,
+              field.currentEditor() === editor, model.query == query,
+              table.selectedRowIndexes == selection, table.backgroundColor == background
+            else { throw messageError("切换主窗口背景后编辑器、搜索条件或表格状态发生变化") }
+          }
+          checked.append("Workspace background round trip keeps editor, query and table state in \(name) mode")
+        }
         NSApp.appearance = NSAppearance(named: .aqua)
         try await capture(window, output, "light")
         try checkInput("light-empty", image: "light")
+        try await checkOpaqueWorkspace("light")
         guard field.accessibilityPlaceholderValue() == inputView.prompt.stringValue,
           !inputView.prompt.isAccessibilityElement(), !inputView.prompt.isHidden
         else { throw messageError("搜索提示的辅助功能异常") }
@@ -253,6 +273,7 @@ enum WorkspaceCheck {
         try await wait { model.activeQueryEditor != nil }
         try await capture(window, output, "dark")
         try checkInput("dark-inspector-focused", image: "dark")
+        try await checkOpaqueWorkspace("dark")
         window.makeFirstResponder(table)
         try await wait { model.activeQueryEditor == nil }
         try await capture(window, output, "dark-idle")
