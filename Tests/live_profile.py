@@ -39,6 +39,9 @@ with tempfile.TemporaryDirectory(prefix="wx-live-") as directory:
     p=launch()
     try:
         wait("initial",1)
+        wait("intl", 0)
+        fuzzy = subprocess.check_output([wx, "live", "intl", "--fuzzy"], env=env, timeout=6)
+        assert [Path(row["filename"]).name for row in json.loads(fuzzy)["results"]] == ["initial.txt"]
         assert ((profile/"search.sock").stat().st_mode & 0o777) == 0o600
         wait("分页", len(batch))
         reply = subprocess.check_output([wx, "live", "分页", "--limit", str(len(batch))],

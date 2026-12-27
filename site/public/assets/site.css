@@ -646,6 +646,7 @@ code {
     transform .26s var(--ease-pop);
 }
 .examples button:hover { border-color: var(--line-strong); color: var(--ink); background: var(--hover); }
+.examples #try-fuzzy { margin-inline-start: auto; font-family: inherit; font-weight: 600; }
 .examples button:active { transform: scale(.94) translateY(1px); }
 .examples button[aria-pressed="true"] {
   background: var(--lime);

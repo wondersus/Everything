@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-本章按 1.0.9 的实际行为组织，适合接到「给右键菜单加一个动作」「让书签记住新条件」「修复关闭设置后快捷键失效」这类需求的 Agent。主要代码位于 [EverythingMacNative](../../Sources/EverythingMacNative)。现代工作区和经典窗口的能力不同。窗口与键盘路由见 [原生 Mac 应用](MAC_APP.md)，查询求值见 [搜索引擎](SEARCH.md)，文件变更如何进入索引见 [索引与恢复](INDEX.md)。
+本章按 1.1.0 的实际行为组织，适合接到「给右键菜单加一个动作」「让书签记住新条件」「修复关闭设置后快捷键失效」这类需求的 Agent。主要代码位于 [EverythingMacNative](../../Sources/EverythingMacNative)。现代工作区和经典窗口的能力不同。窗口与键盘路由见 [原生 Mac 应用](MAC_APP.md)，查询求值见 [搜索引擎](SEARCH.md)，文件变更如何进入索引见 [索引与恢复](INDEX.md)。
 
 ## 1　先写清楚动作会改变什么
 
@@ -11,6 +11,7 @@
 | 用户意图 | 实现入口 | 应检查的事实 |
 | --- | --- | --- |
 | 隐藏一项 | `FileActions.perform("omit")` → `SearchLibrary.omit` → `Model.submit` | 路径进入本配置的隐藏列表，原文件仍在，恢复隐藏后用同一查询可找回 |
+| 切换模糊模式 | `MatchOptions`、`setMatchFlag`、`SearchState.fuzzy` | ⌥⌘F 改当前页，`Preferences.defaultFuzzy` 只初始化启动页和新页，打开旧书签按保存的标志恢复 |
 | 限制搜索范围 | `SearchState.directory`、`FileCollection`、`matchFlags` | 当前查询条件变化。清除条件后检查原有命中 |
 | 排除索引目录 | `Preferences.commit` → `Model.applyPreferences` | 已保存范围与当前有效索引可能暂时不同，检查扫描是否成功 |
 | 改名或移动 | `renameExclusive`、`FileBatch.transfer` | 原位置和目标位置的存在性、实际内容、后续索引更新 |

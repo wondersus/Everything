@@ -37,6 +37,9 @@ const panel = document.querySelector('#try-panel');
 const query = document.querySelector('#try-query');
 const rows = Array.from(document.querySelector('#try-results').children);
 const chips = Array.from(panel.querySelectorAll('[data-query]'));
+const fuzzy = document.querySelector('#try-fuzzy');
+const example = panel.querySelector('[data-fuzzy-query]');
+const ordinaryExample = example.dataset.query;
 const status = document.querySelector('#try-status');
 const empty = document.querySelector('#try-empty');
 
@@ -50,14 +53,28 @@ const entries = rows.map(row => ({
   extension: row.dataset.extension
 }));
 
+function matchesSample(term, path, extension, ordered) {
+  if (term.startsWith('ext:')) return extension !== '' && term.slice(4).split(';').includes(extension);
+  if (term.startsWith('path:')) return path.includes(term.slice(5));
+  if (!ordered || term.includes('/')) return path.includes(term);
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  if (term.startsWith('"') && term.endsWith('"')) return name.includes(term.slice(1, -1));
+  let start = 0;
+  for (const char of term) {
+    const index = name.indexOf(char, start);
+    if (index === -1) return false;
+    start = index + char.length;
+  }
+  return true;
+}
+
 function filterSamples() {
   const search = normalize(query.value.trim());
   const terms = search.split(/\s+/).filter(Boolean);
+  const ordered = fuzzy.getAttribute('aria-pressed') === 'true';
   let count = 0;
   for (const { row, path, extension } of entries) {
-    const matches = terms.every(term => term.startsWith('ext:')
-      ? extension !== '' && term.slice(4).split(';').includes(extension)
-      : path.includes(term.startsWith('path:') ? term.slice(5) : term));
+    const matches = terms.every(term => matchesSample(term, path, extension, ordered));
     row.hidden = !matches;
     if (matches) count += 1;
   }
@@ -67,6 +84,14 @@ function filterSamples() {
     : panel.dataset.status.replace('{count}', String(count));
   for (const chip of chips) chip.setAttribute('aria-pressed', String(normalize(chip.dataset.query) === search));
 }
+
+fuzzy.addEventListener('click', () => {
+  const enabled = fuzzy.getAttribute('aria-pressed') !== 'true';
+  fuzzy.setAttribute('aria-pressed', String(enabled));
+  example.dataset.query = enabled ? example.dataset.fuzzyQuery : ordinaryExample;
+  example.textContent = example.dataset.query;
+  filterSamples();
+});
 
 query.addEventListener('input', event => {
   if (!event.isComposing) filterSamples();

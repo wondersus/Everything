@@ -12,7 +12,7 @@ mod sort;
 pub use ipc::{cn_ipc_bind, cn_ipc_start};
 pub use live::{cn_checkpoint, cn_poll, cn_scan, cn_scan_request_new, cn_watch};
 
-use search_cache::{SearchCache, SearchOptions, SlabIndex, read_cache_with_format};
+use search_cache::{FUZZY, SearchCache, SearchOptions, SlabIndex, read_cache_with_format};
 use search_cancel::CancellationToken;
 use serde::Serialize;
 use serde_json::{Number, Value, json};
@@ -41,6 +41,7 @@ pub struct Engine(Arc<Mutex<State>>);
 
 struct LiteralSearch {
     query: String,
+    flags: u8,
     case_sensitive: bool,
     sort_key: Option<sort::SortKeyPayload>,
     category: String,
@@ -51,8 +52,8 @@ struct State {
     cache: SearchCache,
     results: Vec<SlabIndex>,
     last_literal: Option<LiteralSearch>,
-    // Only ancestors of the current edit, never an unbounded query cache.
-    prefixes: Vec<(String, Vec<SlabIndex>)>,
+    // Small, already-ranked prefixes and the other mode of the current edit.
+    prefixes: Vec<(String, u8, Vec<SlabIndex>)>,
     omissions: Vec<std::path::PathBuf>,
     generation: u64,
     root: std::path::PathBuf,
@@ -392,13 +393,10 @@ pub unsafe extern "C" fn cn_search_ex(
         };
         let started = Instant::now();
         let literal = sort.is_none()
-            && flags == 0
+            && matches!(flags, 0 | FUZZY)
             && (category.is_empty() || category == "folder:" || SearchCache::is_extension_category(&category))
             && directory.is_empty()
-            && !query.is_empty()
-            && query.len() <= 256
-            && query.chars().all(|c| c.is_ascii_alphanumeric()
-                || matches!(c, '.' | '_' | '-' | '一'..='鿿'));
+            && SearchCache::can_refine_name(&query);
         let same_scope = literal
             && state.generation != 0
             && state.last_literal.as_ref().is_some_and(|previous| {
@@ -408,33 +406,52 @@ pub unsafe extern "C" fn cn_search_ex(
                     && previous.revision == state.cache.name_revision()
             });
         let extending = same_scope && state.last_literal.as_ref().is_some_and(|previous| {
-            query.len() > previous.query.len() && query.starts_with(&previous.query)
+            flags == previous.flags && query.len() > previous.query.len() && query.starts_with(&previous.query)
         });
+        let switching = same_scope && state.last_literal.as_ref().is_some_and(|previous| {
+            flags != previous.flags && query == previous.query
+        });
+        let fuzzy_terms = if flags & FUZZY == 0 { vec![] }
+            else if literal { vec![query.clone()] }
+            else { search_cache::fuzzy_terms(&query) };
+        let literal_highlights = || {
+            if flags == FUZZY { vec![] } else { vec![query.to_ascii_lowercase()] }
+        };
         let refine = extending && state.results.len() <= state.cache.get_total_files() / 8;
         // Each saved prefix is already filtered and ranked for that exact text.
         // Only move its buffer once we can publish the new generation.
-        if same_scope && let Some(i) = state.prefixes.iter().position(|(text, _)| text == &query) {
+        if same_scope && let Some(i) = state.prefixes.iter()
+            .position(|(text, mode, _)| text == &query && *mode == flags)
+        {
             if token.is_cancelled().is_none() {
                 return Ok(json!({"status":"cancelled"}));
             }
-            let (text, ids) = state.prefixes.remove(i);
-            state.prefixes.truncate(i);
-            state.last_literal.as_mut().unwrap().query = text;
-            state.results = ids;
+            let (text, _, ids) = state.prefixes.remove(i);
+            let previous = std::mem::replace(&mut state.results, ids);
+            let last = state.last_literal.as_mut().unwrap();
+            let old_mode = std::mem::replace(&mut last.flags, flags);
+            last.query = text;
+            state.prefixes.retain(|(text, _, _)| query.starts_with(text));
+            if switching && previous.capacity() <= 4096 {
+                state.prefixes.push((query.clone(), old_mode, previous));
+            }
             state.generation = generation;
             let elapsed = started.elapsed().as_secs_f64() * 1000.0;
             return Ok(json!({"status":"ok", "generation":generation, "total":state.results.len(),
-                "search_ms":elapsed, "search_and_sort_ms":elapsed, "highlights":[query.to_ascii_lowercase()]}));
+                "search_ms":elapsed, "search_and_sort_ms":elapsed, "highlights":literal_highlights(),
+                "fuzzy_terms":fuzzy_terms}));
         }
         let (nodes, highlights, search_ms) = match sort {
             _ if refine => {
-                let ids = state
-                    .cache
-                    .refine_literal(&state.results, &query, options, token)
-                    .map_err(|e| format!("{e:#}"))?;
+                let ids = if flags == FUZZY {
+                    state.cache.match_fuzzy(Some(&state.results), &query, options, false, token)
+                } else {
+                    state.cache.refine_literal(&state.results, &query, options, token)
+                        .map_err(|e| format!("{e:#}"))?
+                };
                 (
                     ids,
-                    vec![query.to_ascii_lowercase()],
+                    literal_highlights(),
                     started.elapsed().as_secs_f64() * 1000.0,
                 )
             }
@@ -501,27 +518,28 @@ pub unsafe extern "C" fn cn_search_ex(
         }
         let previous = std::mem::replace(&mut state.results, results);
         if same_scope {
-            state.prefixes.retain(|(text, _)| query.starts_with(text));
+            state.prefixes.retain(|(text, _, _)| query.starts_with(text));
             // At most six 16 KiB buffers. Check capacity, since an exclusion
             // can leave a short list backed by a very large allocation.
-            if extending && previous.capacity() <= 4096 {
+            if (extending || switching) && previous.capacity() <= 4096 {
                 if state.prefixes.len() == 6 {
                     state.prefixes.remove(0);
                 }
-                let previous_query = state.last_literal.take().unwrap().query;
-                state.prefixes.push((previous_query, previous));
+                let last = state.last_literal.take().unwrap();
+                state.prefixes.push((last.query, last.flags, previous));
             }
         } else {
             state.prefixes.clear();
         }
         state.last_literal = literal.then(|| LiteralSearch {
-            query, case_sensitive, sort_key, category, revision: state.cache.name_revision(),
+            query, flags, case_sensitive, sort_key, category, revision: state.cache.name_revision(),
         });
         state.generation = generation;
         let search_and_sort_ms = started.elapsed().as_secs_f64() * 1000.0;
         Ok(
             json!({"status":"ok", "generation":generation, "total":state.results.len(),
-            "search_ms":search_ms, "search_and_sort_ms":search_and_sort_ms, "highlights":highlights}),
+            "search_ms":search_ms, "search_and_sort_ms":search_and_sort_ms, "highlights":highlights,
+            "fuzzy_terms":fuzzy_terms}),
         )
     })
 }
@@ -1086,6 +1104,85 @@ mod tests {
                     assert_eq!(rows["rows"][0]["path"], json!(root.join("content/Coding")));
                     assert_eq!(rows["rows"][0]["is_directory"], true);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn fuzzy_toggle_and_backspace_never_mix_modes_or_hidden_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for name in ["evth.txt", "Everything.md", "ev-t-h.txt", "海岸笔记.md", "海记.md"] {
+            fs::write(root.join(name), "").unwrap();
+        }
+        for i in 0..64 { fs::write(root.join(format!("other-{i}")), "").unwrap(); }
+        let mut engine = Engine(Arc::new(Mutex::new(State::new(
+            SearchCache::walk_fs(&root), root.clone(),
+        ))));
+        let request = Request(CancellationToken::noop(), Arc::default());
+        unsafe { reply(live::cn_sort(&mut engine, c"{\"key\":\"relevance\",\"direction\":\"desc\"}".as_ptr())); }
+        let mut generation = 0;
+        let mut run = |engine: &mut Engine, text: &str, flags: u8| {
+            generation += 1;
+            let input = CString::new(text).unwrap();
+            unsafe {
+                let data = reply(cn_search_ex(engine, &request, generation, input.as_ptr(),
+                    c"".as_ptr(), false, flags, c"".as_ptr()));
+                assert_eq!(data["status"], "ok");
+                assert_eq!(data["fuzzy_terms"], if flags == FUZZY { json!([text]) } else { json!([]) });
+                if flags == FUZZY { assert_eq!(data["highlights"], json!([])); }
+                let page = reply(cn_rows(engine, generation, 0, 128));
+                assert_eq!(reply(cn_rows(engine, generation - 1, 0, 1))["status"], "stale");
+                page["rows"].as_array().unwrap().iter().map(|r| r["path"].clone()).collect::<Vec<_>>()
+            }
+        };
+        let plain = run(&mut engine, "evth", 0);
+        let fuzzy = run(&mut engine, "evth", FUZZY);
+        assert_eq!(plain.len(), 1);
+        assert_eq!(fuzzy.len(), 3);
+        assert_eq!(run(&mut engine, "evth", 0), plain);
+        assert_eq!(run(&mut engine, "evth", FUZZY), fuzzy);
+        assert_eq!(run(&mut engine, "evthi", FUZZY).len(), 1);
+        assert_eq!(run(&mut engine, "evth", FUZZY), fuzzy);
+        assert_eq!(run(&mut engine, "evth", 0), plain);
+        let omitted = CString::new(json!([root.join("Everything.md")]).to_string()).unwrap();
+        unsafe { reply(export::cn_set_omissions(&mut engine, omitted.as_ptr())); }
+        assert_eq!(run(&mut engine, "evth", FUZZY).len(), 2);
+        assert_eq!(run(&mut engine, "海记", 0).len(), 1);
+        assert_eq!(run(&mut engine, "海记", FUZZY).len(), 2);
+    }
+
+    #[test]
+    fn operator_edits_never_use_or_seed_filename_candidates() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for name in ["andy.md", "notes.md", "a-n-d.md", "n-o-t.md"] {
+            fs::write(root.join(name), "").unwrap();
+        }
+        for i in 0..64 {
+            fs::write(root.join(format!("file-{i}")), "").unwrap();
+        }
+        let mut engine = Engine(Arc::new(Mutex::new(State::new(
+            SearchCache::walk_fs(&root), root.clone(),
+        ))));
+        let request = Request(CancellationToken::noop(), Arc::default());
+        let mut generation = 0;
+        for mode in [0, FUZZY] {
+            let mut run = |query: &CStr| {
+                generation += 1;
+                let data = unsafe {
+                    reply(cn_search_ex(&mut engine, &request, generation, query.as_ptr(),
+                        c"".as_ptr(), false, mode, c"doc:".as_ptr()))
+                };
+                assert_eq!(data["status"], "ok");
+                data["total"].as_u64().unwrap()
+            };
+            for (prefix, operator, word) in [(c"an", c"aNd", c"andy"), (c"no", c"not", c"notes")] {
+                run(c"");
+                let expected = run(operator);
+                run(prefix);
+                assert_eq!(run(operator), expected);
+                assert_eq!(run(word), 1);
             }
         }
     }

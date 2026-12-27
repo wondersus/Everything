@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [索引和恢复](INDEX.md) · [匹配与排序](SEARCH.md) · [原生应用](MAC_APP.md) · [行为验证](../VALIDATION.md)
 
-这篇解决三类问题。给表格添一列时，数据要穿过哪些内存边界？同一句查询为何可能在窗口、命令行与离线清单产生不同顺序？给别人一个接入点时，哪些状态属于调用方，哪些由引擎维护？所有路径以仓库根为基准，契约按 1.0.9 解释。实现发生变化后，同时更新声明、调用者和测试。
+这篇解决三类问题。给表格添一列时，数据要穿过哪些内存边界？同一句查询为何可能在窗口、命令行与离线清单产生不同顺序？给别人一个接入点时，哪些状态属于调用方，哪些由引擎维护？所有路径以仓库根为基准，契约按 1.1.0 解释。实现发生变化后，同时更新声明、调用者和测试。
 
 ## 1. 先决定接哪条线路
 
@@ -84,8 +84,10 @@ finally
 | query | 实际执行的搜索表达式。窗口文本可能要先经过宏展开 |
 | directory | 限制范围。全库为有效空串。它和 `path:` 过滤条件的含义不同 |
 | case_sensitive | 大小写敏感开关。进入 Rust 的 `SearchOptions.case_insensitive` 时取反 |
-| flags | 位 1 是匹配路径，2 是整个单词，4 是正则，8 是忽略变音。多个开关按位或 |
+| flags | 位 1 是匹配路径，2 是整个单词，4 是正则，8 是忽略变音，16 是模糊文件名。16 与 8 可组合，16 与 1、2、4 中任一位同时出现会返回错误 |
 | category | 分类约束。选侧栏目录类别时可以是 `folder:`。普通搜索使用空串 |
+
+`cn_search_ex` 成功响应里的 `fuzzy_terms` 是保留原始大小写的正向裸词。界面只为可见文件名计算不连续的标记位置。普通 `highlights` 保留其他词项，两类标记与结果按同一代次提交。
 
 [排序状态](../../bridge/src/sort.rs) 通过 `cn_sort` 单独写入。有效键包括 `automatic`、`relevance`、`filename`、`fullPath`、`size`、`logicalSize`、`mtime`、`ctime`。JSON 中 `direction` 取 `asc` 或 `desc`。`size` 对应分配空间，`logicalSize` 对应逻辑大小。列排序、默认目录提升、按相关性评分是不同路径。`null` 清除显式状态。想比较 GUI 与 CLI，要写清楚每一边的具体含义，不能只比显示标题。
 
@@ -143,6 +145,7 @@ EVERYTHING_PROFILE="$lab/profile" "$wx" -i "$sample" search 'ext:pdf' --offset 1
 
 ### 6.2 一份快照与一个活动实例
 
+- `wx search --fuzzy` 默认使用相关性，可显式覆盖排序。实时查询用 `wx live --fuzzy`，它将 16 写入套接字请求中的 `flags`，不修改活动窗口和排序。
 - `wx search` 调用 `open_index`。后缀 `.efu` 走清单加载，其余输入走持久化快照。`--count` 在排序和分页前返回全部命中数。`--limit` 缩小输出，不保证整句查询只计算该数量。对日期或大小排序可能需要先分批展开属性。
 - `wx live` 连接配置里的 `search.sock`。全局 `--index` 不会替它指定另一个正在运行的实例。要查询临时窗口，请给 CLI 提供与窗口 `--profile` 相同的 `EVERYTHING_PROFILE`。脚本诊断时先输出配置的别名，不在公共报告中打印用户路径。
 - `wx watch` 是独立的维护进程。它和 GUI 同时维护相同的标准配置会争用 `instance.lock`。对另行命名的索引看 [monitor::writer](../../bridge/src/bin/monitor/mod.rs) 中的相邻锁文件分支。锁的有效性依赖打开的文件描述符，看到磁盘上有锁文件本身不能证明仍有写者。

@@ -22,6 +22,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private var contextEpoch: UInt64?
   private var replacingRows = false
   private var indicatedSort: String?
+  private var fuzzyHighlights = FuzzyHighlights()
   private var fetchingMetadata: [Int: RowMetadataOperation] = [:]
   private let metadataQueue: OperationQueue = {
     let queue = OperationQueue()
@@ -39,6 +40,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private let status = NSTextField(labelWithString: "正在准备搜索…")
   private let retryScan = NSButton(title: "重新扫描", target: nil, action: nil)
   private let folders = NSButton(checkboxWithTitle: "仅显示文件夹", target: nil, action: nil)
+  private let fuzzy = NSButton(checkboxWithTitle: "模糊搜索", target: nil, action: nil)
   private let accessReminder = FullDiskAccessReminder()
   private let accessWarning = NSButton()
   private var accessObservation: AnyCancellable?
@@ -102,6 +104,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       status.stringValue = error.localizedDescription
       return
     }
+    fuzzy.state = preferences["defaultFuzzy"] as? Bool == true ? .on : .off
+    updateSearchPrompt()
     let grants = checkOutput == nil ? PersonalFolderAccess.confirmedMask() : 0
     engine.configureLocalSearch(checkOutput == nil && (preferences["localSearchEnabled"] as? Bool ?? true), granted: grants) {
       [weak self] _ in
@@ -156,13 +160,15 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     window.title = "Everything"
     window.minSize = NSSize(width: 480, height: 320)
     window.isReleasedWhenClosed = false
-    field.placeholderString = "搜索文件名、路径或表达式…"
     field.font = BrandType.native(15)
     field.controlSize = .large
     field.delegate = self
     field.sendsWholeSearchString = true
     folders.target = self
     folders.action = #selector(searchNow)
+    fuzzy.target = self
+    fuzzy.action = #selector(fuzzyChanged)
+    fuzzy.toolTip = "按顺序匹配文件名，例如「海记」可找到「海岸笔记」（⌥⌘F）"
     let brand = NSImageView()
     brand.image = Bundle.main.image(forResource: "Brand-64") ?? NSApp.applicationIconImage
     brand.imageScaling = .scaleProportionallyUpOrDown
@@ -185,7 +191,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     accessObservation = accessReminder.$needsAttention.sink { [weak self] needed in
       self?.accessWarning.isHidden = !needed
     }
-    let toolbar = NSStackView(views: [brandGroup, field, folders])
+    let toolbar = NSStackView(views: [brandGroup, field, folders, fuzzy])
     toolbar.spacing = 12
     for (key, title, minimum, width) in [("Name", "名称", 120.0, 245.0), ("Path", "位置", 150, 257),
       ("Size", "大小", 72, 88), ("Modified", "修改日期", 112, 145)]
@@ -212,6 +218,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     table.setDraggingSourceOperationMask(.copy, forLocal: false)
     table.canDrag = { [weak self] in self?.canDrag($0, at: $1) ?? false }
     actions.report = { [weak self] in self?.status.stringValue = $0 }
+    actions.preview.table = table
     actions.preview.navigate = { [weak self] direction in
       guard let self else { return }
       let next = self.table.selectedRow + (direction == "down" ? 1 : -1)
@@ -271,6 +278,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       menu.addItem(header)
       for (caption, selector, shortcut) in rows {
         let item = header.submenu!.addItem(withTitle: caption, action: selector, keyEquivalent: shortcut)
+        if selector == #selector(toggleFuzzy) { item.keyEquivalentModifierMask = [.command, .option] }
         if title != "编辑" { item.target = selector == #selector(NSApplication.terminate(_:)) ? NSApp : self }
       }
     }
@@ -281,12 +289,18 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     addMenu("编辑", [("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"),
       ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")])
     addMenu("搜索", [("定位搜索框", #selector(focusSearch), "f"),
+      ("模糊搜索", #selector(toggleFuzzy), "f"), ("默认使用模糊搜索", #selector(toggleDefaultFuzzy), ""),
       ("切换文件夹筛选", #selector(toggleFolders), ""), ("按相关性排序", #selector(toggleRelevance), "")])
     addMenu("帮助", [("完全磁盘访问指南…", #selector(showAccessReminder), "")])
     NSApp.mainMenu = menu
   }
 
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    if menuItem.action == #selector(toggleFuzzy) { menuItem.state = fuzzy.state }
+    if menuItem.action == #selector(toggleDefaultFuzzy) {
+      menuItem.state = preferences["defaultFuzzy"] as? Bool == true ? .on : .off
+      return preferencesWritable
+    }
     if menuItem.action == #selector(toggleRelevance) { menuItem.state = relevanceSorting ? .on : .off }
     if menuItem.action == #selector(toggleFolders) { menuItem.state = folders.state }
     if let action = menuItem.representedObject as? String { return allows(action) }
@@ -321,6 +335,22 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     submit()
   }
   @objc private func searchNow() { submit() }
+  private func updateSearchPrompt() {
+    field.placeholderString = fuzzy.state == .on ? "模糊搜索文件名…" : "搜索文件名、路径或表达式…"
+  }
+  @objc private func fuzzyChanged() {
+    updateSearchPrompt()
+    if !field.stringValue.isEmpty || !current { submit() }
+  }
+  @objc private func toggleFuzzy() {
+    fuzzy.state = fuzzy.state == .on ? .off : .on
+    fuzzyChanged()
+  }
+  @objc private func toggleDefaultFuzzy() {
+    let previous = preferences["defaultFuzzy"]
+    preferences["defaultFuzzy"] = previous as? Bool != true
+    if !savePreferences() { preferences["defaultFuzzy"] = previous }
+  }
   @objc private func toggleRelevance() {
     let enabled = !relevanceSorting
     saveSort(enabled ? SavedSearchSort.relevance : "", ascending: !enabled)
@@ -336,13 +366,21 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private func saveSort(_ key: String, ascending: Bool) {
     preferences["sortKey"] = key
     preferences["sortAscending"] = ascending
+    _ = savePreferences()
+    submit(background: true)
+  }
+
+  private func savePreferences() -> Bool {
     if checkOutput == nil && preferencesWritable {
       do {
         try JSONSerialization.data(withJSONObject: preferences, options: [.prettyPrinted, .sortedKeys])
           .write(to: AppProfile.preferences, options: .atomic)
-      } catch { status.stringValue = error.localizedDescription }
+      } catch {
+        status.stringValue = error.localizedDescription
+        return false
+      }
     }
-    submit(background: true)
+    return preferencesWritable
   }
 
   @objc private func showPrivacy() {
@@ -535,7 +573,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     let sort = jsonString(["key": key.isEmpty ? "automatic" : key,
       "direction": key == SavedSearchSort.relevance || preferences["sortAscending"] as? Bool == false ? "desc" : "asc"])
     engine.search(query: field.stringValue, directory: "", sensitive: false, generation: ticket,
-      sort: sort, category: folders.state == .on ? "folder:" : "", omitted: hidden) { [weak self] result in
+      sort: sort, flags: fuzzy.state == .on ? SearchState.fuzzy : 0,
+      category: folders.state == .on ? "folder:" : "", omitted: hidden) { [weak self] result in
       guard let self, !self.quitting, ticket == self.generation else { return }
       switch result {
       case .success(let (reply, rows)) where reply.status == "ok":
@@ -570,6 +609,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     selectionEpoch &+= 1
     confirmedEpoch = restored.isEmpty ? nil : selectionEpoch
     displayed = ticket
+    fuzzyHighlights = FuzzyHighlights(terms: reply.fuzzy_terms ?? [])
     pages = [0: rows]
     pending = []
     total = reply.total ?? 0
@@ -600,6 +640,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       ?? makeCell(column.identifier)
     guard let label = cell.textField else { return cell }
     guard let entry = rowAt(row) else {
+      if key == "Modified" { cell.setDate(nil, formatter: dates) }
       label.stringValue = ""
       label.toolTip = nil
       cell.imageView?.image = nil
@@ -608,7 +649,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
     switch key {
     case "Name":
-      label.stringValue = DisplayPath.name(entry.path, offline: offlineCatalog)
+      cell.setText(label, DisplayPath.name(entry.path, offline: offlineCatalog),
+        highlights: [], sensitive: false, fuzzy: fuzzyHighlights)
       label.toolTip = entry.path
       setIcon(entry, on: cell)
     case "Path":
@@ -616,7 +658,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       label.stringValue = DisplayPath.readable(parent, root: "/", offline: offlineCatalog)
       label.toolTip = parent
     default:
-      label.stringValue = metadataText(entry, column: key)
+      setMetadata(entry, column: key, cell: cell)
       if !entry.metadata_loaded && !offlineCatalog { fetchMetadata(entry) }
     }
     return cell
@@ -661,9 +703,12 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     cell.imageView?.image = image ?? (row.is_directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
   }
 
-  private func metadataText(_ entry: Row, column: String) -> String {
-    if column == "Size" { return entry.is_directory ? "—" : (entry.size.map(sizes.string(fromByteCount:)) ?? "—") }
-    return entry.modified.map { dates.string(from: Date(timeIntervalSince1970: Double($0))) } ?? "—"
+  private func setMetadata(_ entry: Row, column: String, cell: ResultCell) {
+    if column == "Size" {
+      cell.textField?.stringValue = entry.is_directory ? "—" : (entry.size.map(sizes.string(fromByteCount:)) ?? "—")
+    } else {
+      cell.setDate(entry.modified, formatter: dates)
+    }
   }
 
   private func fetchMetadata(_ row: Row) {
@@ -684,7 +729,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       for key in ["Size", "Modified"] {
         let column = self.table.column(withIdentifier: .init(key))
         if column >= 0, let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell {
-          cell.textField?.stringValue = self.metadataText(result, column: key)
+          self.setMetadata(result, column: key, cell: cell)
         }
       }
     }
@@ -737,7 +782,13 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
         return
       }
       self.confirmedEpoch = epoch
-      if self.actions.preview.isVisible { self.updatePreview() }
+      if self.actions.preview.isVisible {
+        if !self.offlineCatalog, let paths = reply.paths, paths.count == indices.count {
+          self.actions.preview.update(paths)
+        } else {
+          self.updatePreview()
+        }
+      }
     }
   }
 

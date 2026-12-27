@@ -17,6 +17,9 @@ impl SearchCache {
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
         let text = arg.map_or("", |a| a.raw.as_str());
+        if let Kind::FuzzyName { fold } = kind {
+            return Ok(self.match_fuzzy(base.as_deref(), text, options, fold, token));
+        }
         if let Kind::SegmentedPath { whole_word, fold } = kind {
             let segments = query_segmentation(text);
             if segments.is_empty() {

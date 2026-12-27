@@ -42,6 +42,7 @@ enum SavedSearchSort {
   }
   var theme = "system"
   var opaqueWorkspace = false
+  var defaultFuzzy = false
   var tray = false
   var terminal = ""
   /// Search-as-you-type delay in milliseconds.
@@ -119,6 +120,7 @@ enum SavedSearchSort {
     }
     theme = v["theme"] as? String ?? theme
     opaqueWorkspace = v["opaqueWorkspace"] as? Bool ?? false
+    defaultFuzzy = v["defaultFuzzy"] as? Bool ?? false
     tray = v["tray"] as? Bool ?? tray
     terminal = v["terminal"] as? String ?? terminal
     if let delay = v["debounce"] as? Int, [0, 35, 100, 300].contains(delay) { debounce = delay }
@@ -135,7 +137,8 @@ enum SavedSearchSort {
       "theme": theme, "opaqueWorkspace": opaqueWorkspace, "tray": tray, "patterns": patterns,
       "shortcutEnabled": shortcut != nil, "shortcutKey": shortcut?.key ?? 0,
       "shortcutModifiers": shortcut?.modifiers ?? 0,
-      "terminal": terminal, "debounce": debounce, "columns": tableColumns, "compactRows": compactRows, "hiddenColumns": hiddenColumns,
+      "terminal": terminal, "debounce": debounce, "defaultFuzzy": defaultFuzzy,
+      "columns": tableColumns, "compactRows": compactRows, "hiddenColumns": hiddenColumns,
       "localSearchEnabled": localSearchEnabled,
       "sortKey": sortKey, "sortAscending": sortAscending,
     ]
@@ -213,6 +216,7 @@ enum SavedSearchSort {
     shortcut = .standard
     theme = "system"
     opaqueWorkspace = false
+    defaultFuzzy = false
     tray = false
     terminal = ""
     debounce = 0
@@ -282,7 +286,7 @@ struct PreferencesView: View {
       privacy.tabItem { Label("隐私", systemImage: "hand.raised") }.tag("privacy")
     }
     // One scroll viewport across the panes keeps the native toolbar in place.
-    .frame(width: 560, height: min(720, max(340, (NSScreen.main?.visibleFrame.height ?? 800) - 130)))
+    .frame(width: 560, height: min(620, max(340, (NSScreen.main?.visibleFrame.height ?? 800) - 130)))
     .onAppear { draft.apply(prefs.values) }
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
       if (note.object as? NSWindow)?.identifier?.rawValue == "EverythingMacSettings" { draft.apply(prefs.values) }
@@ -314,7 +318,7 @@ struct PreferencesView: View {
 
   private var general: some View {
     Form {
-      Section {
+      Section("搜索与快捷键") {
         ShortcutRecorder(shortcut: shortcut, recording: $model.recordingShortcut)
         Picker("搜索延迟", selection: setting(\.debounce)) {
           Text("即时").tag(0)
@@ -322,8 +326,15 @@ struct PreferencesView: View {
           Text("100 ms").tag(100)
           Text("300 ms").tag(300)
         }
+        Toggle(isOn: setting(\.defaultFuzzy)) {
+          Text("默认使用模糊搜索")
+          Text("启动和新建标签页时生效。按 ⌥⌘F 切换当前标签页。")
+            .font(BrandType.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityLabel("默认使用模糊搜索")
+        .accessibilityHint("下次启动或新建标签页时生效")
       }
-      Section {
+      Section("外观与启动") {
         Picker("外观", selection: setting(\.theme)) {
           Text("跟随系统").tag("system")
           Text("浅色").tag("light")
@@ -333,18 +344,18 @@ struct PreferencesView: View {
           let detail = "仅让主窗口背景不透明，保留搜索框和按钮的玻璃效果。"
           Toggle(isOn: setting(\.opaqueWorkspace)) {
             Text("关闭透明效果")
-            Text(detail)
+            Text(detail).font(BrandType.caption).foregroundStyle(.secondary)
           }
           .accessibilityLabel("关闭透明效果")
           .accessibilityHint(Text(detail))
         }
         Toggle("显示菜单栏图标", isOn: setting(\.tray))
-        Toggle("登录时打开Everything", isOn: Binding(get: { loginAtStart }, set: { enabled in
+        Toggle("登录时打开 Everything", isOn: Binding(get: { loginAtStart }, set: { enabled in
           save {
             if enabled { try SMAppService.mainApp.register() }
             else { try SMAppService.mainApp.unregister() }
             loginAtStart = SMAppService.mainApp.status == .enabled
-            if enabled && !loginAtStart { throw messageError("请在系统设置的「登录项与扩展」中允许Everything") }
+            if enabled && !loginAtStart { throw messageError("请在系统设置的「登录项与扩展」中允许 Everything") }
           }
         }))
       }

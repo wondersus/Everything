@@ -233,9 +233,12 @@ final class FeatureCheck {
     let url = directory.appendingPathComponent("preferences.json")
     let prefs = Preferences(fileURL: url)
     try check(!prefs.opaqueWorkspace, "A new profile keeps the default workspace material")
+    try check(!prefs.defaultFuzzy, "A new profile starts with ordinary search")
+    prefs.defaultFuzzy = true
     prefs.opaqueWorkspace = true
     prefs.apply(["theme": "system"])
     try check(!prefs.opaqueWorkspace, "Older profiles keep the default workspace material")
+    try check(!prefs.defaultFuzzy, "An older profile keeps ordinary search")
     let replacement = ActivationShortcut(key: UInt32(kVK_ANSI_P), modifiers: UInt32(controlKey))
     let conflict = ActivationShortcut(key: UInt32(kVK_ANSI_X), modifiers: UInt32(cmdKey))
     var handles: [OpaquePointer: ActivationShortcut] = [:]
@@ -253,17 +256,39 @@ final class FeatureCheck {
     try prefs.update {
       $0.theme = "dark"
       $0.opaqueWorkspace = true
+      $0.defaultFuzzy = true
       $0.debounce = 300
     }
     try prefs.setShortcut(replacement)
     let saved = try Data(contentsOf: url)
     let reloaded = Preferences(fileURL: url)
     try check(reloaded.opaqueWorkspace, "Opaque workspace survives reopening")
+    try check(reloaded.defaultFuzzy, "Fuzzy search default survives reopening")
+    let isolated = Preferences(isolated: true)
+    isolated.apply(reloaded.values)
+    let tabs = Model(prefs: isolated)
+    try check(tabs.fuzzySearch && tabs.tabs[0].state == tabs.currentSearchState,
+      "Startup and the initial tab agree on fuzzy search")
+    tabs.setMatchFlag(8, enabled: true)
+    tabs.setMatchFlag(4, enabled: true)
+    try check(!tabs.fuzzySearch && tabs.matchFlags == 12, "Regex replaces fuzzy and keeps folding")
+    tabs.fuzzySearch = true
+    try check(tabs.matchFlags == SearchState.fuzzy | 8, "Fuzzy replaces incompatible modes in one edit")
+    isolated.defaultFuzzy = false
+    tabs.newQueryTab()
+    try check(!tabs.fuzzySearch, "A new tab uses the current default")
+    tabs.selectQueryTab(0)
+    try check(tabs.fuzzySearch && tabs.matchFlags & 8 != 0, "The original tab retains its match flags")
+    let match = FuzzyHighlights(terms: ["海记"])
+    try check(Set(match.ranges(in: "🔎海岸笔记.md", sensitive: false)) ==
+      Set([NSRange(location: 2, length: 1), NSRange(location: 5, length: 1)]),
+      "Discontinuous highlights preserve original UTF-16 offsets")
     try check(
       reloaded.shortcut == replacement && reloaded.debounce == 300 && reloaded.theme == "dark"
         && NSApp.appearance?.name == .darkAqua && Array(handles.values) == [replacement],
       "General settings take effect and survive reopening")
     reloaded.restoreDefaults()
+    try check(!reloaded.defaultFuzzy, "Restoring defaults disables fuzzy search")
     try check(!reloaded.opaqueWorkspace, "Restoring defaults restores the workspace material")
     let registered = handles
     let conflicted = (try? prefs.setShortcut(conflict)) == nil
@@ -277,13 +302,14 @@ final class FeatureCheck {
       let changeFailed = (try? prefs.update {
         $0.debounce = 0
         $0.opaqueWorkspace = false
+        $0.defaultFuzzy = false
         $0.theme = "light"
       }) == nil
       let replaceFailed = (try? prefs.setShortcut(.standard)) == nil
       let disableFailed = (try? prefs.setShortcut(nil)) == nil
       try check(
         changeFailed && replaceFailed && disableFailed && prefs.debounce == 300 && prefs.theme == "dark"
-          && prefs.opaqueWorkspace
+          && prefs.opaqueWorkspace && prefs.defaultFuzzy
           && NSApp.appearance?.name == .darkAqua && prefs.shortcut == replacement
           && manager.current == replacement && handles == registered && (try? Data(contentsOf: url)) == saved,
         "A failed write preserves search delay, appearance, shortcut and the original registration")
@@ -445,8 +471,7 @@ final class FeatureCheck {
       "Closing Settings while recording leaves keys in the search window alone")
     model.settingsTab = "index"
   }
-  /// Dragging a column divider resizes only that column, and resizing the window
-  /// resizes no column. Drives the header's own resize tracking with queued events.
+  /// Check native header drags, wide trailing fill and compact width recovery.
   func checkColumnResizing() async throws {
     func table(in view: NSView?) -> ResultsView? {
       if let table = view as? ResultsView { return table }
@@ -458,6 +483,10 @@ final class FeatureCheck {
     func widths() -> [String: CGFloat] {
       Dictionary(uniqueKeysWithValues: table.tableColumns.map { ($0.identifier.rawValue, $0.width) })
     }
+    // A restored window can be compact. Test trailing fill where the preferred
+    // widths actually fit, then cross the compression threshold separately.
+    window.setContentSize(.init(width: 1140, height: 720))
+    try await waitFor { scroll.contentView.bounds.width > 830 }
     let flexible = table.tableColumns.last(where: { !$0.isHidden })?.identifier.rawValue
     let before = widths()
     let savedBeforeResize = model.prefs.tableColumns
@@ -499,6 +528,19 @@ final class FeatureCheck {
     try check(
       widened > visible && wide.allSatisfy { $0.key == flexible || before[$0.key] == $0.value } && widths().allSatisfy { $0.key == flexible || dragged[$0.key] == $0.value },
       "Only the trailing visible column absorbs window width changes")
+    let overrides = model.prefs.tableColumns
+    window.setContentSize(.init(width: 790, height: 515))
+    try await waitFor { scroll.contentView.bounds.width < 700 }
+    if let last = table.tableColumns.lastIndex(where: { !$0.isHidden }) {
+      try check(header.headerRect(ofColumn: last).maxX <= scroll.contentView.bounds.width + 1,
+        "The compact viewport fits all default columns")
+    }
+    try check((widths()["Name"] ?? 0) < (dragged["Name"] ?? 0)
+      && model.prefs.tableColumns == overrides, "A compact viewport preserves the intended column widths")
+    window.setContentSize(size)
+    try await waitFor { scroll.contentView.bounds.width > 830 }
+    try check(widths().allSatisfy { $0.key == flexible || dragged[$0.key] == $0.value }
+      && model.prefs.tableColumns == overrides, "Widening a compact viewport restores the dragged widths")
     guard let reset = resetMenu.items.firstIndex(where: { $0.representedObject as? String == "columns" }) else { throw messageError("Missing column reset menu") }
     resetMenu.performActionForItem(at: reset)
     try check(model.prefs.tableColumns.isEmpty, "Reset Column Widths clears saved overrides")

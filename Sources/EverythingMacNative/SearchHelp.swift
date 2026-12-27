@@ -37,6 +37,7 @@ enum SearchHelp {
   static func shortcuts(_ activation: String) -> [SearchHelpEntry] {
     [
       .init("全局唤起 · \(activation)", "显示或隐藏搜索窗口。在设置的「通用」页更改快捷键。"),
+      .init("⌥⌘F · 模糊搜索", "按顺序匹配文件名，例如「海记」能找到「海岸笔记」。双引号内的词语仍连续匹配。"),
       .init("⌘F · 回车 · ↓", "聚焦并全选搜索文字、提交搜索或进入结果。在第一项按 ↑ 返回搜索栏。"),
       .init("Esc", "输入时先清空搜索，再按一次隐藏窗口。输入法候选和弹层优先接收按键。"),
       .init("⌃Tab · ⇧⌃Tab", "依次切换到后一个或前一个搜索标签页。"),

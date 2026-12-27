@@ -3,16 +3,16 @@ import SwiftUI
 
 fileprivate enum ResultCellContent: Equatable {
   case loading
-  case name(path: String, directory: Bool, highlights: [String], sensitive: Bool)
+  case name(path: String, directory: Bool, highlights: [String], sensitive: Bool, fuzzy: FuzzyHighlights)
   case path(String, highlights: [String], sensitive: Bool)
   case size(Int64?)
   case date(UInt32?)
 
-  init(_ item: Row?, column: String, highlights: [String], sensitive: Bool, offline: Bool) {
+  init(_ item: Row?, column: String, highlights: [String], sensitive: Bool, offline: Bool, fuzzy: FuzzyHighlights) {
     guard let item else { self = .loading; return }
     switch column {
     case "Name":
-      self = .name(path: item.path, directory: item.is_directory, highlights: highlights, sensitive: sensitive)
+      self = .name(path: item.path, directory: item.is_directory, highlights: highlights, sensitive: sensitive, fuzzy: fuzzy)
     case "Path":
       let parent = DisplayPath.parent(item.path, offline: offline)
       self = .path(parent, highlights: highlights, sensitive: sensitive)
@@ -23,10 +23,113 @@ fileprivate enum ResultCellContent: Equatable {
   }
 }
 
+/// Compute positions only for visible names. Use UTF-16 ranges from NSString
+/// so emoji and decomposed filesystem names keep their original glyphs.
+struct FuzzyHighlights: Equatable {
+  var terms: [String] = []
+  var fold = false
+
+  func ranges(in text: NSString, sensitive: Bool) -> [NSRange] {
+    guard !terms.isEmpty else { return [] }
+    var options: NSString.CompareOptions = sensitive ? [] : [.caseInsensitive]
+    if fold { options.insert(.diacriticInsensitive) }
+    var ranges: [NSRange] = []
+    for term in terms where !term.isEmpty {
+      let exact = text.range(of: term, options: options)
+      if exact.location != NSNotFound {
+        ranges.append(exact)
+        continue
+      }
+      var end = 0
+      var matched = true
+      for ch in term {
+        let part = text.range(of: String(ch), options: options,
+          range: NSRange(location: end, length: text.length - end))
+        if part.location == NSNotFound { matched = false; break }
+        end = NSMaxRange(part)
+      }
+      guard matched else { continue }
+      let before = ranges.count
+      for ch in term.reversed() {
+        let part = text.range(of: String(ch), options: options.union(.backwards),
+          range: NSRange(location: 0, length: end))
+        if part.location == NSNotFound {
+          ranges.removeSubrange(before...)
+          break
+        }
+        ranges.append(part)
+        end = part.location
+      }
+    }
+    return ranges
+  }
+}
+
 final class ResultCell: NSTableCellView {
   fileprivate var content: ResultCellContent?
   var awaitingIcon = false
   private var lineHeight: CGFloat = 18
+  private static let dateOnly: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .short
+    return formatter
+  }()
+  private var date: Date?
+  private var dateIsCompact = false
+  private var fullDateWidth: CGFloat = 0
+
+  func setDate(_ value: UInt32?, formatter: DateFormatter) {
+    date = value.map { Date(timeIntervalSince1970: Double($0)) }
+    let full = date.map(formatter.string(from:)) ?? "—"
+    textField?.toolTip = full
+    textField?.setAccessibilityValue(full)
+    dateIsCompact = false
+    textField?.stringValue = full
+    fullDateWidth = textField?.intrinsicContentSize.width ?? 0
+    needsLayout = true
+  }
+
+  private static let truncating: NSParagraphStyle = {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byTruncatingMiddle
+    return paragraph
+  }()
+  /// Builds attributed text only when a highlighted term occurs in the value.
+  func setText(_ label: NSTextField, _ string: String, highlights: [String], sensitive: Bool,
+    fuzzy: FuzzyHighlights = FuzzyHighlights()) {
+    let text = string as NSString
+    var ranges = fuzzy.ranges(in: text, sensitive: sensitive)
+    let options: NSString.CompareOptions = sensitive ? [] : [.caseInsensitive]
+    for term in highlights where !term.isEmpty {
+      var start = 0
+      while start < text.length {
+        let found = text.range(
+          of: term, options: options,
+          range: NSRange(location: start, length: text.length - start))
+        if found.location == NSNotFound || found.length == 0 { break }
+        ranges.append(found)
+        start = NSMaxRange(found)
+      }
+    }
+    guard !ranges.isEmpty else {
+      if label.stringValue != string || label.objectValue is NSAttributedString {
+        label.stringValue = string
+      }
+      return
+    }
+    let value = NSMutableAttributedString(
+      string: string,
+      attributes: [
+        .paragraphStyle: Self.truncating, .font: label.font ?? BrandType.native(14), .kern: 0,
+        // Semantic colors follow dark mode and emphasized (selected) rows.
+        .foregroundColor: label.textColor ?? .labelColor,
+      ])
+    for range in ranges {
+      value.addAttribute(
+        .backgroundColor, value: NSColor(BrandType.accent).withAlphaComponent(0.21), range: range)
+    }
+    if !label.attributedStringValue.isEqual(to: value) { label.attributedStringValue = value }
+  }
 
   func setLabelFont(_ font: NSFont) {
     guard let label = textField else { return }
@@ -49,10 +152,17 @@ final class ResultCell: NSTableCellView {
     let leading = iconWidth == 0 ? 5 : 27
     textField?.frame = CGRect(x: CGFloat(leading), y: centered(lineHeight),
       width: max(0, bounds.width - CGFloat(leading) - 5), height: lineHeight)
+    if let date, let label = textField, let full = label.toolTip {
+      let compact = label.frame.width < fullDateWidth
+      if dateIsCompact != compact {
+        dateIsCompact = compact
+        label.stringValue = compact ? Self.dateOnly.string(from: date) : full
+      }
+    }
   }
   var representedPath: String? {
-    if case let .name(path, _, _, _) = content { return path }
-    return nil
+    if case let .name(path, _, _, _, _) = content { return path }
+    return identifier?.rawValue == "Name" ? textField?.toolTip : nil
   }
 }
 
@@ -113,6 +223,7 @@ final class ResultsView: NSTableView {
   }
   override func keyDown(with event: NSEvent) {
     if let command = Self.fileCommand(for: event) {
+      if command == "preview" && event.isARepeat { return }
       fileAction?(command)
       return
     }
@@ -145,7 +256,6 @@ struct ResultsTable: NSViewRepresentable {
     ("Name", 242), ("Path", 278), ("Size", 88), ("Modified", 145), ("Created", 145),
   ]
   let model: Model
-  let inlineInspector: Bool
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   func makeCoordinator() -> Coordinator { Coordinator(model) }
   func makeNSView(context: Context) -> NSScrollView {
@@ -230,7 +340,14 @@ struct ResultsTable: NSViewRepresentable {
     scroll.hasVerticalScroller = true
     scroll.hasHorizontalScroller = true
     context.coordinator.table = table
+    model.actions.preview.table = table
     context.coordinator.updateSortIndicator()
+    scroll.contentView.postsFrameChangedNotifications = true
+    context.coordinator.resizeObserver = NotificationCenter.default.addObserver(
+      forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main
+    ) { [weak coordinator = context.coordinator] _ in
+      coordinator?.fitColumns()
+    }
     scroll.contentView.postsBoundsChangedNotifications = true
     context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
       forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
@@ -249,7 +366,6 @@ struct ResultsTable: NSViewRepresentable {
       if table.backgroundColor != background { table.backgroundColor = background }
       if scroll.drawsBackground != reduceTransparency { scroll.drawsBackground = reduceTransparency }
     }
-    context.coordinator.fitInspector(inlineInspector)
     context.coordinator.update()
   }
 
@@ -286,21 +402,38 @@ struct ResultsTable: NSViewRepresentable {
       model.ensureViewport(range)
     }
     var scrollObserver: NSObjectProtocol?
-    private var wideLayout: [String: CGFloat]?
+    var resizeObserver: NSObjectProtocol?
+    private var lastWidth: CGFloat = 0
     private var adjustingWidths = false
-    func fitInspector(_ open: Bool) {
-      guard let table, open != (wideLayout != nil) else { return }
+
+    // While there is room only the trailing column stretches. Below that
+    // point, shrink toward readable minimums without writing back preferences.
+    func fitColumns(reset: Bool = false) {
+      guard !adjustingWidths, let table, let clip = table.enclosingScrollView?.contentView else { return }
+      let width = floor(clip.bounds.width)
+      guard width > 0, width != lastWidth || reset else { return }
+      let columns = table.tableColumns.filter { !$0.isHidden }
+      guard let last = columns.last else { return }
+      lastWidth = width
       adjustingWidths = true
       defer { adjustingWidths = false }
-      if open {
-        wideLayout = Dictionary(uniqueKeysWithValues: table.tableColumns.map { ($0.identifier.rawValue, $0.width) })
-        for (name, width) in [("Name", CGFloat(196)), ("Path", CGFloat(180)), ("Size", CGFloat(76)), ("Modified", CGFloat(135))] {
-          if let column = table.tableColumn(withIdentifier: .init(name)) { column.width = min(column.width, width) }
-        }
-      } else if let saved = wideLayout {
-        for column in table.tableColumns { if let width = saved[column.identifier.rawValue] { column.width = width } }
-        wideLayout = nil
+      var available = width - CGFloat(columns.count) * table.intercellSpacing.width - 20
+      var flexible: CGFloat = 0
+      let targets = columns.map { column -> (NSTableColumn, CGFloat, CGFloat) in
+        let name = column.identifier.rawValue
+        let standard = ResultsTable.columns.first { $0.name == name }?.width ?? column.width
+        let desired = max(column.minWidth, model.prefs.tableColumns[name] ?? standard)
+        let floor = min(desired, max(column.minWidth, name == "Name" ? 140 : (name == "Size" ? 72 : 96)))
+        available -= floor
+        flexible += desired - floor
+        return (column, floor, desired)
       }
+      let scale = min(1, max(0, available / max(1, flexible)))
+      for (column, minimum, desired) in targets where column !== last {
+        let target = scale == 1 ? desired : floor(minimum + (desired - minimum) * scale)
+        if column.width != target { column.width = target }
+      }
+      table.sizeLastColumnToFit()
     }
     var displayedSort: String?
     var columnSave: DispatchWorkItem?
@@ -310,6 +443,7 @@ struct ResultsTable: NSViewRepresentable {
     }
     deinit {
       if let observer = scrollObserver { NotificationCenter.default.removeObserver(observer) }
+      if let observer = resizeObserver { NotificationCenter.default.removeObserver(observer) }
     }
     func update(drawVisibleResults: Bool = false) {
       guard let table = table else { return }
@@ -423,7 +557,7 @@ struct ResultsTable: NSViewRepresentable {
       // Resolve the latest viewport once after AppKit has finished laying it out.
       if item == nil { scheduleViewportPages() }
       let content = ResultCellContent(item, column: column.rawValue, highlights: model.highlights,
-        sensitive: !model.highlights.isEmpty && model.displayedSensitive, offline: model.offlineCatalog)
+        sensitive: model.displayedSensitive, offline: model.offlineCatalog, fuzzy: model.fuzzyHighlights)
       let changed = cell.content != content
       if case .name = content, let item, changed || cell.awaitingIcon {
         icon(item, cell: cell)
@@ -432,23 +566,26 @@ struct ResultsTable: NSViewRepresentable {
       cell.content = content
       switch content {
       case .loading:
+        if column.rawValue == "Modified" || column.rawValue == "Created" {
+          cell.setDate(nil, formatter: Self.dates)
+        }
         label.toolTip = nil
         cell.awaitingIcon = false
         cell.imageView?.image = nil
         label.stringValue = column.rawValue == "Name" ? "正在载入…" : ""
-      case let .name(path, _, highlights, sensitive):
+      case let .name(path, _, highlights, sensitive, fuzzy):
         label.toolTip = path
-        setText(label, DisplayPath.name(path, offline: model.offlineCatalog), highlights: highlights, sensitive: sensitive)
+        cell.setText(label, DisplayPath.name(path, offline: model.offlineCatalog),
+          highlights: highlights, sensitive: sensitive, fuzzy: fuzzy)
       case let .path(parent, highlights, sensitive):
         let display = DisplayPath.readable(parent, root: model.root, offline: model.offlineCatalog)
         label.toolTip = parent
-        setText(label, display, highlights: highlights, sensitive: sensitive)
+        cell.setText(label, display, highlights: highlights, sensitive: sensitive)
       case let .size(bytes):
         let text = bytes.map(Self.sizes.string(fromByteCount:)) ?? "—"
         if label.stringValue != text { label.stringValue = text }
       case let .date(time):
-        let text = time.map { Self.dates.string(from: Date(timeIntervalSince1970: Double($0))) } ?? "—"
-        if label.stringValue != text { label.stringValue = text }
+        cell.setDate(time, formatter: Self.dates)
       }
       return true
     }
@@ -463,46 +600,6 @@ struct ResultsTable: NSViewRepresentable {
       formatter.timeStyle = .short
       return formatter
     }()
-    static let truncating: NSParagraphStyle = {
-      let paragraph = NSMutableParagraphStyle()
-      paragraph.lineBreakMode = .byTruncatingMiddle
-      return paragraph
-    }()
-    /// Builds attributed text only when a highlighted term occurs in the value.
-    private func setText(_ label: NSTextField, _ string: String, highlights: [String], sensitive: Bool) {
-      let text = string as NSString
-      var ranges: [NSRange] = []
-      let options: NSString.CompareOptions = sensitive ? [] : [.caseInsensitive]
-      for term in highlights where !term.isEmpty {
-        var start = 0
-        while start < text.length {
-          let found = text.range(
-            of: term, options: options,
-            range: NSRange(location: start, length: text.length - start))
-          if found.location == NSNotFound || found.length == 0 { break }
-          ranges.append(found)
-          start = NSMaxRange(found)
-        }
-      }
-      guard !ranges.isEmpty else {
-        if label.stringValue != string || label.objectValue is NSAttributedString {
-          label.stringValue = string
-        }
-        return
-      }
-      let value = NSMutableAttributedString(
-        string: string,
-        attributes: [
-          .paragraphStyle: Self.truncating, .font: label.font ?? BrandType.native(14), .kern: 0,
-          // Semantic colors follow dark mode and emphasized (selected) rows.
-          .foregroundColor: label.textColor ?? .labelColor,
-        ])
-      for range in ranges {
-        value.addAttribute(
-          .backgroundColor, value: NSColor(BrandType.accent).withAlphaComponent(0.21), range: range)
-      }
-      if !label.attributedStringValue.isEqual(to: value) { label.attributedStringValue = value }
-    }
     private func makeCell(_ identifier: NSUserInterfaceItemIdentifier) -> ResultCell {
       let cell = ResultCell()
       cell.identifier = identifier
@@ -577,7 +674,7 @@ struct ResultsTable: NSViewRepresentable {
     func tableViewColumnDidResize(_ notification: Notification) {
       // As the sidebar slides, AppKit continually resizes the trailing fill column.
       // Only edits made through the header should become saved column widths.
-      guard !adjustingWidths, wideLayout == nil, let table,
+      guard !adjustingWidths, let table,
         let index = table.headerView?.resizedColumn, table.tableColumns.indices.contains(index)
       else { return }
       let column = table.tableColumns[index]
@@ -638,6 +735,7 @@ struct ResultsTable: NSViewRepresentable {
       guard let action = sender.representedObject as? String else { return }
       if action.hasPrefix("column."), let table, let col = table.tableColumn(withIdentifier: .init(String(action.dropFirst(7)))) {
         col.isHidden.toggle(); sender.state = col.isHidden ? .off : .on
+        fitColumns(reset: true)
         model.prefs.hiddenColumns = table.tableColumns.filter(\.isHidden).map { $0.identifier.rawValue }
         saveTablePreferences()
       } else if action == "density", let table {
@@ -645,15 +743,13 @@ struct ResultsTable: NSViewRepresentable {
         table.rowHeight = compact ? 23 : 32; sender.state = compact ? .on : .off
         model.prefs.compactRows = compact
         saveTablePreferences()
-      } else if action == "columns", let table {
-        // Match by identifier: the display order changes when columns are dragged.
+      } else if action == "columns" {
+        model.prefs.tableColumns.removeAll()
         for (name, width) in ResultsTable.columns {
-          table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(name))?.width = width
+          table?.tableColumn(withIdentifier: .init(name))?.width = width
         }
-        if wideLayout == nil {
-          model.prefs.tableColumns.removeAll()
-          saveTablePreferences()
-        }
+        fitColumns(reset: true)
+        saveTablePreferences()
       } else {
         actions.perform(action)
       }

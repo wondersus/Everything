@@ -1,7 +1,12 @@
 import AppKit
+import CNative
 import SwiftUI
 
 struct SearchState: Codable, Equatable, Hashable {
+  static let fuzzy = UInt8(CN_MATCH_FUZZY)
+  static func initial(fuzzy enabled: Bool) -> Self {
+    Self(query: "", directory: "", sensitive: false, flags: enabled ? fuzzy : nil)
+  }
   var query: String
   var directory: String
   var sensitive: Bool
@@ -12,7 +17,8 @@ struct SearchState: Codable, Equatable, Hashable {
       && directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && collectionID == nil
   }
   var detail: String {
-    [query, directory.isEmpty ? "" : "Folder: \(directory)", sensitive ? "Case sensitive" : ""]
+    [query, directory.isEmpty ? "" : "文件夹：\(directory)", sensitive ? "区分大小写" : "",
+     (flags ?? 0) & Self.fuzzy != 0 ? "模糊搜索" : ""]
       .filter { !$0.isEmpty }.joined(separator: " · ")
   }
 }

@@ -1,4 +1,4 @@
-use super::modes::{FOLD, REGEX, WORD, fold};
+use super::{fuzzy::{FUZZY, Pattern, fuzzy_terms}, modes::{FOLD, REGEX, WORD, fold}};
 use crate::{
     SearchCache, SearchOptions, SlabIndex,
     query_preprocessor::{expand_query_home_dirs, strip_query_quotes},
@@ -38,6 +38,13 @@ impl SearchCache {
         token.is_cancelled()?;
         if results.len() < 2 || query.trim().is_empty() || flags & REGEX != 0 {
             return Some(());
+        }
+        if flags & FUZZY != 0 {
+            let terms: Vec<_> = fuzzy_terms(query).iter()
+                .map(|s| Pattern::new(s, options, flags & FOLD != 0)).collect();
+            if !terms.is_empty() {
+                return self.rank_fuzzy(results, &terms, token);
+            }
         }
         let Ok(parsed) = parse_query(query) else {
             return Some(());
@@ -102,6 +109,35 @@ impl SearchCache {
         token.is_cancelled()
     }
 
+    fn rank_fuzzy(
+        &self, results: &mut [SlabIndex], terms: &[Pattern], token: CancellationToken,
+    ) -> Option<()> {
+        let local = self.preferred_folder_parents();
+        let mut ranks = vec![0u8; results.len()];
+        let fill = |ids: &[SlabIndex], ranks: &mut [u8]| {
+            let mut previous = None;
+            let mut score = 0;
+            for (i, (&id, rank)) in ids.iter().zip(ranks).enumerate() {
+                if i % 4096 == 0 { token.is_cancelled()?; }
+                let name = self.file_nodes[id].name();
+                if previous.is_none_or(|last: &str| !std::ptr::eq(last, name)) {
+                    score = (terms.iter().map(|t| usize::from(t.score(name))).sum::<usize>()
+                        / terms.len()) as u8;
+                    previous = Some(name);
+                }
+                *rank = if score == 240 { score + self.exact_folder_priority(id, &local) } else { score };
+            }
+            Some(())
+        };
+        if results.len() <= PARALLEL_CHUNK {
+            fill(results, &mut ranks)?;
+        } else {
+            results.par_chunks(PARALLEL_CHUNK).zip(ranks.par_chunks_mut(PARALLEL_CHUNK))
+                .try_for_each(|(ids, ranks)| fill(ids, ranks))?;
+        }
+        order_literal_results::<256>(results, ranks, token)
+    }
+
     fn rank_single_literal(
         &self,
         results: &mut [SlabIndex],
@@ -150,7 +186,7 @@ impl SearchCache {
                     |pattern, (ids, ranks)| fill(ids, ranks, pattern),
                 )?;
         }
-        order_literal_results(results, ranks, token)
+        order_literal_results::<LITERAL_SCORES>(results, ranks, token)
     }
 
     /// Keep the natural order of ordinary results and move exact folders to the front.
@@ -247,12 +283,12 @@ fn ascii_prefix_strength(name: &str, needle: &str, insensitive: bool) -> Option<
 
 /// A single term orders by strength, exact-folder priority, then slab ID.
 /// Place IDs in score ranges, so sorting ties needs only the compact IDs.
-fn order_literal_results(
+fn order_literal_results<const N: usize>(
     results: &mut [SlabIndex],
     ranks: Vec<u8>,
     token: CancellationToken,
 ) -> Option<()> {
-    let mut ends = [0; LITERAL_SCORES];
+    let mut ends = [0; N];
     for (i, &rank) in ranks.iter().enumerate() {
         token.is_cancelled_sparse(i)?;
         ends[usize::from(rank)] += 1;
@@ -564,7 +600,7 @@ mod literal_ranking_tests {
             .zip(results.iter().copied())
             .collect();
         expected.sort_unstable();
-        order_literal_results(&mut results, ranks, CancellationToken::noop()).unwrap();
+        order_literal_results::<LITERAL_SCORES>(&mut results, ranks, CancellationToken::noop()).unwrap();
         assert!(
             results
                 .into_iter()
@@ -573,7 +609,7 @@ mod literal_ranking_tests {
 
         let mut tied: Vec<_> = (0..PARALLEL_CHUNK + 30).rev().map(SlabIndex::new).collect();
         let ranks = vec![1; tied.len()];
-        order_literal_results(&mut tied, ranks, CancellationToken::noop()).unwrap();
+        order_literal_results::<LITERAL_SCORES>(&mut tied, ranks, CancellationToken::noop()).unwrap();
         assert!(tied.windows(2).all(|pair| pair[0] < pair[1]));
     }
 }

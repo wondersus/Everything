@@ -106,17 +106,18 @@ struct ShortcutRecorder: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        Text("显示或隐藏Everything")
+        Text("全局唤起").help("显示或隐藏 Everything")
+        Spacer(minLength: 8)
         ShortcutRecordButton(title: recording ? "按下快捷键，Esc 取消" : shortcut?.label ?? "已关闭", tap: start)
           .fixedSize()
-        Button("关闭") {
+        Button("清除") {
           stop()
           shortcut = nil
-        }
+        }.disabled(shortcut == nil && !recording)
         Button("恢复默认值") {
           stop()
           shortcut = .standard
-        }
+        }.disabled(shortcut == .standard && !recording)
       }
       if let error = error { Text(error).font(BrandType.caption).foregroundColor(.red) }
     }.onDisappear { stop() }

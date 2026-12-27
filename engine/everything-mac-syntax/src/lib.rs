@@ -366,6 +366,8 @@ pub enum FilterKind {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum ExtendedFilter {
+    /// Internal predicate for unquoted filename terms in fuzzy mode.
+    FuzzyName { fold: bool },
     FoldName,
     FoldPath,
     /// Added by the configured search evaluator when text matching switches apply to a path.

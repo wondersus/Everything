@@ -1,4 +1,6 @@
+mod fuzzy;
 pub(crate) mod modes;
+pub use fuzzy::{FUZZY, fuzzy_terms};
 mod relevance;
 use crate::{
     FileNodes, NameIndex, SearchOptions, SearchResultNode, SlabIndex, SlabNode,
@@ -527,17 +529,8 @@ impl SearchCache {
         cancellation_token: CancellationToken,
         transform: impl Fn(Expr) -> Expr + Copy,
     ) -> Result<SearchOutcome> {
-        let mut outcome = self.search_with_query_line_transform_base(
-            line,
-            base,
-            options,
-            cancellation_token,
-            transform,
-        )?;
-        if let Some(nodes) = &mut outcome.nodes {
-            self.exclude_strict_ancestors(nodes);
-        }
-        Ok(outcome)
+        let parsed = parse_query(line).map_err(|err| anyhow!("Failed to parse query: {err}"))?;
+        self.search_prepared_query(expand_query_home_dirs(parsed), base, options, cancellation_token, transform)
     }
 
     fn search_directory_scope(
@@ -599,24 +592,25 @@ impl SearchCache {
         })
     }
 
-    fn search_with_query_line_transform_base(
+    fn search_prepared_query(
         &mut self,
-        line: &str,
+        expanded: everything_mac_syntax::Query,
         base: Option<&Vec<SlabIndex>>,
         options: SearchOptions,
         cancellation_token: CancellationToken,
         transform: impl Fn(Expr) -> Expr,
     ) -> Result<SearchOutcome> {
-        let parsed = parse_query(line).map_err(|err| anyhow!("Failed to parse query: {err}"))?;
-        let expanded = expand_query_home_dirs(parsed);
         let mut unquoted = strip_query_quotes(expanded);
         let highlights = expand_highlight_normalizations(derive_highlight_terms(&unquoted.expr));
         unquoted.expr = transform(unquoted.expr);
         let optimized = optimize_query(unquoted);
         let search_time = Instant::now();
-        let result = self.evaluate_expr(&optimized.expr, base, options, cancellation_token);
+        let mut nodes = self.evaluate_expr(&optimized.expr, base, options, cancellation_token)?;
         debug!("Search time: {:?}", search_time.elapsed());
-        result.map(|nodes| SearchOutcome { nodes, highlights })
+        if let Some(nodes) = &mut nodes {
+            self.exclude_strict_ancestors(nodes);
+        }
+        Ok(SearchOutcome { nodes, highlights })
     }
 
     /// Get the path of the node in the slab.

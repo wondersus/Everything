@@ -1,6 +1,21 @@
-# Everything 1.0.9
+# Everything 1.1.0
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.1.0 模糊搜索与快速查看（构建 56）
+
+- **只记得几个字也能找。** 用 ⌥⌘F 或点搜索框最右边的「匹配选项 → 模糊搜索」。输入 `海记` 可以找到「海岸田野笔记.md」，`folder: cdng` 可以找到 Coding 文件夹。命中的字会在名称中标出。再按一次，保留原文切回普通搜索。
+- **可以只开一次，也可以设为默认。** 「设置 → 通用 → 默认使用模糊搜索」影响启动和新建标签页，旧标签和书签保留自己的匹配方式。macOS 12–13 在工具栏切换，在「搜索」菜单设默认。升级仍从普通模式开始。
+- **快速查看。** macOS 26 起调整空格预览的打开顺序，减少等待文件提供程序时的停顿。↑ ↓ 直接切换已确认的选中项，相同路径不重复加载。
+- **小窗口也看得清。** 文件列根据可用宽度排布，容纳不下完整时间时显示短日期，悬停可看完整值。侧栏计数和搜索控件为紧凑窗口留出空间。设置页分组更清楚，切换不会改变窗口大小。
+- **继续使用原有索引。** 两种模式共用查询引擎，无需再建索引。修复逐字输入经过 and 或 not 时，结果有时和一次性输入不一致的问题。脚本可用 `wx search --fuzzy` 或 `wx live --fuzzy`。
+- Apple Silicon，macOS 12 起，界面为简体中文。安装盘采用 ad-hoc 签名，未经 Apple 公证。升级后如系统要求，请复核已有权限。
+
+[下载 Apple Silicon 安装盘](https://github.com/wondersus/Everything/releases/download/v1.1.0/Everything-1.1.0-arm64.dmg) · [安装与校验](RELEASE.md#安装字体和升级) · [用法与示例](USER_GUIDE.md#模糊搜索) · [测试方法与边界](VALIDATION.md#110-模糊搜索与快速查看)
+
+**English summary**
+
+Press ⌥⌘F and type `cdng` to find Coding. Switch back without retyping or set a default for launch and new tabs. Both modes use the same index. Quick Look opens with less main-thread waiting on macOS 26 and later. Compact windows adapt the results columns and keep the full timestamp available on hover.
 
 ## 1.0.9 主窗口实色背景（构建 55）
 

@@ -1,5 +1,5 @@
 use crate::query_preprocessor::strip_query_quotes_text;
-use everything_mac_syntax::{ArgumentKind, Expr, FilterArgument, Term};
+use everything_mac_syntax::{ArgumentKind, Expr, ExtendedFilter, FilterArgument, FilterKind, Term};
 use query_segmentation::{Segment, query_segmentation};
 use std::collections::BTreeSet;
 
@@ -32,6 +32,11 @@ impl HighlightCollector {
         match term {
             Term::Word(word) => self.collect_text(word),
             Term::Filter(filter) => {
+                // Fuzzy terms have their own filename-only, case-preserving
+                // highlights. A literal path highlight would be misleading.
+                if matches!(filter.kind, FilterKind::Extended(ExtendedFilter::FuzzyName { .. })) {
+                    return;
+                }
                 if let Some(argument) = &filter.argument {
                     self.collect_argument(argument);
                 }
