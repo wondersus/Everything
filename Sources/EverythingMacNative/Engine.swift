@@ -53,6 +53,7 @@ struct Reply: Decodable {
   let events: [FileEvent]?
   let paths: [String]?
   let highlights: [String]?
+  let fuzzy_terms: [String]?
   let selection_count: Int?
   let ranges: [[Int]]?
 }
@@ -280,6 +281,18 @@ struct Sample: Codable {
   var directory = ""
   var collection = FileCollection.all
   var matchFlags: UInt8 = 0
+  var fuzzySearch: Bool {
+    get { matchFlags & SearchState.fuzzy != 0 }
+    set { setMatchFlag(SearchState.fuzzy, enabled: newValue) }
+  }
+  func setMatchFlag(_ bit: UInt8, enabled: Bool) {
+    let exclusive: UInt8 = 1 | 2 | 4 // whole path, whole word, regex
+    let remove = bit == SearchState.fuzzy ? exclusive : (bit & exclusive != 0 ? SearchState.fuzzy : 0)
+    matchFlags = enabled ? (matchFlags & ~remove) | bit : matchFlags & ~bit
+  }
+  var hasCriteria: Bool {
+    sensitive || matchFlags & ~SearchState.fuzzy != 0 || !directory.isEmpty
+  }
   var remoteOpen = false
   let sharing = Sharing()
   @ObservationIgnored var temporaryCatalogs: [URL] = []
@@ -423,6 +436,9 @@ struct Sample: Codable {
   init(prefs: Preferences = Preferences(isolated: true)) {
     self.prefs = prefs
     library = SearchLibrary(url: prefs.isolated ? nil : prefs.storageURL.deletingLastPathComponent().appendingPathComponent("search-library.json"))
+    let initial = SearchState.initial(fuzzy: prefs.defaultFuzzy)
+    matchFlags = initial.flags ?? 0
+    tabs[0].state = initial
     sortKey = prefs.sortKey
     sortAscending = prefs.sortAscending
     library.willRemoveHistory = { [weak self] state in self?.suppressHistoryRecording(state) }
@@ -433,6 +449,7 @@ struct Sample: Codable {
   }
   @ObservationIgnored var rows: [Int: Row] = [:]
   @ObservationIgnored var highlights: [String] = []
+  @ObservationIgnored var fuzzyHighlights = FuzzyHighlights()
   @ObservationIgnored var displayedSensitive = false
   @ObservationIgnored var generation: UInt64 = 0
   @ObservationIgnored var displayedGeneration: UInt64 = 0
@@ -613,8 +630,21 @@ struct Sample: Codable {
   }
 
   func changed() {
-    guard observedSearchState != currentSearchState else { return }
-    observedSearchState = currentSearchState
+    let state = currentSearchState
+    guard observedSearchState != state else { return }
+    let previous = observedSearchState ?? successfulSearchState
+    let modeChanged = previous?.query == state.query && previous?.flags != state.flags
+    observedSearchState = state
+    // Switching an empty matcher cannot change rows. Keep the current scroll
+    // position and selection, but never suppress an edit or a pending request.
+    if modeChanged, state.query.isEmpty, state.isEmpty, ready, !searching,
+      generation == displayedGeneration, var shown = successfulSearchState {
+      shown.flags = state.flags
+      if shown == state {
+        successfulSearchState = state
+        return
+      }
+    }
     historyRecordWork?.cancel()
     successfulSearchState = nil
     recordRequestedState = nil
@@ -629,7 +659,7 @@ struct Sample: Codable {
     generation &+= 1  // reject replies immediately, including during debounce
     pendingDraw = nil
     cn_cancel()
-    if prefs.debounce == 0 {
+    if modeChanged || prefs.debounce == 0 {
       submit()
       return
     }
@@ -723,6 +753,7 @@ struct Sample: Codable {
       }) { _ in }
     }
     highlights = reply.highlights ?? []
+    fuzzyHighlights = FuzzyHighlights(terms: reply.fuzzy_terms ?? [], fold: matchFlags & 8 != 0)
     displayedSensitive = sensitive
     backendMS = reply.search_and_sort_ms ?? 0
     total = reply.total ?? 0
@@ -737,11 +768,7 @@ struct Sample: Codable {
     revision &+= 1
     // New results are shown without waiting for the coalesced pass.
     tableUpdate?()
-    if selection != nil, selectionCount > 0, actions.preview.isVisible {
-      resolveSelection(limit: PreviewController.limit) { [weak self] in
-        self?.actions.preview.update($0)
-      }
-    }
+    refreshPreview()
   }
 
   static let pageLength = 128

@@ -20,7 +20,7 @@ extension Model {
   }
   func newQueryTab() {
     keepNavigation(currentSearchState)
-    tabs.append(QueryTab())
+    tabs.append(QueryTab(state: .initial(fuzzy: prefs.defaultFuzzy)))
     tabIndex = tabs.count - 1
     restoreSearch(tabs[tabIndex].state, record: false)
   }

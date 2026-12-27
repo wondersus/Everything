@@ -25,6 +25,8 @@ void cn_request_free(CNRequest *request);
 void cn_cancel(void);
 CNBuffer cn_search(CNEngine *engine, const CNRequest *request, uint64_t generation,
                    const char *query, const char *directory, bool case_sensitive);
+// flags: 1 path, 2 whole word, 4 regex, 8 ignore diacritics, 16 fuzzy filename (exclusive with 1/2/4).
+#define CN_MATCH_FUZZY 16
 CNBuffer cn_search_ex(CNEngine *engine, const CNRequest *request, uint64_t generation, const char *query, const char *directory, bool case_sensitive, uint8_t flags, const char *category);
 // Indexed paths/cached metadata only; never performs filesystem metadata reads.
 CNBuffer cn_rows(CNEngine *engine, uint64_t generation, size_t start, size_t count);

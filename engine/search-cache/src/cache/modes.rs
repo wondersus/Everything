@@ -122,14 +122,28 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<SearchOutcome> {
+        if flags & FUZZY != 0 && flags & (PATH | WORD | REGEX) != 0 {
+            anyhow::bail!("模糊搜索不能与完整路径、完整单词或正则表达式同时使用");
+        }
+        // An empty fuzzy query follows the same path as its ordinary counterpart.
+        let flags = if query.is_empty() { flags & !FUZZY } else { flags };
         // Both predicates preserve name/posting order. Applying the category
         // inside the transform keeps its extension list out of the highlights
         // and reuses the normal file and package-directory rules.
-        if flags == 0 && directory.is_empty()
+        if (flags == 0 || flags == FUZZY)
+            && directory.is_empty()
             && Self::is_extension_category(category)
             && self.selective_filename(query, options)
             && let Ok(filter) = parse_query(category)
         {
+            if flags == FUZZY {
+                // Filter just the matched names, not every item in a broad category.
+                let mut outcome = self.configured_search(query, "", "", flags, options, token)?;
+                if let Some(matches) = outcome.nodes.take() {
+                    outcome.nodes = self.evaluate_expr(&filter.expr, Some(&matches), options, token)?;
+                }
+                return Ok(outcome);
+            }
             return self.search_with_expr_transform(query, None, options, token, |expr| {
                 Expr::And(vec![expr, filter.expr.clone()])
             });
@@ -195,6 +209,14 @@ impl SearchCache {
                 self.exclude_strict_ancestors(ids);
             }
             return Ok(SearchOutcome::new(ids, vec![]));
+        }
+        if flags & FUZZY != 0 {
+            let parsed = parse_query(query).map_err(|err| anyhow!("Failed to parse query: {err}"))?;
+            let mut expanded = expand_query_home_dirs(parsed);
+            fuzzy::prepare(&mut expanded.expr, flags & FOLD != 0);
+            return self.search_prepared_query(expanded, base.as_ref(), options, token, |e| {
+                if flags & FOLD == 0 { e } else { apply_to_words(e, FOLD) }
+            });
         }
         self.search_with_expr_transform(query, base.as_ref(), options, token, |e| {
             if flags == 0 {

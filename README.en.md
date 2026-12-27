@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.0.9/Everything-1.0.9-arm64.dmg">Download for Mac ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.0/Everything-1.1.0-arm64.dmg">Download for Mac ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=en">Explore the interface ↗</a>
   · <a href="docs/handbook/README.md">Developer handbook (中文)</a>
   · <a href="README.md">简体中文</a>
 </p>
 
-<p align="center">Version 1.0.9 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese</p>
+<p align="center">Version 1.1.0 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=en">
   <picture>
@@ -25,7 +25,9 @@
   </picture>
 </a>
 
-**New in 1.0.9**　Prefer a solid background for long lists? On macOS 26 or later, turn on 关闭透明效果 in Settings → General. The main window switches immediately. The search field, toolbar and buttons keep their glass styling. The default appearance is unchanged.
+**New in 1.1.0 · Search with a few letters.** Press ⌥⌘F and type `cdng` to find `Coding`. Press it again to compare literal results without retyping. The match menu (匹配选项) also has a switch. Choose the default for launch and new tabs in Settings → General (设置 → 通用).
+
+**Quick Look**　Press Space on a result and use ↑ ↓ to browse. Compact windows shorten the date when needed. Hover to see the full timestamp. On macOS 26 and later, you can still give the main window a solid background while keeping the glass controls.
 
 ## Find a file in one window
 
@@ -56,7 +58,7 @@ New profiles sort by relevance. The local index follows moves and renames, and y
 
 ## Install on your Mac
 
-1. Open the **1.0.9** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.0.9) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
+1. Open the **1.1.0** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.1.0) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
 2. Follow the welcome guide to enable Full Disk Access and reopen Everything, or choose 稍后 (Later) to start with readable files. You can reopen the guide from 帮助 → 完全磁盘访问指南… (Help → Full Disk Access Guide). You can grant Desktop, Documents, Downloads, Movies, Music and Pictures individually. Apps remain searchable by name. Everything skips the files inside app bundles. [Scope and privacy](docs/USER_GUIDE.md#本地文件和隐私)
 3. Use native Liquid Glass on **macOS 26 and later** and standard materials on **macOS 14–15**. In the classic AppKit window on **macOS 12–13**, choose 搜索范围… (Search Scope) for folder permissions. The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 

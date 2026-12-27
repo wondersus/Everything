@@ -8,18 +8,45 @@ struct MatchOptions: View {
   private func flag(_ bit: UInt8) -> Binding<Bool> {
     Binding(
       get: { model.matchFlags & bit != 0 },
-      set: { enabled in
-        if enabled { model.matchFlags |= bit } else { model.matchFlags &= ~bit }
-      })
+      set: { model.setMatchFlag(bit, enabled: $0) })
+  }
+  private func option(_ label: String, isOn: Binding<Bool>) -> some View {
+    Toggle(isOn: isOn) {
+      Text(label).frame(maxWidth: .infinity, alignment: .leading)
+    }
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("匹配选项").font(BrandType.heading)
-      Toggle("区分大小写", isOn: $model.sensitive)
-      Toggle("匹配完整单词", isOn: flag(2))
-      Toggle("匹配完整路径", isOn: flag(1))
-      Toggle("正则表达式", isOn: flag(4))
-      Toggle("忽略变音符号", isOn: flag(8))
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Text("匹配选项").font(BrandType.heading)
+        Spacer()
+        Button("重置") {
+          model.sensitive = false
+          model.matchFlags = 0
+          model.directory = ""
+        }.buttonStyle(.borderless).accessibilityLabel("重置匹配选项")
+          .disabled(!model.hasCriteria && !model.fuzzySearch)
+      }
+      VStack(alignment: .leading, spacing: 4) {
+        Toggle(isOn: $model.fuzzySearch) {
+          HStack(spacing: 8) {
+            Text("模糊搜索").font(BrandType.strong)
+            Text("⌥⌘F").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+          }.frame(maxWidth: .infinity, alignment: .leading)
+        }.accessibilityLabel("模糊搜索").accessibilityIdentifier("fuzzy-search")
+          .accessibilityHint("按顺序匹配文件名中的字符，快捷键 Option Command F")
+        Text("按顺序跳字，搜「海记」可找到「海岸笔记」。")
+          .font(BrandType.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      Divider()
+      option("区分大小写", isOn: $model.sensitive)
+      option("忽略变音符号", isOn: flag(8))
+      Divider()
+      option("匹配完整单词", isOn: flag(2))
+      option("匹配完整路径", isOn: flag(1))
+      option("正则表达式", isOn: flag(4))
+      Text("开启以上三项中的任一项会关闭模糊搜索。")
+        .font(BrandType.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       Divider()
       Text("文件夹范围").font(BrandType.strong)
       HStack {
@@ -31,14 +58,7 @@ struct MatchOptions: View {
         }
         .everythingButtonStyle().accessibilityLabel("选取搜索文件夹")
       }
-      Button("重置匹配选项") {
-        model.sensitive = false
-        model.matchFlags = 0
-        model.directory = ""
-      }
-      .everythingButtonStyle().controlSize(.small)
-      .disabled(!model.sensitive && model.matchFlags == 0 && model.directory.isEmpty)
-    }.toggleStyle(.switch).controlSize(.small).padding(18).frame(width: 254)
+    }.toggleStyle(.switch).controlSize(.small).padding(18).frame(width: 298)
   }
 }
 

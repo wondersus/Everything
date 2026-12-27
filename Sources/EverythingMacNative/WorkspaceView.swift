@@ -146,7 +146,7 @@ struct WorkspaceSidebar: View {
           }.allowsHitTesting(false).accessibilityHidden(true)
         }
         .padding(.horizontal, 11).padding(.bottom, 12)
-      }.scrollIndicators(.hidden)
+      }.scrollIndicators(.automatic)
       Divider().padding(.horizontal, 17)
       SidebarIndexButton(model: model)
     }
@@ -186,18 +186,18 @@ private struct SidebarIndexButton: View {
       model.settingsTab = "index"
       openSettings()
     } label: {
-      HStack(spacing: 10) {
+      HStack(spacing: 8) {
         Image(systemName: model.offlineCatalog ? "externaldrive" : "internaldrive")
           .font(.system(size: 17)).foregroundStyle(.secondary)
         VStack(alignment: .leading, spacing: 3) {
           Text(model.offlineCatalog ? "离线文件清单" : "索引设置").font(.callout.weight(.medium))
-          Text("\(model.indexedCount.formatted()) 个项目").font(BrandType.caption).monospacedDigit()
-            .foregroundStyle(.secondary)
+          Text("\(model.indexedCount.formatted()) 项").font(BrandType.caption).monospacedDigit()
+            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
         }
-        Spacer()
+        Spacer(minLength: 0)
         Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
       }.contentShape(Rectangle())
-    }.buttonStyle(.plain).padding(.horizontal, 20).padding(.vertical, 16)
+    }.buttonStyle(.plain).padding(.horizontal, 18).padding(.vertical, 12)
   }
 }
 
@@ -206,6 +206,7 @@ struct ContentView: View {
   @Bindable var model: Model
   @ViewState private var eventSelection = Set<EventRow.ID>()
   @ViewState private var queryFocused = false
+  @ViewState private var querySelection: NSRange?
   @Environment(\.controlActiveState) private var activeState
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -227,7 +228,7 @@ struct ContentView: View {
           VStack(alignment: .leading, spacing: 0) {
             header
             searchBar.padding(.horizontal, 24)
-            if isFiles && (model.sensitive || model.matchFlags != 0 || !model.directory.isEmpty) {
+            if isFiles && model.hasCriteria {
               ActiveCriteria(model: model).padding(.horizontal, 24).padding(.top, 8)
             }
           }.padding(.bottom, 12)
@@ -239,7 +240,7 @@ struct ContentView: View {
           }
           Divider()
           if isFiles {
-            WorkspaceResults(model: model, inlineInspector: model.inspectOpen && !narrowDetail)
+            WorkspaceResults(model: model)
           } else {
             eventsTable
           }
@@ -343,16 +344,27 @@ struct ContentView: View {
       }
       Spacer()
       if isFiles {
+        if model.fuzzySearch {
+          Button { model.fuzzySearch = false } label: {
+            HStack(spacing: 5) {
+              Text("模糊").font(BrandType.captionStrong)
+              Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+            }.lineLimit(1).fixedSize().frame(minHeight: 26).contentShape(Rectangle())
+          }
+          .buttonStyle(.borderless).accessibilityLabel("关闭模糊搜索")
+          .help("关闭模糊搜索（⌥⌘F）")
+        }
         Button {
           model.advancedOpen = true
         } label: {
           if narrowDetail {
             Image(systemName: "slider.horizontal.3")
+              .font(.system(size: 14, weight: .medium)).frame(width: 20, height: 20)
           } else {
             Label("高级搜索", systemImage: "slider.horizontal.3")
           }
         }
-        .everythingButtonStyle().buttonBorderShape(.capsule).controlSize(.large)
+        .everythingButtonStyle().buttonBorderShape(narrowDetail ? .circle : .capsule).controlSize(.large)
         .accessibilityLabel("高级搜索").help("高级搜索（⇧⌘F）")
       }
     }.padding(.horizontal, 24).padding(.top, 13).padding(.bottom, 10)
@@ -362,7 +374,9 @@ struct ContentView: View {
       HStack(spacing: 10) {
         SearchField(
           text: isFiles ? $model.query : $model.eventFilter,
-          placeholder: isFiles ? "搜索文件名、路径或表达式…" : "按路径筛选索引动态…",
+          placeholder: isFiles
+            ? (model.fuzzySearch ? "模糊搜索文件名…" : "搜索文件名、路径或表达式…")
+            : "按路径筛选索引动态…",
           accessibilityLabel: isFiles ? "搜索" : "筛选动态",
           onEdit: { if isFiles { model.changed() } },
           onSubmit: {
@@ -390,18 +404,29 @@ struct ContentView: View {
           .accessibilityValue(model.collection == .folders ? "已启用" : "已关闭")
           .help(model.collection == .folders ? "显示所有类型" : "仅显示文件夹")
           Button {
+            if !model.matchOptionsOpen {
+              querySelection = model.activeQueryEditor?.selectedRange()
+            }
             model.matchOptionsOpen.toggle()
           } label: {
-            Image(
-              systemName: model.matchFlags != 0 || model.sensitive || !model.directory.isEmpty
-                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease"
-            )
-            .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
+            Image(systemName: "line.3.horizontal.decrease")
+              .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
+              .foregroundStyle(model.hasCriteria || model.fuzzySearch ? Color.accentColor : Color.primary)
           }.everythingButtonStyle().buttonBorderShape(.circle).controlSize(.large).accessibilityLabel(
             "匹配选项"
-          ).accessibilityValue(model.matchOptionsOpen ? "已展开" : "已收起").help("匹配选项与文件夹范围")
+          ).accessibilityValue((model.matchOptionsOpen ? "已展开" : "已收起") + (model.fuzzySearch ? "，模糊搜索已开启" : ""))
+            .help("匹配选项、模糊搜索与文件夹范围")
             .popover(isPresented: $model.matchOptionsOpen, arrowEdge: .bottom) {
               MatchOptions(model: model)
+                .onDisappear {
+                  guard !model.closed, !model.resultsFocused, !model.advancedOpen,
+                    model.queryField?.window?.attachedSheet == nil else { return }
+                  model.focusSearch()
+                  guard let editor = model.activeQueryEditor, !editor.hasMarkedText() else { return }
+                  let end = (editor.string as NSString).length
+                  let range = querySelection ?? NSRange(location: end, length: 0)
+                  if NSMaxRange(range) <= end { editor.setSelectedRange(range) }
+                }
             }
         }
       }
@@ -473,7 +498,6 @@ private struct SearchChangeObserver: View {
 @available(macOS 14, *)
 private struct WorkspaceResults: View {
   let model: Model
-  let inlineInspector: Bool
   @ViewState private var slowQuery = false
   private var requestedFolder: PersonalFolder? {
     guard !model.snapshotOnly, model.prefs.localSearchEnabled,
@@ -482,7 +506,7 @@ private struct WorkspaceResults: View {
     return folder
   }
   var body: some View {
-    ResultsTable(model: model, inlineInspector: inlineInspector)
+    ResultsTable(model: model)
       .overlay {
         if model.ready && model.total == 0 && model.error == nil && model.emptyResultIsFinal {
           ContentUnavailableView {

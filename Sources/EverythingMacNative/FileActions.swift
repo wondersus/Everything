@@ -2,60 +2,117 @@ import AppKit
 import Darwin
 import Quartz
 
-/// A file URL built from the string alone. `URL(fileURLWithPath:)` stats the path to
-/// learn whether it is a folder, which stalls the main thread for large selections.
 func fileURL(_ path: String) -> URL { URL(fileURLWithPath: path) }
 
 final class PreviewController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
   /// Quick Look shows at most this many selected items.
   static let limit = 1_000
-  var urls: [URL] = []
+  private(set) var urls: [URL] = []
+  private(set) var followsSelection = true
   var navigate: ((String) -> Void)?
+  weak var table: ResultsView?
   private var placementFallback: DispatchWorkItem?
 
-  func show(_ paths: [String]) {
-    urls = paths.prefix(Self.limit).map(fileURL)
-    guard !urls.isEmpty, let panel = QLPreviewPanel.shared() else { return }
-    let opening = !panel.isVisible
-    if !opening { panel.reloadData() }
+  // Quick Look resolves the actual content type. Avoid a synchronous filesystem
+  // probe per selected path when constructing its file URLs on the main thread.
+  private func items(_ paths: [String]) -> [URL] {
+    paths.prefix(Self.limit).map { URL(fileURLWithPath: $0, isDirectory: false) }
+  }
+
+  func show(_ paths: [String], followsSelection: Bool = true) {
+    guard !paths.isEmpty, let panel = QLPreviewPanel.shared() else { return }
+    self.followsSelection = followsSelection
+    if panel.isVisible {
+      update(paths)
+      panel.makeKeyAndOrderFront(nil)
+      return
+    }
+    placementFallback?.cancel()
+    guard #available(macOS 26, *), !panel.isInFullScreenMode else {
+      urls = items(paths)
+      panel.makeKeyAndOrderFront(nil)
+      return
+    }
+    // On Tahoe and later, opening with a new item can synchronously wait for
+    // its provider. Let the responder take control first, then load the item.
+    urls.removeAll(keepingCapacity: true)
     panel.makeKeyAndOrderFront(nil)
-    if #available(macOS 26, *), opening, panel.isVisible, !panel.isInFullScreenMode,
-      panel.dataSource === self, let right = NSScreen.screens.map({ $0.frame.maxX }).max() {
-      // Quick Look fades in an empty panel before placing the sized preview.
-      // Keep that temporary frame outside every display until it places the item.
-      let frame = panel.frame
-      panel.setFrameOrigin(NSPoint(x: right + frame.width, y: frame.minY))
-      placementFallback?.cancel()
-      // A provider can keep the initial size or take longer to load.
-      let fallback = DispatchWorkItem { [weak panel] in
-        guard let panel, panel.isVisible, !panel.isInFullScreenMode,
+    urls = items(paths)
+    guard panel.isVisible, panel.dataSource === self else {
+      panel.makeKeyAndOrderFront(nil)
+      return
+    }
+    // Quick Look animates a previous/default frame before it knows the item's
+    // dimensions, even with alphaValue = 0. Keep only that empty frame offscreen.
+    if !panel.isInFullScreenMode, let right = NSScreen.screens.map({ $0.frame.maxX }).max() {
+      let origin = panel.frame.origin
+      panel.setFrameOrigin(NSPoint(x: right + panel.frame.width, y: origin.y))
+      let fallback = DispatchWorkItem { [weak self, weak panel] in
+        guard let self, let panel, panel.dataSource === self, panel.isVisible,
+          !panel.isInFullScreenMode,
           !NSScreen.screens.contains(where: { $0.frame.intersects(panel.frame) }) else { return }
-        panel.setFrameOrigin(frame.origin)
+        let original = NSRect(origin: origin, size: panel.frame.size)
+        if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(original) }) {
+          panel.setFrameOrigin(origin)
+        } else {
+          panel.center()
+        }
       }
       placementFallback = fallback
       DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(350), execute: fallback)
     }
+    panel.reloadData()
   }
   var isVisible: Bool {
     QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared()?.isVisible == true
   }
   func hide() {
     placementFallback?.cancel()
-    if QLPreviewPanel.sharedPreviewPanelExists() { QLPreviewPanel.shared()?.orderOut(nil) }
+    if isVisible { QLPreviewPanel.shared()?.orderOut(nil) }
   }
   func update(_ paths: [String]) {
-    guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
-      panel.isVisible
-    else { return }
-    urls = paths.prefix(Self.limit).map(fileURL)
+    guard isVisible, let panel = QLPreviewPanel.shared(), panel.dataSource === self else { return }
+    guard !paths.isEmpty else { hide(); return }
+    let next = items(paths)
+    guard next != urls else { return }
+    urls = next
     panel.reloadData()
+  }
+
+  // Only use an already drawn icon belonging to this exact file. Never force
+  // creation of offscreen rows or start an icon request during the transition.
+  private func sourceIcon(_ item: QLPreviewItem?) -> NSImageView? {
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+      let table, let path = item?.previewItemURL?.path, table.window?.isVisible == true else { return nil }
+    let column = table.column(withIdentifier: .init("Name"))
+    let visible = table.rows(in: table.visibleRect)
+    guard column >= 0, visible.location != NSNotFound else { return nil }
+    for row in visible.location..<NSMaxRange(visible) where table.isRowSelected(row) {
+      guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) as? ResultCell,
+        cell.representedPath == path, let icon = cell.imageView, icon.image != nil,
+        !icon.visibleRect.isEmpty else { continue }
+      return icon
+    }
+    return nil
+  }
+  func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: QLPreviewItem!) -> NSRect {
+    guard let icon = sourceIcon(item), let window = icon.window else { return .zero }
+    return window.convertToScreen(icon.convert(icon.bounds, to: nil))
+  }
+  func previewPanel(_ panel: QLPreviewPanel!, transitionImageFor item: QLPreviewItem!,
+    contentRect: UnsafeMutablePointer<NSRect>!) -> Any! {
+    guard let image = sourceIcon(item)?.image else { return nil }
+    contentRect?.pointee = NSRect(origin: .zero, size: image.size)
+    return image
   }
   func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { urls.count }
   func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
-    urls[index] as NSURL
+    urls.indices.contains(index) ? urls[index] as NSURL : nil
   }
   func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
     guard event.type == .keyDown else { return false }
+    if event.keyCode == 49 && event.isARepeat { return true }
+    guard followsSelection else { return false }
     if event.keyCode == 125 || event.keyCode == 126 {
       navigate?(event.keyCode == 125 ? "down" : "up")
       return true

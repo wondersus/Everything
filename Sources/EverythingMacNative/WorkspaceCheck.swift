@@ -174,6 +174,17 @@ enum WorkspaceCheck {
         try await capture(window, output, "light")
         try checkInput("light-empty", image: "light")
         try await checkOpaqueWorkspace("light")
+        let emptyGeneration = model.displayedGeneration
+        let emptyEditor = field.currentEditor()
+        for enabled in [true, false] {
+          model.fuzzySearch = enabled
+          model.changed()
+          guard model.generation == emptyGeneration, !model.searching, table.numberOfRows == total,
+            emptyEditor === field.currentEditor() else {
+            throw messageError("切换空查询不应重排列表或重建编辑器")
+          }
+        }
+        checked.append("An empty fuzzy toggle preserves the result generation, rows and editor")
         guard field.accessibilityPlaceholderValue() == inputView.prompt.stringValue,
           !inputView.prompt.isAccessibilityElement(), !inputView.prompt.isHidden
         else { throw messageError("搜索提示的辅助功能异常") }
@@ -302,6 +313,21 @@ enum WorkspaceCheck {
         checked.append(
           "Separated input lanes and centered controls in light, dark, active and compact windows")
         checked.append("Compact window, empty results, no horizontal window growth")
+        let editor = field.currentEditor()
+        let originalFrame = inputView.convert(inputView.bounds, to: nil)
+        input("海记")
+        try await wait { model.successfulSearchState?.query == "海记" && model.total == 0 }
+        model.fuzzySearch = true
+        try await wait { !model.searching && model.total == 1 && model.rows[0]?.path.hasSuffix("海岸田野笔记.md") == true }
+        try await capture(window, output, "fuzzy")
+        guard model.fuzzyHighlights.terms == ["海记"], field.currentEditor() === editor,
+          inputView.convert(inputView.bounds, to: nil) == originalFrame,
+          let last = table.tableColumns.lastIndex(where: { !$0.isHidden }),
+          table.rect(ofColumn: last).maxX <= table.visibleRect.maxX + 1
+        else { throw messageError("切换匹配模式时编辑器、搜索框位置或紧凑列宽异常") }
+        model.fuzzySearch = false
+        try await wait { model.total == 0 && !model.searching && model.fuzzyHighlights.terms.isEmpty }
+        checked.append("Fuzzy matching toggles in place, keeps the editor and fits all four compact columns")
         try await checkIndexingResults(model, window: window, table: table, input: input)
         checked.append("Index updates keep real hits visible and defer a definitive empty state until the current query finishes")
         model.inspectOpen = true

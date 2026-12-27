@@ -54,6 +54,9 @@ enum Action {
         case: bool,
         #[arg(long)]
         regex: bool,
+        /// 按顺序匹配文件名中不相邻的字符，默认按相关性排序。
+        #[arg(long, conflicts_with_all = ["regex", "whole_word", "match_path"])]
+        fuzzy: bool,
         #[arg(long)]
         whole_word: bool,
         #[arg(long)]
@@ -95,6 +98,9 @@ enum Action {
         folder: Option<String>,
         #[arg(long)]
         case: bool,
+        /// 按顺序匹配文件名中的字符，保留实时索引的返回顺序。
+        #[arg(long)]
+        fuzzy: bool,
         #[arg(long, default_value_t = 0)]
         offset: usize,
         #[arg(long, default_value_t = 100)]
@@ -241,6 +247,7 @@ fn run() -> Result<()> {
             folder,
             case,
             regex,
+            fuzzy,
             whole_word,
             match_path,
             ignore_diacritics,
@@ -252,7 +259,9 @@ fn run() -> Result<()> {
             format,
         } => {
             let mut cache = open_index(&path)?;
-            let modes = flags(match_path, whole_word, regex, ignore_diacritics);
+            let modes = flags(match_path, whole_word, regex, ignore_diacritics)
+                | if fuzzy { search_cache::FUZZY } else { 0 };
+            let sort = sort.or_else(|| fuzzy.then_some(Column::Relevance));
             let mut ids = search_modes(
                 &mut cache,
                 &query,
@@ -326,6 +335,7 @@ fn run() -> Result<()> {
             query,
             folder,
             case,
+            fuzzy,
             offset,
             limit,
         } => {
@@ -341,7 +351,8 @@ fn run() -> Result<()> {
             writeln!(
                 socket,
                 "{}",
-                serde_json::json!({"query":query,"folder":folder.unwrap_or_default(),"case":case,"offset":offset,"limit":limit})
+                serde_json::json!({"query":query,"folder":folder.unwrap_or_default(),"case":case,
+                    "flags": if fuzzy { search_cache::FUZZY } else { 0 }, "offset":offset,"limit":limit})
             )?;
             let mut answer = String::new();
             BufReader::new(socket).read_line(&mut answer)?;

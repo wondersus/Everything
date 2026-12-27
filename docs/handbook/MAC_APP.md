@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.0.9 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
+给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.0 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
 
 | 用户看到的现象 | 先找到这两个位置 | 最有用的证据 |
 | --- | --- | --- |
@@ -181,6 +181,12 @@
 3. [FileActions.swift](../../Sources/EverythingMacNative/FileActions.swift) 的 `perform` 在 `selectionLoading` 时会等待结果，并核对选区、索引、查询、活动标签和关闭状态。快捷键、双击、菜单和右键要汇入同一套检查。`offlineCatalog` 的离线记录仅允许受支持的复制路径、复制名称、隐藏等动作。Windows 路径即使看起来像本机路径，也不能顺手打开、探测或删除本机文件。
 4. 复现竞态时只用合成目录。例如创建 A、B 两个同名文件，点 A 后立刻切换排序或触发目录变化，随后先验证「拷贝路径」。正确结果应当对应原对象，或在上下文已失效时放弃操作。完成这一步后再考虑有副作用的文件动作。
 
+### 模糊模式与窄窗口
+
+`SearchState.initial(fuzzy:)` 只在初始化和新建标签页时读偏好。菜单快捷键、匹配弹层和标题旁的关闭按钮都通过 `Model.setMatchFlag` 一次更新互斥位。开关变动不等待文本防抖。已展示的空查询可直接沿用，仍在等待中的请求必须经过正常代次检查。搜索框保持相同编辑器实例，弹层关闭后恢复可用的选区。切换时不插入第二行模糊条件。
+
+只给屏幕上需要的名称计算 `FuzzyHighlights`，用原文的 UTF-16 范围，不能把 Rust 字节偏移当作 NSTextField 范围。`ResultsTable.Coordinator.fitColumns` 观察裁剪视图的实际宽度。空间充足时只让尾列填满，空间不足时按各列可压缩的余量连续收窄。手动调整才写偏好。完整时间无法放下时，仅展示日期，完整内容留在工具提示和辅助功能值中。
+
 ### 经典列表与完整工作区共用同一个单元格
 
 两套窗口的文字、图标位置都由 [ResultsTable.swift](../../Sources/EverythingMacNative/ResultsTable.swift) 中的 `ResultCell` 处理。根据单元格当前高度和文本实际行高算出中心，再按显示器像素倍率取整。修改字号或密度后，分别检查中文、英文、数字和日期。先选中一行，用高亮上下边缘识别几何中心，再用未选中行对照。测量 `label.frame.midY` 与 `cell.bounds.midY` 的差只能确认控件位置，仍需看字体本身的墨迹、下行部和重音符号是否完整。
@@ -191,11 +197,13 @@
 
 `attachSearchWindow` 将 `PreviewResponder` 插入窗口响应链，保留原 `nextResponder`。Quick Look 开始控制时安装 `PreviewController` 的数据源与代理，结束时移除。`show` 最多使用 1000 个已解析对象，面板已经打开时更新数据，预览中的上下键再路由回表格。关闭可见面板不需要重新解析路径。
 
-macOS 26 起，首次打开且非全屏、面板确由当前控制器管理时，现有实现临时把 Quick Look 的空面板移到所有显示器右侧，等待系统放置内容。350 ms 后若面板仍然可见、非全屏且没有与任何屏幕相交，才恢复原位置。`hide` 取消尚未执行的回退。这个处理针对 Quick Look 首帧，不能套用到搜索主窗。若又出现先大框再小框，分别测试文件夹、文本、图片和不支持预览的文件，记录第一帧真正进入屏幕的尺寸，同时检查多屏、快速关闭和再次打开是否有迟到的移位。
+macOS 26 起，非全屏打开时先让响应链接管空面板，再在同一次主线程调度中提供 URL 并调用 [reloadData()](https://developer.apple.com/documentation/quicklookui/qlpreviewpanel/reloaddata%28%29)。带着新项目同步开面板，在部分预览提供程序上会阻塞主线程。面板已经可见时，只在 URL 列表发生变化时重载。上下切换先校验选区代次，短选区复用 Rust 已确认的路径。初次打开和超出路径摘要上限的大选区仍然解析文件身份。帮助文档的预览独立于结果选区。
+
+对刚接管的面板，临时把 Quick Look 的空面板移到所有显示器右侧，等待系统放置内容。350 ms 后若面板仍然可见、非全屏且没有与任何屏幕相交，才恢复原位置。`hide` 取消尚未执行的回退。这个处理针对 Quick Look 首帧，不能套用到搜索主窗。若又出现先大框再小框，分别测试文件夹、文本、图片和不支持预览的文件，记录第一帧真正进入屏幕的尺寸，同时检查多屏、快速关闭和再次打开是否有迟到的移位。
 
 ## 第七步　设置窗口使用一次会话和两种保存时机
 
-[Preferences.swift](../../Sources/EverythingMacNative/Preferences.swift) 的 `PreferencesView` 用一个 `TabView` 承载通用、索引、共享、隐私四页。宽度 560 pt，高度按主屏可见高度减 130 pt 后限制在 340 至 720 pt。不同页共用视口，内容自行滚动。修复顶栏跳动时检查外层尺寸和滚动容器身份，避免按当前文字高度重建整扇窗口。
+[Preferences.swift](../../Sources/EverythingMacNative/Preferences.swift) 的 `PreferencesView` 用一个 `TabView` 承载通用、索引、共享、隐私四页。宽度 560 pt，高度按主屏可见高度减 130 pt 后限制在 340 至 620 pt。不同页共用视口，内容自行滚动。修复顶栏跳动时检查外层尺寸和滚动容器身份，避免按当前文字高度重建整扇窗口。
 
 - **一次打开只建立一次会话。** `SettingsContent` 通过 `WindowReader` 识别 `EverythingMacSettings`，只处理自己的窗口通知。`presented` 保护 `beginPresentation`，`.id(session)` 用于重开时读取新的偏好。关闭时清理快捷键录制状态。切页、打开目录面板再返回、临时切换前台应用时不要重新生成会话 ID。
 - **通用项即时保存。** 沿用 `Preferences.update` 和已有错误展示，写入失败应恢复旧值。全局快捷键还要看 [ActivationShortcut.swift](../../Sources/EverythingMacNative/ActivationShortcut.swift) 与 `applyShortcut`，留意系统注册冲突及录制期间触发旧快捷键。登录项用 `SMAppService.mainApp`，开关对应系统状态。测试普通界面无需实际修改登录项。

@@ -104,7 +104,10 @@ def real_queries(wx):
         rows = json.loads(run("coding", "--sort", "relevance", "-f", "json"))
         check(len(rows) == 4 and rows[0]["directory"] and rows[0]["filename"] == r"C:\Demo\Desktop\Coding",
               "Unexpected relevance order")
-        print("wx: 7 synthetic searches passed")
+        check(int(run("cdng", "--count")) == 0, "Ordinary search unexpectedly skipped letters")
+        check(int(run("folder: cdng", "--fuzzy", "--count")) == 3, "Fuzzy folder search")
+        check(int(run('"cdng"', "--fuzzy", "--count")) == 0, "Quoted text should stay contiguous")
+        print("wx: 10 synthetic searches passed")
 
 
 if __name__ == "__main__":

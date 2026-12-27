@@ -493,16 +493,11 @@ extension Model {
         self.selectedPaths = reply.paths ?? []
         let count = reply.selection_count ?? 0
         if self.selectionCount != count { self.selectionCount = count }
-        if self.actions.preview.isVisible {
-          if self.selectionCount == 0 {
-            self.actions.preview.update([])
-          } else {
-            self.resolveSelection(limit: PreviewController.limit) { [weak self] in
-            self?.actions.preview.update($0)
-          }
-          }
+        if self.displayedGeneration != ticket {
+          self.restoreSelection()
+        } else {
+          self.refreshPreview()
         }
-        if self.displayedGeneration != ticket { self.restoreSelection() }
       default:
         self.selectedPaths = []
         self.selectionCount = 0
@@ -521,11 +516,7 @@ extension Model {
       if case .success(let reply) = result, reply.status == "ok" {
         self.applyRestoredSelection(reply)
         self.revision &+= 1
-        if self.selectionCount > 0 && self.actions.preview.isVisible {
-          self.resolveSelection(limit: PreviewController.limit) { [weak self] in
-            self?.actions.preview.update($0)
-          }
-        }
+        self.refreshPreview()
       }
     }
   }
@@ -538,7 +529,23 @@ extension Model {
     selectedPaths = reply.paths ?? []
     let count = reply.selection_count ?? indices.count
     if selectionCount != count { selectionCount = count }
-    if selectionCount == 0 && actions.preview.isVisible { actions.preview.update([]) }
+  }
+
+  /// A current selection reply already contains up to 128 validated paths.
+  /// Resolve again only for larger selections. Explicit opens still revalidate.
+  func refreshPreview() {
+    guard actions.preview.followsSelection, actions.preview.isVisible, !offlineCatalog else { return }
+    if selectionCount == 0 {
+      actions.preview.hide()
+    } else if selectedPaths.count == selectionCount {
+      actions.preview.update(selectedPaths)
+    } else {
+      let ticket = displayedGeneration
+      resolveSelection(limit: PreviewController.limit) { [weak self] paths in
+        guard let self, self.displayedGeneration == ticket else { return }
+        self.actions.preview.update(paths)
+      }
+    }
   }
   /// Resolves selected paths for an action; `limit` bounds them (0 for all).
   /// With `topLevel`, leaves out selected items inside a selected folder.

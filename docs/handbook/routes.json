@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "baseline": "1.0.9",
+  "baseline": "1.1.0",
   "routes": [
     {
       "id": "query-syntax",
@@ -20,20 +20,22 @@
     },
     {
       "id": "path-relevance",
-      "task": "修复目录检索、路径匹配与相关性排序",
+      "task": "修复模糊搜索、目录检索、路径匹配与相关性排序",
       "chapter": "docs/handbook/SEARCH.md",
       "sources": [
         "engine/search-cache/src/query.rs",
+        "engine/search-cache/src/cache/fuzzy.rs",
         "engine/search-cache/src/cache/relevance.rs",
         "engine/search-cache/src/sort_index.rs",
         "bridge/src/sort.rs"
       ],
       "tests": [
         "engine/search-cache/tests/parent_infolder_filters.rs",
+        "Tests/handbook.py",
         "Tests/benchmark_replay.py",
         "Sources/EverythingMacNative/ClassicApplication.swift"
       ],
-      "acceptance": "同一合成目录中，搜索 coding 并限定文件夹时，相关性排序将 Coding 排在 older-coding 和 coding-draft 前面。desktop/coding/taoan 命中预期路径，换排序不丢结果。"
+      "acceptance": "同一合成目录中，搜索 coding 并限定文件夹时，相关性排序将 Coding 排在 older-coding 和 coding-draft 前面。desktop/coding/taoan 命中预期路径，换排序不丢结果。模糊模式的 folder: cdng 命中三个目录，回到普通模式后不命中。"
     },
     {
       "id": "metadata-filters",

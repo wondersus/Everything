@@ -428,6 +428,9 @@ struct EverythingMacApp: App {
           .keyboardShortcut(.tab, modifiers: [.control, .shift]).disabled(model.tabs.count < 2)
         Divider()
         Button("高级搜索…") { model.advancedOpen = true }.keyboardShortcut("f", modifiers: [.command,.shift])
+        Toggle("模糊搜索", isOn: Bindable(model).fuzzySearch)
+          .keyboardShortcut("f", modifiers: [.command, .option])
+          .disabled(model.activeTab != "files")
         Toggle("按相关性排序", isOn: Bindable(model).relevanceSorting).disabled(model.activeTab != "files")
         Button("搜索记录和书签") { model.libraryOpen = true }.keyboardShortcut("d", modifiers: [.command,.shift])
         Button("文件信息") { model.inspectOpen.toggle() }.keyboardShortcut("i", modifiers: [.command,.option])
@@ -453,7 +456,9 @@ struct EverythingMacApp: App {
         Button("搜索语法与快捷键") { delegate.showSearchHelp() }
           .keyboardShortcut("/")
         Button("完整使用手册") {
-          if let url = Bundle.main.url(forResource: "USER_GUIDE", withExtension: "md") { model.actions.preview.show([url.path]) }
+          if let url = Bundle.main.url(forResource: "USER_GUIDE", withExtension: "md") {
+            model.actions.preview.show([url.path], followsSelection: false)
+          }
         }
 
       }
