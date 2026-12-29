@@ -130,14 +130,14 @@ struct SharingView: View {
             Text(directory.isEmpty ? "仅允许搜索" : directory)
               .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
               .help(directory.isEmpty ? "未指定目录时不提供下载" : directory)
-            Button("选取…") {
+            FieldAction(title: "选取…") {
               chooseSettingsPath(initial: folder) { folder = $0 }
             }
-            .everythingButtonStyle().controlSize(.large).fixedSize().accessibilityLabel("选取下载目录")
+            .accessibilityLabel("选取下载目录")
             .accessibilityIdentifier("sharing-choose-folder")
             if !directory.isEmpty {
-              Button("清除") { folder = "" }
-                .everythingButtonStyle().controlSize(.large).fixedSize().accessibilityLabel("清除下载目录")
+              FieldAction(title: "清除") { folder = "" }
+                .accessibilityLabel("清除下载目录")
             }
           }
         }
@@ -154,13 +154,11 @@ struct SharingView: View {
           }
           Spacer(minLength: 0)
           if active != nil {
-            Button(service.busy ? "取消" : "停止共享") { service.stop() }
-              .everythingButtonStyle().controlSize(.large)
+            FieldAction(title: service.busy ? "取消" : "停止共享") { service.stop() }
           } else {
-            Button("开始共享") {
+            FieldAction(title: "开始共享", prominent: true) {
               service.start(model: model, mode: mode, bind: bind, password: secret, folder: folder)
             }
-            .everythingButtonStyle(prominent: true).controlSize(.large)
             .disabled(!model.ready)
           }
         }
@@ -223,8 +221,8 @@ struct RemoteCatalogView: View {
       HStack {
         if working { ProgressView().controlSize(.small) }
         Spacer()
-        Button(working ? "取消获取" : "关闭") { cancel(); dismiss() }.everythingButtonStyle().keyboardShortcut(.cancelAction)
-        Button("获取清单") { download() }.everythingButtonStyle(prominent: true)
+        FieldAction(title: working ? "取消获取" : "关闭") { cancel(); dismiss() }.keyboardShortcut(.cancelAction)
+        FieldAction(title: "获取清单", prominent: true) { download() }
           .keyboardShortcut(.defaultAction).disabled(working || address.isEmpty || !(1...1_000_000).contains(limit))
       }
     }.padding(22).frame(width: 420).onDisappear { cancel() }

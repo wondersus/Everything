@@ -80,9 +80,9 @@ struct QueryTabBar: View {
       Button {
         model.newQueryTab()
       } label: {
-        Image(systemName: "plus").frame(width: 18, height: 18)
+        Image(systemName: "plus").frame(width: FieldMetrics.labelHeight, height: FieldMetrics.labelHeight)
       }
-      .controlSize(.small).everythingButtonStyle(shape: .circle)
+      .everythingButtonStyle(shape: .circle).controlSize(.regular)
       .accessibilityLabel("新建搜索标签页").help("新建搜索标签页（⌘T）")
     }.font(BrandType.body).padding(.horizontal, 14).padding(.vertical, 2)
   }

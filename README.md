@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.1/Everything-1.1.1-arm64.dmg">下载 Mac 版 ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.2/Everything-1.1.2-arm64.dmg">下载 Mac 版 ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=zh">看界面导览 ↗</a>
   · <a href="docs/handbook/README.md">开发手册</a>
   · <a href="README.en.md">English</a>
 </p>
 
-<p align="center">1.1.1 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
+<p align="center">1.1.2 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>
@@ -25,7 +25,7 @@
   </picture>
 </a>
 
-**1.1.1 · 更轻的窗口，更稳的布局。** 侧栏提示出现或消失时，应用名称保持原位。设置里的协议选择、目录按钮和输入框采用统一外观。小窗口和经典版也能用键盘从搜索框进入结果。[本次更新](docs/RELEASE.md) · [实测数据](docs/VALIDATION.md#111-控件与响应速度)
+**1.1.2 · 高级搜索**　按 ⇧⌘F 选择文件夹，再按名称、大小或内容查重。文件夹按钮与输入框等高，切换查重方式时整行保持原位。[查看实窗](docs/images/advanced.png) · [发行说明](docs/RELEASE.md) · [验收记录](docs/VALIDATION.md#112-表单与菜单)
 
 **只记得几个字，也能找到。** 按 ⌥⌘F 开启模糊搜索，输入 `海记` 就能找到「海岸田野笔记.md」。再按一次，用原文切回普通搜索。也能在搜索框右侧的「匹配选项」切换，在「设置 → 通用」选择启动和新标签页的默认方式。[用法与边界](docs/USER_GUIDE.md#模糊搜索)
 
@@ -60,7 +60,7 @@
 
 ## 装到你的 Mac
 
-1. 下载 **1.1.1** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.1.1) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
+1. 下载 **1.1.2** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.1.2) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
 2. 首次打开时，按引导开启「完全磁盘访问权限」并重新打开应用，或选「稍后」直接搜索。可随时从「帮助 → 完全磁盘访问指南…」回到说明。桌面、文稿、下载、影片、音乐、图片可逐一授权。应用程序按名称可搜，应用包内部不参与索引。[搜索范围与隐私](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质。**macOS 12–13** 使用 AppKit 经典窗口，单目录授权入口在「搜索范围…」。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 

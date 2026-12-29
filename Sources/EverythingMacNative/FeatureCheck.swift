@@ -806,6 +806,18 @@ final class FeatureCheck {
     try await Task.sleep(nanoseconds: 300_000_000)
     if let popover = window.childWindows?.first { try await render(popover, suffix: "library") }
     model.libraryOpen = false
+    model.matchOptionsOpen = true
+    try await waitFor { self.window.childWindows?.contains(where: {
+      WorkspaceCheck.frame(.button, "选取搜索文件夹", in: $0) != nil
+    }) == true }
+    guard let options = window.childWindows?.first(where: {
+      WorkspaceCheck.frame(.button, "选取搜索文件夹", in: $0) != nil
+    }) else { throw messageError("匹配选项弹层缺失") }
+    try await render(options, suffix: "match-options")
+    if #available(macOS 26, *) {
+      try WorkspaceCheck.checkFolderRow(in: options, field: "文件夹范围", action: "选取搜索文件夹")
+    }
+    model.matchOptionsOpen = false
     guard let appMenu = NSApp.mainMenu?.items.first?.submenu,
       let settingsIndex = appMenu.items.firstIndex(where: { $0.keyEquivalent == "," })
     else { throw messageError("SwiftUI Settings command is missing") }
@@ -817,6 +829,7 @@ final class FeatureCheck {
     }) else { throw messageError("SwiftUI Settings window is missing") }
     try check(settings.isVisible && window.attachedSheet == nil, "Settings opens in an independent SwiftUI window")
     try await render(settings, suffix: "general")
+    try await checkGeneralPickers(settings)
     try await checkSettingsTabs(settings)
     try await render(settings, suffix: "preferences")
     func rootField(in view: NSView?) -> NSTextField? {
@@ -912,6 +925,28 @@ final class FeatureCheck {
         "Standard Command-\(key) command is available for \(name)")
     }
   }
+  private func checkGeneralPickers(_ settings: NSWindow) async throws {
+    guard let delay = WorkspaceCheck.popup("搜索延迟", in: settings.contentView),
+      let theme = WorkspaceCheck.popup("外观", in: settings.contentView),
+      let a = WorkspaceCheck.frame(.popUpButton, "搜索延迟", in: settings),
+      let b = WorkspaceCheck.frame(.popUpButton, "外观", in: settings),
+      a.size == b.size, abs(a.maxX - b.maxX) <= 1, a.height >= 28
+    else { throw messageError("通用设置的两个选择器未对齐或辅助名称缺失") }
+    let originalDelay = delay.indexOfSelectedItem, originalTheme = theme.indexOfSelectedItem
+    let newDelay = originalDelay == 3 ? 0 : 3
+    let newTheme = originalTheme == 1 ? 2 : 1
+    try WorkspaceCheck.select(delay, index: newDelay)
+    try WorkspaceCheck.select(theme, index: newTheme)
+    try await waitFor { self.model.prefs.debounce == (newDelay == 0 ? 0 : 300)
+      && self.model.prefs.theme == (newTheme == 1 ? "light" : "dark") }
+    try await render(settings, suffix: "general-changed")
+    try WorkspaceCheck.select(theme, index: originalTheme)
+    try WorkspaceCheck.select(delay, index: originalDelay)
+    try check(WorkspaceCheck.frame(.popUpButton, "搜索延迟", in: settings) == a
+      && WorkspaceCheck.frame(.popUpButton, "外观", in: settings) == b,
+      "Settings pickers update the bound values without moving")
+  }
+
   private func checkSettingsTabs(_ settings: NSWindow) async throws {
     let start = settings.frame.size
     var captured = Set<String>()

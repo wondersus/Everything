@@ -3,6 +3,29 @@ import QuickLookThumbnailing
 import SwiftUI
 
 @available(macOS 14, *)
+private struct FolderField: View {
+  let label: String
+  let prompt: String
+  @Binding var path: String
+  let actionLabel: String
+  let choose: () -> Void
+
+  var body: some View {
+    HStack(spacing: 8) {
+      TextField(prompt, text: $path)
+        .everythingFieldStyle().accessibilityLabel(label)
+        .help(path.isEmpty ? prompt : path)
+      Button(action: choose) {
+        Image(systemName: "folder").font(.system(size: 14, weight: .medium))
+          .frame(width: FieldMetrics.labelHeight, height: FieldMetrics.labelHeight)
+      }
+      .everythingButtonStyle(shape: .circle)
+      .accessibilityLabel(actionLabel).help(actionLabel)
+    }.controlSize(.regular)
+  }
+}
+
+@available(macOS 14, *)
 struct MatchOptions: View {
   @Bindable var model: Model
   private func flag(_ bit: UInt8) -> Binding<Bool> {
@@ -49,18 +72,8 @@ struct MatchOptions: View {
         .font(BrandType.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       Divider()
       Text("文件夹范围").font(BrandType.strong)
-      HStack {
-        TextField("文件夹名称或路径", text: $model.directory)
-          .everythingFieldStyle().accessibilityLabel("文件夹范围")
-          .help(model.directory.isEmpty ? "文件夹名称或路径" : model.directory)
-        Button {
-          model.chooseDirectory()
-        } label: {
-          Image(systemName: "folder").frame(width: 18, height: 18)
-        }
-        .everythingButtonStyle(shape: .circle)
-        .accessibilityLabel("选取搜索文件夹").help("选取搜索文件夹")
-      }
+      FolderField(label: "文件夹范围", prompt: "文件夹名称或路径", path: $model.directory,
+        actionLabel: "选取搜索文件夹", choose: model.chooseDirectory)
     }.toggleStyle(.switch).controlSize(.small).padding(18).frame(width: 298)
   }
 }
@@ -133,30 +146,21 @@ struct AdvancedSearch: View {
             field("文件内容", "在文件内查找这段文字", $contents)
             GridRow {
               Text("所在文件夹")
-              HStack {
-                TextField("所有索引位置", text: $inFolder)
-                  .everythingFieldStyle().accessibilityLabel("所在文件夹")
-                  .help(inFolder.isEmpty ? "所有索引位置" : inFolder)
-                Button {
-                  chooseSettingsPath(initial: inFolder) { inFolder = $0 }
-                } label: {
-                  Image(systemName: "folder").frame(width: 18, height: 18)
-                }.everythingButtonStyle(shape: .circle)
-                  .accessibilityLabel("选择文件夹").help("选择文件夹")
+              FolderField(label: "所在文件夹", prompt: "所有索引位置", path: $inFolder,
+                actionLabel: "选择文件夹") {
+                chooseSettingsPath(initial: inFolder) { inFolder = $0 }
               }
             }
             GridRow {
               Text("重复项")
-              Picker("重复项", selection: $duplicate) {
-                Text("全部").tag("")
-                Text("相同名称").tag("name")
-                Text("相同大小").tag("size")
-                Text("相同内容（SHA-256）").tag("size;sha256")
-              }.labelsHidden().everythingPickerStyle().accessibilityLabel("重复项")
+              EverythingPicker(label: "重复项", selection: $duplicate, options: [
+                ("", "全部"), ("name", "相同名称"), ("size", "相同大小"),
+                ("size;sha256", "相同内容（SHA-256）"),
+              ])
             }
           }
         }.padding(5).padding(.trailing, 7)
-      }.frame(height: min(420, max(172, (NSScreen.main?.visibleFrame.height ?? 800) - 335)))
+      }.frame(height: min(394, max(172, (NSScreen.main?.visibleFrame.height ?? 800) - 335)))
       Divider()
       Text(query.isEmpty ? "全部文件" : query)
         .font(BrandType.caption).textSelection(.enabled).foregroundStyle(.secondary)
@@ -164,12 +168,12 @@ struct AdvancedSearch: View {
         .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
       HStack {
         Spacer()
-        Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).everythingButtonStyle()
-        Button("搜索") {
+        FieldAction(title: "取消") { dismiss() }.keyboardShortcut(.cancelAction)
+        FieldAction(title: "搜索", prominent: true) {
           model.restoreSearch(
             SearchState(query: expression, directory: "", sensitive: model.sensitive))
           dismiss()
-        }.keyboardShortcut(.defaultAction).everythingButtonStyle(prominent: true)
+        }.keyboardShortcut(.defaultAction)
       }
     }.padding(24).frame(width: 500)
   }

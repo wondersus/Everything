@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.1/Everything-1.1.1-arm64.dmg">Download for Mac ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.2/Everything-1.1.2-arm64.dmg">Download for Mac ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=en">Explore the interface ↗</a>
   · <a href="docs/handbook/README.md">Developer handbook (中文)</a>
   · <a href="README.md">简体中文</a>
 </p>
 
-<p align="center">Version 1.1.1 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese</p>
+<p align="center">Version 1.1.2 · Apple Silicon · macOS 12 or later · Liquid Glass on macOS 26 or later · App interface in Simplified Chinese</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=en">
   <picture>
@@ -25,7 +25,7 @@
   </picture>
 </a>
 
-**1.1.1 · A steadier sidebar and a smaller app.** The permission badge appears beside the name without moving it. Settings uses consistent protocol, folder and text controls. In the classic window, press ↓ to move from search to results. [Release notes](docs/RELEASE.md) · [Measurements](docs/VALIDATION.md#111-控件与响应速度)
+**1.1.2 · Advanced Search.** Press ⇧⌘F to choose a folder and find duplicates by name, size, or content. The folder button now matches its field, and the picker stays in place as you switch options. [Screenshot](docs/images/advanced.png) · [Release notes](docs/RELEASE.md) · [Checks](docs/VALIDATION.md#112-表单与菜单)
 
 **Search with a few letters.** Press ⌥⌘F and type `cdng` to find `Coding`. Press it again to compare literal results without retyping. The match menu (匹配选项) also has a switch. Choose the default for launch and new tabs in Settings → General (设置 → 通用).
 
@@ -60,7 +60,7 @@ New profiles sort by relevance. The local index follows moves and renames, and y
 
 ## Install on your Mac
 
-1. Open the **1.1.1** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.1.1) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
+1. Open the **1.1.2** arm64 DMG, drag Everything to Applications and launch it there. The public build is ad-hoc signed and has not been notarized by Apple. [Release files and SHA-256 checksums](https://github.com/wondersus/Everything/releases/tag/v1.1.2) · [Installation and upgrades, in Chinese](docs/RELEASE.md#安装字体和升级)
 2. Follow the welcome guide to enable Full Disk Access and reopen Everything, or choose 稍后 (Later) to start with readable files. You can reopen the guide from 帮助 → 完全磁盘访问指南… (Help → Full Disk Access Guide). You can grant Desktop, Documents, Downloads, Movies, Music and Pictures individually. Apps remain searchable by name. Everything skips the files inside app bundles. [Scope and privacy](docs/USER_GUIDE.md#本地文件和隐私)
 3. Use native Liquid Glass on **macOS 26 and later** and standard materials on **macOS 14–15**. In the classic AppKit window on **macOS 12–13**, choose 搜索范围… (Search Scope) for folder permissions. The public build uses Smartisan Compact CNS if installed, with system fonts as the fallback.
 
