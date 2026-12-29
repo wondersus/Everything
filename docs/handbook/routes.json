@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "baseline": "1.1.3",
+  "baseline": "1.1.4",
   "routes": [
     {
       "id": "query-syntax",
@@ -27,14 +27,17 @@
         "engine/search-cache/src/cache/fuzzy.rs",
         "engine/search-cache/src/cache/relevance.rs",
         "engine/search-cache/src/sort_index.rs",
-        "bridge/src/sort.rs"
+        "bridge/src/sort.rs",
+        "Sources/EverythingMacNative/SearchState.swift"
       ],
       "tests": [
         "engine/search-cache/tests/parent_infolder_filters.rs",
         "Tests/handbook.py",
         "Tests/benchmark_replay.py",
         "Sources/EverythingMacNative/ClassicApplication.swift",
-        "Sources/EverythingMacNative/ClassicWorkspace.swift"
+        "Sources/EverythingMacNative/ClassicWorkspace.swift",
+        "Tests/SearchRefreshProperties.swift",
+        "engine/search-cache/tests/scoped_ranking_properties.rs"
       ],
       "acceptance": "同一合成目录中，搜索 coding 并限定文件夹时，相关性排序将 Coding 排在 older-coding 和 coding-draft 前面。desktop/coding/taoan 命中预期路径，换排序不丢结果。模糊模式的 folder: cdng 命中三个目录，回到普通模式后不命中。"
     },
@@ -82,12 +85,15 @@
         "Sources/EverythingMacNative/IndexLocation.swift",
         "Sources/EverythingMacNative/LiveModel.swift",
         "engine/search-cache/src/persistent.rs",
-        "bridge/src/profile.rs"
+        "bridge/src/profile.rs",
+        "Sources/EverythingMacNative/NativeIndex.swift"
       ],
       "tests": [
         "engine/search-cache/tests/scan_cancellation.rs",
         "engine/search-cache/src/tests/damaged_index.rs",
-        "Tests/live_profile.py"
+        "Tests/live_profile.py",
+        "Tests/native_properties.sh",
+        "Tests/EngineProperties.swift"
       ],
       "acceptance": "能载入兼容的旧快照。取消重扫后原有效索引仍可查询，无旧索引时可重新扫描。模拟损坏或迁移失败后核对错误信息和原始文件。"
     },
@@ -105,7 +111,9 @@
       "tests": [
         "Tests/watch.py",
         "Tests/live_profile.py",
-        "engine/search-cache/tests/fsevent_incremental_tests.rs"
+        "engine/search-cache/tests/fsevent_incremental_tests.rs",
+        "Tests/SearchRefreshProperties.swift",
+        "engine/search-cache/tests/scoped_ranking_properties.rs"
       ],
       "acceptance": "合成根中创建、改名和删除后，活动查询只保留当前路径。正常退出期间新增的文件在再次启动后能被补录，重复回放不产生重复行。"
     },
@@ -134,7 +142,8 @@
         "Sources/EverythingMacNative/SearchField.swift",
         "Sources/EverythingMacNative/SearchHeaderStyle.swift",
         "Sources/EverythingMacNative/App.swift",
-        "Sources/EverythingMacNative/Engine.swift"
+        "Sources/EverythingMacNative/Engine.swift",
+        "Sources/EverythingMacNative/SearchState.swift"
       ],
       "tests": [
         "Sources/EverythingMacNative/WorkspaceCheck.swift",
@@ -172,13 +181,21 @@
         "Sources/EverythingMacNative/RowMetadata.swift",
         "Sources/EverythingMacNative/ClassicApplication.swift",
         "Sources/EverythingMacNative/ClassicWorkspace.swift",
-        "Sources/EverythingMacNative/FileActions.swift"
+        "Sources/EverythingMacNative/FileActions.swift",
+        "Sources/EverythingMacNative/SearchState.swift",
+        "Sources/EverythingMacNative/NativeIndex.swift",
+        "bridge/src/page.rs",
+        "Sources/EverythingMacNative/RowDelivery.swift",
+        "Sources/EverythingMacNative/ResultPages.swift"
       ],
       "tests": [
         "Sources/EverythingMacNative/SelectionCheck.swift",
         "Sources/EverythingMacNative/WorkspaceCheck.swift",
         "Sources/EverythingMacNative/ScrollCheck.swift",
-        "docs/handbook/MAC_APP.md"
+        "docs/handbook/MAC_APP.md",
+        "Tests/native_properties.sh",
+        "Tests/EngineProperties.swift",
+        "Tests/ResultPagesProperties.swift"
       ],
       "acceptance": "滚动跨页后换查询，旧页和旧属性不会覆盖新结果。重复事件单击只亮一行。实时插入行后原选中对象保持一致，空格预览跟随正确文件，关闭后不再迟到弹出。两套窗口右击已选行保留多选，文字居中，拖出本机结果与选区一致。"
     },
@@ -189,11 +206,18 @@
       "sources": [
         "Sources/CNative/include/everything_mac_native.h",
         "bridge/src/lib.rs",
-        "Sources/EverythingMacNative/Engine.swift"
+        "Sources/EverythingMacNative/Engine.swift",
+        "Sources/EverythingMacNative/NativeIndex.swift",
+        "bridge/src/page.rs",
+        "Sources/EverythingMacNative/RowDelivery.swift",
+        "Sources/EverythingMacNative/ResultPages.swift"
       ],
       "tests": [
         "bridge/src/lib.rs",
-        "docs/handbook/BRIDGE.md"
+        "docs/handbook/BRIDGE.md",
+        "Tests/native_properties.sh",
+        "Tests/EngineProperties.swift",
+        "Tests/ResultPagesProperties.swift"
       ],
       "acceptance": "三端声明和空值解码一致。旧代次请求不会覆盖当前结果，边界页没有重复或漏行。成功、失败和取消路径均在消费完返回值后将每份缓冲区释放一次。"
     },
@@ -242,12 +266,15 @@
         "Sources/EverythingMacNative/ClassicWorkspace.swift",
         "Sources/EverythingMacNative/FileBatch.swift",
         "Sources/EverythingMacNative/ResultsTable.swift",
-        "Sources/EverythingMacNative/LiveModel.swift"
+        "Sources/EverythingMacNative/LiveModel.swift",
+        "Sources/EverythingMacNative/NativeIndex.swift"
       ],
       "tests": [
         "Sources/EverythingMacNative/SelectionCheck.swift",
         "Sources/EverythingMacNative/WorkspaceCheck.swift",
-        "docs/handbook/WORKFLOWS.md"
+        "docs/handbook/WORKFLOWS.md",
+        "Tests/native_properties.sh",
+        "Tests/EngineProperties.swift"
       ],
       "acceptance": "改选后等待中的动作不作用于新对象。改名冲突保留目标内容并回退已完成项，移动中断保留实际完成项，模拟部分移除失败时只有成功路径从索引撤下。离线清单不执行磁盘动作。"
     },
@@ -259,7 +286,8 @@
         "Sources/EverythingMacNative/SearchLibrary.swift",
         "Sources/EverythingMacNative/LibraryTools.swift",
         "Sources/EverythingMacNative/SearchTabs.swift",
-        "Sources/EverythingMacNative/Preferences.swift"
+        "Sources/EverythingMacNative/Preferences.swift",
+        "Sources/EverythingMacNative/SearchState.swift"
       ],
       "tests": [
         "Sources/EverythingMacNative/FeatureCheck.swift",
@@ -295,12 +323,15 @@
         "engine/search-cache/src/query/refinement.rs",
         "bridge/src/lib.rs",
         "Sources/EverythingMacNative/Engine.swift",
-        "Sources/EverythingMacNative/ResultsTable.swift"
+        "Sources/EverythingMacNative/ResultsTable.swift",
+        "Sources/EverythingMacNative/NativeIndex.swift"
       ],
       "tests": [
         "Tests/benchmark_replay.py",
         "Tests/benchmark_prefix.py",
-        "Sources/EverythingMacNative/Benchmark.swift"
+        "Sources/EverythingMacNative/Benchmark.swift",
+        "Tests/native_properties.sh",
+        "Tests/EngineProperties.swift"
       ],
       "acceptance": "同一夹具对照基线与候选构建，输入、续写、退格和切换范围的总数、高亮及逐页有序结果一致。分别记录引擎耗时和键入到首次绘制耗时，并给出样本量。"
     },
@@ -335,7 +366,8 @@
       "tests": [
         "Tests/release_contract.py",
         "scripts/verify.sh",
-        "docs/handbook/DISTRIBUTION.md"
+        "docs/handbook/DISTRIBUTION.md",
+        "Tests/released_gui.py"
       ],
       "acceptance": "核对实际主程序架构、最低部署版本、签名、版本和构建号。发行标签与源码归档对应，安装盘只读挂载后应用可验证，安装盘和源码归档的摘要均匹配清单。"
     },

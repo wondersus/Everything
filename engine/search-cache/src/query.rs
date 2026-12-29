@@ -1,4 +1,6 @@
 mod extended;
+#[cfg(test)]
+mod filter_cancel;
 mod properties;
 mod refinement;
 
@@ -30,9 +32,9 @@ impl SearchCache {
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
         match expr {
-            Expr::Empty => Ok(self.nodes_from_base_ref(base, token)),
+            Expr::Empty => Ok(self.nodes_from_base(base.cloned(), token)),
             Expr::Term(term) => self.evaluate_term(term, base, options, token),
-            Expr::Not(inner) => self.evaluate_not(inner, base, options, token),
+            Expr::Not(inner) => self.evaluate_not(inner, base.cloned(), options, token),
             Expr::And(parts) => self.evaluate_and(parts, base.cloned(), options, token),
             Expr::Or(parts) => self.evaluate_or(parts, base, options, token),
         }
@@ -65,31 +67,19 @@ impl SearchCache {
             };
             return self.evaluate_filter(kind, Some(ids), options, token);
         }
-        let mut current: Option<Vec<SlabIndex>> = base;
+        let mut current = base;
         for part in parts {
-            match part {
-                Expr::Not(inner) => {
-                    let Some(x) = self.evaluate_not(inner, current.as_ref(), options, token)?
-                    else {
-                        return Ok(None);
-                    };
-                    current = Some(x);
-                }
+            // Pass ownership along the AND chain. Negative predicates and
+            // property filters can compact the previous result in place.
+            let next = match part {
+                Expr::Not(inner) => self.evaluate_not(inner, current, options, token),
                 Expr::Term(Term::Filter(filter)) => {
-                    let base = current.take();
-                    let Some(nodes) = self.evaluate_filter(filter, base, options, token)? else {
-                        return Ok(None);
-                    };
-                    current = Some(nodes);
+                    self.evaluate_filter(filter, current, options, token)
                 }
-                _ => {
-                    let Some(nodes) = self.evaluate_expr(part, current.as_ref(), options, token)?
-                    else {
-                        return Ok(None);
-                    };
-                    current = Some(nodes);
-                }
-            }
+                _ => self.evaluate_expr(part, current.as_ref(), options, token),
+            }?;
+            let Some(nodes) = next else { return Ok(None) };
+            current = Some(nodes);
         }
         Ok(Some(current.expect("at least one part in AND expression")))
     }
@@ -111,7 +101,10 @@ impl SearchCache {
             if token.is_cancelled().is_none() {
                 return Ok(None);
             }
-            for index in nodes {
+            for (i, index) in nodes.into_iter().enumerate() {
+                if token.is_cancelled_sparse(i).is_none() {
+                    return Ok(None);
+                }
                 if seen.insert(index) {
                     result.push(index);
                 }
@@ -123,21 +116,17 @@ impl SearchCache {
     fn evaluate_not(
         &mut self,
         inner: &Expr,
-        base: Option<&Vec<SlabIndex>>,
+        base: Option<Vec<SlabIndex>>,
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
-        let Some(mut universe) = self.nodes_from_base_ref(base, token) else {
+        let Some(negated) = self.evaluate_expr(inner, base.as_ref(), options, token)? else {
             return Ok(None);
         };
-        if let Some(negated) = self.evaluate_expr(inner, base, options, token)? {
-            if difference_in_place(&mut universe, &negated, token).is_none() {
-                return Ok(None);
-            }
-        } else {
+        let Some(mut universe) = self.nodes_from_base(base, token) else {
             return Ok(None);
-        }
-        Ok(Some(universe))
+        };
+        Ok(difference_in_place(&mut universe, &negated, token).map(|_| universe))
     }
 
     fn evaluate_term(
@@ -225,7 +214,12 @@ impl SearchCache {
         matcher: &SegmentMatcherConcrete,
         base: &[SlabIndex],
     ) -> bool {
-        base.len() <= self.name_index.len()
+        // The dictionary visits one key for all namesakes in canonical order.
+        // Restrict per-ID lookups and order restoration to a small scope:
+        // one worker's share of the dictionary, or a chunk on tiny indexes.
+        let names = self.name_index.len();
+        base.len() <= names
+            && base.len() <= names.div_ceil(rayon::current_num_threads()).max(FILTER_CHUNK)
             && !matches!(
                 matcher,
                 SegmentMatcherConcrete::Plain {
@@ -235,41 +229,51 @@ impl SearchCache {
             )
     }
 
-    /// Match only scoped names, then restore the global evaluator's name/path
-    /// order using the existing per-name postings. Never read filesystem metadata.
+    /// Match a small scope. Name filters already produce dictionary order, but
+    /// directory traversals and unions can present arbitrary (even repeated) IDs.
     fn match_candidates(
         &self,
         matcher: &SegmentMatcherConcrete,
         base: &[SlabIndex],
         token: CancellationToken,
     ) -> Option<Vec<SlabIndex>> {
-        token.is_cancelled()?;
-        let mut names = Vec::new();
-        let mut candidates = NodeSet::default();
-        for (i, &index) in base.iter().enumerate() {
-            token.is_cancelled_sparse(i)?;
-            let name = self.file_nodes[index].name();
-            if matcher.matches(name) {
-                candidates.insert(index);
-                names.push(name);
-            }
+        let mut nodes = self.narrow_names(base, matcher, SegmentMatcherConcrete::matches, token)?;
+        let key = |&id: &SlabIndex| self.file_nodes[id].name();
+        if nodes.is_sorted_by(|a, b| key(a) < key(b)) {
+            return token.is_cancelled().map(|_| nodes);
         }
-        names.sort_unstable();
-        names.dedup();
-        let mut nodes = Vec::new();
-        let mut visited = 0;
-        for (i, name) in names.into_iter().enumerate() {
-            token.is_cancelled_sparse(i)?;
-            if let Some(indices) = self.name_index.get(name) {
-                for &index in indices.iter() {
-                    token.is_cancelled_sparse(visited)?;
-                    visited += 1;
-                    if candidates.contains(index) {
-                        nodes.push(index);
+        // A unique name can keep its ID directly. Only tied groups need to
+        // recover canonical path order from their postings. Compact in place:
+        // an intersection can never write more IDs than its input group.
+        nodes.sort_unstable_by_key(key);
+        let mut selected = NodeSet::default();
+        let mut start = 0;
+        let mut written = 0;
+        while start < nodes.len() {
+            token.is_cancelled()?;
+            let name = key(&nodes[start]);
+            let mut end = start + 1;
+            while end < nodes.len() && key(&nodes[end]) == name {
+                end += 1;
+            }
+            if end == start + 1 {
+                nodes[written] = nodes[start];
+                written += 1;
+            } else if let Some(group) = self.name_index.get(name) {
+                for &id in &nodes[start..end] {
+                    selected.insert(id);
+                }
+                for (i, &id) in group.iter().enumerate() {
+                    token.is_cancelled_sparse(i)?;
+                    if selected.remove(id) {
+                        nodes[written] = id;
+                        written += 1;
                     }
                 }
             }
+            start = end;
         }
+        nodes.truncate(written);
         token.is_cancelled()?;
         Some(nodes)
     }
@@ -495,6 +499,7 @@ impl SearchCache {
         Some(matches.into_iter().map(|(_, index)| index).collect())
     }
 
+    #[cfg(test)]
     fn evaluate_regex(
         &self,
         pattern: &str,
@@ -514,22 +519,9 @@ impl SearchCache {
         options: SearchOptions,
         token: CancellationToken,
     ) -> Result<Option<Vec<SlabIndex>>> {
-        if let Some(base) = base
-            && base.len() <= self.name_index.len()
-        {
-            let concrete = crate::segment::build_regex_matcher(pattern, options)
-                .map_err(|err| anyhow!("Invalid regex pattern: {err}"))?;
-            return Ok(self.match_candidates(&concrete, base, token));
-        }
-        let Some(mut nodes) = self.evaluate_regex(pattern, options, token)? else {
-            return Ok(None);
-        };
-        if let Some(base) = base
-            && intersect_in_place(&mut nodes, base, token).is_none()
-        {
-            return Ok(None);
-        }
-        Ok(Some(nodes))
+        let concrete = crate::segment::build_regex_matcher(pattern, options)
+            .map_err(|err| anyhow!("Invalid regex pattern: {err}"))?;
+        Ok(self.match_scoped_segments(&[SegmentMatcher::Concrete(concrete)], base, token))
     }
 
     fn evaluate_filter(
@@ -996,17 +988,6 @@ impl SearchCache {
     ) -> Option<Vec<SlabIndex>> {
         match base {
             Some(nodes) => Some(nodes),
-            None => self.search_empty(token),
-        }
-    }
-
-    fn nodes_from_base_ref(
-        &self,
-        base: Option<&Vec<SlabIndex>>,
-        token: CancellationToken,
-    ) -> Option<Vec<SlabIndex>> {
-        match base {
-            Some(nodes) => Some(nodes.clone()),
             None => self.search_empty(token),
         }
     }
@@ -1608,29 +1589,50 @@ const FILTER_CHUNK: usize = 16 * 1024;
 /// Keeps the nodes `predicate` accepts, in order, checking chunks in parallel.
 /// The predicate must only read the index; filters needing metadata load it first.
 fn filter_nodes(
-    nodes: Vec<SlabIndex>,
+    mut nodes: Vec<SlabIndex>,
     token: CancellationToken,
     predicate: impl Fn(SlabIndex) -> bool + Sync,
 ) -> Option<Vec<SlabIndex>> {
-    let keep = |chunk: &[SlabIndex]| -> Option<Vec<SlabIndex>> {
-        token.is_cancelled()?;
-        Some(
-            chunk
-                .iter()
-                .copied()
-                .filter(|&index| predicate(index))
-                .collect(),
-        )
+    // Compact each disjoint slice in place, then join the surviving prefixes
+    // in input order. Workers return counts, not a second copy of the IDs.
+    let compact = |chunk: &mut [SlabIndex]| -> Option<usize> {
+        let mut taken = 0;
+        for i in 0..chunk.len() {
+            // Some predicates perform a blocking filesystem or Spotlight
+            // lookup. A cancelled search must not start the next lookup.
+            token.is_cancelled()?;
+            let id = chunk[i];
+            if predicate(id) {
+                chunk[taken] = id;
+                taken += 1;
+            }
+        }
+        Some(taken)
     };
-    if nodes.len() <= FILTER_CHUNK {
-        return keep(&nodes);
+    let retained = if nodes.len() <= FILTER_CHUNK {
+        compact(&mut nodes)?
+    } else {
+        let counts: Vec<_> = nodes.par_chunks_mut(FILTER_CHUNK).map(compact).collect();
+        let mut total = 0;
+        for (i, count) in counts.into_iter().enumerate() {
+            token.is_cancelled()?;
+            let count = count?;
+            let start = i * FILTER_CHUNK;
+            if total != start {
+                nodes.copy_within(start..start + count, total);
+            }
+            total += count;
+        }
+        total
+    };
+    token.is_cancelled()?;
+    nodes.truncate(retained);
+    // Keep small refinements eligible for the bounded prefix cache, and
+    // release space from a formerly broad match before retaining the results.
+    if nodes.capacity() > retained * 2 || retained <= FILTER_CHUNK {
+        nodes.shrink_to_fit();
     }
-    let parts: Vec<Option<Vec<SlabIndex>>> = nodes.par_chunks(FILTER_CHUNK).map(keep).collect();
-    let mut filtered = Vec::with_capacity(parts.iter().flatten().map(Vec::len).sum());
-    for part in parts {
-        filtered.extend(part?);
-    }
-    Some(filtered)
+    Some(nodes)
 }
 
 fn intersect_in_place(

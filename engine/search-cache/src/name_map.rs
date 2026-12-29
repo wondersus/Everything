@@ -71,9 +71,7 @@ impl Block {
     pub(crate) fn required_pairs(text: &str, insensitive: bool) -> Vec<usize> {
         // Only use pairs with identical bytes after ASCII folding. Unicode
         // simple folding also matches K and S to the Kelvin sign and long s.
-        let ascii_or_han = text
-            .chars()
-            .all(|c| c.is_ascii() || ('一'..='鿿').contains(&c));
+        let ascii_or_han = crate::segment::is_ascii_or_han(text);
         text.as_bytes()
             .windows(2)
             .filter(|pair| {

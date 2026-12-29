@@ -5,17 +5,18 @@ mod ipc;
 mod live;
 mod logging;
 mod metadata;
+mod page;
+pub use page::{RowView, cn_rows, cn_visit_rows};
 pub mod profile;
 mod private_watch;
 mod sort;
 
 pub use ipc::{cn_ipc_bind, cn_ipc_start};
-pub use live::{cn_checkpoint, cn_poll, cn_scan, cn_scan_request_new, cn_watch};
+pub use live::{cn_checkpoint, cn_poll, cn_scan, cn_scan_request_new, cn_watch, cn_watch_visible};
 
 use search_cache::{FUZZY, SearchCache, SearchOptions, SlabIndex, read_cache_with_format};
 use search_cancel::CancellationToken;
-use serde::Serialize;
-use serde_json::{Number, Value, json};
+use serde_json::{Value, json};
 use std::{
     ffi::{CStr, c_char},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -29,7 +30,6 @@ use std::{
 };
 
 static STOP: AtomicBool = AtomicBool::new(false);
-const MAX_PAGE: usize = 256;
 
 /// Entry point for the bundled CLI, which shares this engine image with the app.
 #[unsafe(no_mangle)]
@@ -59,6 +59,7 @@ struct State {
     root: std::path::PathBuf,
     watcher: Option<everything_mac_sdk::EventWatcher>,
     watch_owner: std::sync::Weak<Mutex<State>>,
+    viewport: private_watch::Viewport,
     event_root: std::path::PathBuf,
     needs_rescan: bool,
     checkpoint: Option<std::path::PathBuf>,
@@ -118,6 +119,7 @@ impl State {
             root: root.clone(),
             event_root: root,
             watch_owner: std::sync::Weak::new(),
+            viewport: Default::default(),
             results: vec![],
             last_literal: None,
             prefixes: vec![],
@@ -541,90 +543,6 @@ pub unsafe extern "C" fn cn_search_ex(
             "search_ms":search_ms, "search_and_sort_ms":search_and_sort_ms, "highlights":highlights,
             "fuzzy_terms":fuzzy_terms}),
         )
-    })
-}
-
-#[derive(Serialize)]
-struct ResultRow {
-    index: usize,
-    id: usize,
-    path: String,
-    size: Option<Number>,
-    allocated_size: Option<i64>,
-    modified: Option<u32>,
-    created: Option<u32>,
-    metadata_loaded: bool,
-    is_directory: bool,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "status", rename_all = "lowercase")]
-enum ResultPage {
-    Ok { generation: u64, rows: Vec<ResultRow> },
-    Stale,
-}
-
-/// # Safety
-/// Engine must be live. Stale generations return status `stale`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn cn_rows(
-    engine: *mut Engine,
-    generation: u64,
-    start: usize,
-    count: usize,
-) -> Buffer {
-    guarded_with(|| {
-        let engine = unsafe { engine.as_ref() }.ok_or("No index loaded")?;
-        let mut state = engine
-            .0
-            .lock()
-            .map_err(|_| "Engine faulted; reopen index")?;
-        if generation != state.generation {
-            return Ok(ResultPage::Stale);
-        }
-        let end = start
-            .saturating_add(count.min(MAX_PAGE))
-            .min(state.results.len());
-        let start = start.min(end);
-        let State { cache, results, .. } = &mut *state;
-        let ids = &results[start..end];
-        let nodes = cache.expand_cached_file_nodes(ids);
-        let rows: Vec<_> = nodes
-            .into_iter()
-            .zip(ids.iter().copied())
-            .enumerate()
-            .map(|(offset, (node, id))| {
-                let metadata = node.metadata.as_ref();
-                let catalog = cache.catalog_entry(id);
-                let (size, allocated_size, is_directory) = match catalog {
-                    Some(row) => (row.size.map(Number::from), None, row.directory),
-                    None => (
-                        metadata.as_ref().map(|m| Number::from(m.size())),
-                        metadata.as_ref().map(|m| m.allocated_size()),
-                        node.metadata.file_type_hint() as u8 == 1,
-                    ),
-                };
-                ResultRow {
-                    index: start + offset,
-                    id: id.get(),
-                    path: match catalog {
-                        Some(entry) => entry.filename.clone(),
-                        None => node.path.into_os_string().into_string()
-                            .unwrap_or_else(|path| path.to_string_lossy().into_owned()),
-                    },
-                    size,
-                    allocated_size,
-                    modified: metadata.as_ref().and_then(|m| m.mtime()).map(|v| v.get()),
-                    created: metadata.as_ref().and_then(|m| m.ctime()).map(|v| v.get()),
-                    metadata_loaded: catalog.is_some() || !node.metadata.is_none(),
-                    is_directory,
-                }
-            })
-            .collect();
-        Ok(ResultPage::Ok { generation, rows })
-    }, |page| match serde_json::to_vec(&page) {
-        Ok(bytes) => buffer_bytes(bytes),
-        Err(error) => buffer(json!({"status":"error", "error":error.to_string()})),
     })
 }
 

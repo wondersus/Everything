@@ -24,7 +24,7 @@
 
 | 入口 | 实现 | 对照时容易漏掉的差异 |
 | --- | --- | --- |
-| 窗口 | [Engine.swift](../../Sources/EverythingMacNative/Engine.swift) → [C 头文件](../../Sources/CNative/include/everything_mac_native.h) → [cn_search_ex](../../bridge/src/lib.rs) | 先核对窗口实际提交的文本、分类、目录与隐藏项。引擎保留上一批已发布结果，连续输入可以沿用候选 |
+| 窗口 | [Engine.swift](../../Sources/EverythingMacNative/Engine.swift) → [NativeIndex.swift](../../Sources/EverythingMacNative/NativeIndex.swift) → [C 头文件](../../Sources/CNative/include/everything_mac_native.h) → [cn_search_ex](../../bridge/src/lib.rs) | 先核对窗口实际提交的文本、分类、目录与隐藏项。引擎保留上一批已发布结果，连续输入可以沿用候选 |
 | `wx --index … search` | [cli.rs](../../bridge/src/cli.rs) 的 `Action::Search` 与 `search_modes` | 打开指定快照或清单。无显式排序时保留求值顺序。重现相关性必须加 `--sort relevance`。`--count` 在排序、偏移和限制之前返回 |
 | `wx live` | [ipc.rs](../../bridge/src/ipc.rs) | 走运行中配置的套接字，提交自身的查询、目录、大小写和分页参数。不能假定它在读取屏幕上的选区、隐藏项和排序。单次最多取 4096 条 |
 | HTTP / ETP | [service/mod.rs](../../bridge/src/service/mod.rs) 和对应协议实现 | 先确认服务实际打开何种索引，再核对协议参数。`sort` 接受的列名与 GUI 枚举不同，协议分页也有自己的约定 |
@@ -247,7 +247,7 @@ NOT  以当前基集或可展示全集为左侧，减去在同一基集内求出
 
 简单单词使用 `rank_single_literal`。先算强度，只有 7 分才加同名目录优先级。已识别且纳入策略的个人目录按桌面、文稿、下载、影片、音乐、图片的顺序查找父节点，只有这些目录的直接子目录获得额外优先级。其他同名目录为 1，非目录为 0。若能解析到 `n` 个获准的标准父目录，它们的直接子目录依次得到 `n + 1` 至 2。只解析到桌面与图片时，两边的同名目录分别是 3 和 2。普通测试目录叫做 `Desktop` 并不会自动得到该待遇。
 
-`FOLDER_SCORES` 取 `PERSONAL_FOLDERS.len() + 2`。1.1.3 有六个标准文件夹，每个强度有八个优先级槽，编码为 `强度 × 8 + 目录优先级`，共 64 种可能。以 `coding` 为例，真实桌面下的 `Coding` 目录在六个父目录均可解析时编码 63，其他普通目录下的同名文件夹为 57，同名文件为 56，`Coding.txt` 为 48。只有先进入候选集的行才参与。`order_literal_results` 以每行一个字节收集等级，统计区间后分配位置，同等级按节点 ID 升序。全体同分时直接排序 ID，省去第二份完整向量。分桶为线性工作量，同分组内部依然有排序成本。
+`FOLDER_SCORES` 取 `PERSONAL_FOLDERS.len() + 2`。1.1.4 有六个标准文件夹，每个强度有八个优先级槽，编码为 `强度 × 8 + 目录优先级`，共 64 种可能。以 `coding` 为例，真实桌面下的 `Coding` 目录在六个父目录均可解析时编码 63，其他普通目录下的同名文件夹为 57，同名文件为 56，`Coding.txt` 为 48。只有先进入候选集的行才参与。`order_literal_results` 以每行一个字节收集等级，统计区间后分配位置，同等级按节点 ID 升序。全体同分时直接排序 ID，省去第二份完整向量。分桶为线性工作量，同分组内部依然有排序成本。
 
 复杂查询使用 `Score { matched_terms, phrase, strength }` 逐字段降序比较，最后按 ID 升序。首先比名字命中的词数，然后比短语强度，再比各词强度之和。顶层为全普通词的 AND 才可拼接空格生成短语，且各词都命中后才算短语强度。相邻节点若共享完全相同的名字引用，可以复用名字分数。数据量超过 16,384 时相关性有分块并行分支。ID 只适合作为这份索引里的确定性平局规则，重新建库后不保证同名项的 ID 沿用。
 
@@ -298,7 +298,7 @@ NOT  以当前基集或可展示全集为左侧，减去在同一基集内求出
 
 [bridge/src/lib.rs](../../bridge/src/lib.rs) 的 `State.results` 保存整份有序 ID。成功查询以新向量替换旧向量，更新 generation，返回 `total`、高亮词和耗时。静态列排序可以在移除隐藏项前完成，相关性和自动目录提升在移除后应用。窗口随后通过 `cn_rows` 请求需要展开的片段。
 
-- `cn_rows` 比较传入代次与引擎当前代次，不等则返回 `stale`。页尾以饱和加法处理，再按单页最多 256 条和总结果数裁剪。请求越过末尾可以成功返回空页，不能把这一页的长度当成新的总结果数。
+- `cn_rows` 与 `cn_visit_rows` 共用 [page.rs](../../bridge/src/page.rs)，比较传入代次与引擎当前代次，不等则返回 `stale`。页尾以饱和加法处理，再按单页最多 256 条和总结果数裁剪。请求越过末尾可以成功返回空页，不能把这一页的长度当成新的总结果数。
 - GUI 常规页长 128。以 257 条为例，正常三页长度为 128、128、1。直接用 C 接口请求 `start=0, count=300` 只能拿到 256 条，下一次应从实际返回条数继续。跨页测试至少记录 127、128、255、256 号行和越界起点。
 - `expand_cached_file_nodes` 只展开已缓存的信息。行内 `index` 是当前顺序的位置，`id` 是槽号，`metadata_loaded` 表示该行已有读取状态或清单记录。它为真仍可能没有可用的时间或大小。将未知值展示为空时，不能把补充元数据的回调无条件写入同一行号。参见 [RowMetadata.swift](../../Sources/EverythingMacNative/RowMetadata.swift)。
 - 选区跨排序、删除和重建时，用 `SearchCache::node_identity`、`is_current` 和缓存实例核实节点。槽号删除时 `SlotGenerations` 按需分配每页 1024 个计数的页并增加槽位代次。另一个缓存实例即便碰巧有相同的槽号和计数，也不能承接原文件动作。表格处理见 [ResultsTable.swift](../../Sources/EverythingMacNative/ResultsTable.swift)。

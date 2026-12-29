@@ -44,8 +44,15 @@ pub(crate) enum SegmentMatcherConcrete {
     FoldedRegex(Regex),
 }
 
+/// This subset needs no canonical normalization, and a comparison within
+/// the subset can fold just ASCII. Compatibility ideographs and other blocks
+/// still use the Unicode implementation.
+pub(crate) fn is_ascii_or_han(value: &str) -> bool {
+    value.is_ascii() || value.chars().all(|c| c.is_ascii() || ('一'..='鿿').contains(&c))
+}
+
 pub(crate) fn is_normalization_inert(value: &str) -> bool {
-    value.is_ascii()
+    is_ascii_or_han(value)
         || (matches!(is_nfc_quick(value.chars()), IsNormalized::Yes)
             && matches!(is_nfd_quick(value.chars()), IsNormalized::Yes))
 }
@@ -214,7 +221,7 @@ fn concrete_regex_pattern(kind: SegmentKind, value: &str, is_wildcard: bool) -> 
 }
 
 pub(crate) fn decomposed_name(name: &str) -> Cow<'_, str> {
-    if matches!(is_nfd_quick(name.chars()), IsNormalized::Yes) {
+    if is_ascii_or_han(name) || matches!(is_nfd_quick(name.chars()), IsNormalized::Yes) {
         Cow::Borrowed(name)
     } else {
         Cow::Owned(name.nfd().collect())

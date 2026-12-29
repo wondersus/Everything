@@ -3,6 +3,15 @@ import CNative
 import Darwin
 import SwiftUI
 
+func confirmDiscardIndex(_ error: Error) -> Bool {
+  let alert = NSAlert()
+  alert.messageText = "无法保存本机索引"
+  alert.informativeText = error.localizedDescription + "\n\n继续使用可在下次退出时重试。直接退出会丢失尚未保存的索引更新，原有文件不受影响。"
+  alert.addButton(withTitle: "继续使用")
+  alert.addButton(withTitle: "不保存并退出").hasDestructiveAction = true
+  return alert.runModal() == .alertSecondButtonReturn
+}
+
 @available(macOS 14, *)
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let diskAccessReminder = FullDiskAccessReminder()
@@ -273,17 +282,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The existing window is shown; SwiftUI must not open another one.
     return window == nil
   }
+  // A single SwiftUI Window can request termination even after orderOut.
+  // Keep live indexing and the shortcut available until an explicit quit.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard started, !model.closeFinished else { return .terminateNow }
-    model.close { error in
-      if let error = error {
-        let alert = NSAlert()
-        alert.messageText = "无法保存本机索引"
-        alert.informativeText = error.localizedDescription
-        alert.runModal()
-      }
+    model.close(discardOnFailure: confirmDiscardIndex) { error in
+      if error != nil { self.showWindow() }
       self.featureCheck?.didFinishTermination(error)
-      NSApp.reply(toApplicationShouldTerminate: true)
+      sender.reply(toApplicationShouldTerminate: error == nil)
     }
     return .terminateLater
   }

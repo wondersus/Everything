@@ -5,21 +5,6 @@ import SwiftUI
 import ServiceManagement
 import UniformTypeIdentifiers
 
-// The classic AppKit window uses the same saved keys without SwiftUI Observation.
-enum SavedSearchSort {
-  static let columns = [
-    "Name": "filename", "Path": "fullPath", "Size": "logicalSize", "Modified": "mtime", "Created": "ctime",
-  ]
-  static let relevance = "relevance"
-
-  static func key(in values: [String: Any]) -> String {
-    guard let key = values["sortKey"] as? String else { return relevance }
-    // An empty key is an explicit choice to use automatic order.
-    if key.isEmpty || key == relevance || key == "size" || columns.values.contains(key) { return key }
-    return relevance
-  }
-}
-
 @available(macOS 14, *)
 @Observable final class Preferences {
   static let directory = AppProfile.directory
@@ -249,10 +234,6 @@ enum SavedSearchSort {
     terminal = terminalPath
   }
 }
-func messageError(_ message: String) -> NSError {
-  NSError(domain: "EverythingMacNative", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
-}
-
 // Keep the native Settings toolbar, but let controls own their styles instead
 // of inheriting the compact in-row appearance of a grouped Form.
 @available(macOS 14, *)

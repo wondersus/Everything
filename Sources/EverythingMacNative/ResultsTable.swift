@@ -3,19 +3,20 @@ import SwiftUI
 
 fileprivate enum ResultCellContent: Equatable {
   case loading
-  case name(path: String, directory: Bool, highlights: [String], sensitive: Bool, fuzzy: FuzzyHighlights)
-  case path(String, highlights: [String], sensitive: Bool)
+  case name(path: String, directory: Bool, highlights: [String], sensitive: Bool, fuzzy: FuzzyHighlights, offline: Bool)
+  case path(String, highlights: [String], sensitive: Bool, root: String, offline: Bool)
   case size(Int64?)
   case date(UInt32?)
 
-  init(_ item: Row?, column: String, highlights: [String], sensitive: Bool, offline: Bool, fuzzy: FuzzyHighlights) {
+  init(_ item: Row?, column: String, highlights: [String], sensitive: Bool, offline: Bool,
+    fuzzy: FuzzyHighlights, root: String) {
     guard let item else { self = .loading; return }
     switch column {
     case "Name":
-      self = .name(path: item.path, directory: item.is_directory, highlights: highlights, sensitive: sensitive, fuzzy: fuzzy)
+      self = .name(path: item.path, directory: item.is_directory, highlights: highlights,
+        sensitive: sensitive, fuzzy: fuzzy, offline: offline)
     case "Path":
-      let parent = DisplayPath.parent(item.path, offline: offline)
-      self = .path(parent, highlights: highlights, sensitive: sensitive)
+      self = .path(item.path, highlights: highlights, sensitive: sensitive, root: root, offline: offline)
     case "Size": self = .size(item.is_directory ? nil : item.size)
     case "Created": self = .date(item.created)
     default: self = .date(item.modified)
@@ -186,12 +187,131 @@ final class ResultCell: NSTableCellView {
     }
   }
   var representedPath: String? {
-    if case let .name(path, _, _, _, _) = content { return path }
+    if case let .name(path, _, _, _, _, _) = content { return path }
     return identifier?.rawValue == "Name" ? textField?.toolTip : nil
   }
 }
 
+/// One binding contract for the AppKit window and the SwiftUI table host.
+final class ResultRenderer {
+  weak var table: NSTableView?
+  private let rowAt: (Int) -> Row?
+  private let icons = FileIcons()
+
+  init(table: NSTableView?, rowAt: @escaping (Int) -> Row?) {
+    self.table = table
+    self.rowAt = rowAt
+  }
+
+  // Resolved selection paths remain authoritative after cache eviction. An
+  // explicit directory hint avoids probing thousands of paths on the main thread.
+  func dragItems(paths: [String], indices: IndexSet, origin: NSPoint) -> [NSDraggingItem] {
+    guard paths.count == indices.count, !paths.contains("") else { return [] }
+    let frame = NSRect(origin: origin, size: NSSize(width: 24, height: 24))
+    return zip(indices, paths).map { index, path in
+      let row = rowAt(index)
+      let directory = row?.path == path && row?.is_directory == true
+      let url = URL(fileURLWithPath: path, isDirectory: directory)
+      let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+      item.setDraggingFrame(frame, contents: directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
+      return item
+    }
+  }
+
+  @discardableResult
+  func configure(_ cell: ResultCell, row item: Row?, column: NSUserInterfaceItemIdentifier,
+    highlights: [String], sensitive: Bool, fuzzy: FuzzyHighlights, root: String, offline: Bool) -> Bool {
+    let content = ResultCellContent(item, column: column.rawValue, highlights: highlights,
+      sensitive: sensitive, offline: offline, fuzzy: fuzzy, root: root)
+    let changed = cell.content != content
+    if case .name = content, let item, changed || cell.awaitingIcon {
+      icon(item, offline: offline, cell: cell)
+    }
+    guard changed, let label = cell.textField else { return false }
+    cell.content = content
+    switch content {
+    case .loading:
+      if column.rawValue == "Modified" || column.rawValue == "Created" {
+        cell.setDate(nil, formatter: Self.dates)
+      }
+      label.toolTip = nil
+      cell.awaitingIcon = false
+      cell.imageView?.image = nil
+      label.stringValue = column.rawValue == "Name" ? "正在载入…" : ""
+    case let .name(path, _, highlights, sensitive, fuzzy, offline):
+      label.toolTip = path
+      cell.setText(label, DisplayPath.name(path, offline: offline),
+        highlights: highlights, sensitive: sensitive, fuzzy: fuzzy)
+    case let .path(path, highlights, sensitive, root, offline):
+      let parent = DisplayPath.parent(path, offline: offline)
+      let display = DisplayPath.readable(parent, root: root, offline: offline)
+      label.toolTip = parent
+      cell.setText(label, display, highlights: highlights, sensitive: sensitive)
+    case let .size(bytes):
+      let text = bytes.map(Self.sizes.string(fromByteCount:)) ?? "—"
+      if label.stringValue != text { label.stringValue = text }
+    case let .date(time):
+      cell.setDate(time, formatter: Self.dates)
+    }
+    return true
+  }
+  private static let sizes: ByteCountFormatter = {
+    let formatter = ByteCountFormatter()
+    formatter.countStyle = .file
+    return formatter
+  }()
+  private static let dates: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .short
+    formatter.timeStyle = .short
+    return formatter
+  }()
+  private func icon(_ row: Row, offline: Bool, cell: ResultCell) {
+    let ready = icons.image(row, offline: offline) { [weak self] in self?.iconLoaded() }
+    cell.awaitingIcon = ready == nil
+    let image = ready ?? (row.is_directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
+    if cell.imageView?.image !== image { cell.imageView?.image = image }
+  }
+  private var iconRefreshScheduled = false
+  /// Icon services often finish a whole viewport at once. Revisit bound names once per turn.
+  private func iconLoaded() {
+    guard !iconRefreshScheduled else { return }
+    iconRefreshScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.iconRefreshScheduled = false
+      guard let table = self.table else { return }
+      let column = table.column(withIdentifier: .init("Name"))
+      guard column >= 0 else { return }
+      // AppKit can promote a prefetched row without calling the data source again.
+      table.enumerateAvailableRowViews { view, index in
+        guard let cell = view.view(atColumn: column) as? ResultCell, cell.awaitingIcon,
+          case let .name(path, directory, _, _, _, offline) = cell.content,
+          let row = self.rowAt(index), row.path == path, row.is_directory == directory
+        else { return }
+        self.icon(row, offline: offline, cell: cell)
+      }
+    }
+  }
+}
+
 final class ResultsView: NSTableView {
+  /// Returns true if AppKit will rebind all visible cells on its own.
+  @discardableResult
+  func updateRowCount(_ newCount: Int) -> Bool {
+    let oldCount = numberOfRows
+    guard oldCount != newCount else { return false }
+    // Preserve bound cells for ordinary edits. AppKit's row-count notification
+    // walks deleted indices much more slowly than appended ones. Cap each side
+    // independently, then pay only for a fresh viewport on very large changes.
+    if oldCount > 0, newCount > 0, (-98_304...262_144).contains(newCount - oldCount) {
+      noteNumberOfRowsChanged()
+      return false
+    }
+    reloadData()
+    return true
+  }
+
   var firstDraw: ((UInt64) -> Void)?
   var resultGeneration: UInt64 = 0
   var fileAction: ((String) -> Void)?
@@ -237,12 +357,18 @@ final class ResultsView: NSTableView {
   /// The file action for a key press in the results. Command-Shift-C and the menu's
   /// Option-Command-C both copy paths, even when that menu item is disabled.
   static func fileCommand(for event: NSEvent) -> String? {
-    let flags = event.modifierFlags
-    if flags.contains(.command), let key = event.charactersIgnoringModifiers?.lowercased() {
-      let paths = flags.contains(.shift) || flags.contains(.option)
-      return ["o": "open", "r": "reveal", "c": paths ? "paths" : "copy"][key]
+    let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+    if flags.contains(.control) { return nil }
+    if flags.contains(.command) {
+      let key = event.charactersIgnoringModifiers?.lowercased()
+      if key == "c" { return flags == .command ? "copy" : "paths" }
+      // Disabled Open Index and Rescan commands must not fall through to file actions.
+      guard flags == .command else { return nil }
+      if key == "o" { return "open" }
+      if key == "r" { return "reveal" }
+      return nil
     }
-    guard flags.intersection([.command, .option, .control]).isEmpty else { return nil }
+    guard !flags.contains(.option) else { return nil }
     if (event.keyCode == 36 || event.keyCode == 76) && !flags.contains(.shift) { return "open" }
     return [UInt16(49): "preview", 120: "rename", 100: "trash", 101: "terminal"][event.keyCode]
   }
@@ -365,6 +491,7 @@ struct ResultsTable: NSViewRepresentable {
     scroll.hasVerticalScroller = true
     scroll.hasHorizontalScroller = true
     context.coordinator.table = table
+    context.coordinator.renderer.table = table
     model.actions.preview.table = table
     context.coordinator.updateSortIndicator()
     scroll.contentView.postsFrameChangedNotifications = true
@@ -399,7 +526,7 @@ struct ResultsTable: NSViewRepresentable {
     weak var table: ResultsView?
     var generation: UInt64 = 0
     var revision: UInt64 = .max
-    let icons = FileIcons()
+    let renderer: ResultRenderer
     let actions: FileActions
     var suppressSelection = false
     private var lastViewport = NSRange(location: NSNotFound, length: 0)
@@ -415,16 +542,15 @@ struct ResultsTable: NSViewRepresentable {
         if let table = self.table { self.model.ensureViewport(table.rows(in: table.visibleRect)) }
       }
     }
-    func visibleRowsChanged() {
+    func visibleRowsChanged(_ measured: NSRange? = nil) {
       guard let table else { return }
-      let range = table.rows(in: table.visibleRect)
+      let range = measured ?? table.rows(in: table.visibleRect)
       guard range.location != NSNotFound,
         range != lastViewport || viewportGeneration != model.displayedGeneration else { return }
       lastViewport = range
       viewportGeneration = model.displayedGeneration
-      model.visibleStart = range.location
-      model.loadVisibleMetadata(range)
       model.ensureViewport(range)
+      model.scheduleVisibleMetadata()
     }
     var scrollObserver: NSObjectProtocol?
     var resizeObserver: NSObjectProtocol?
@@ -470,6 +596,7 @@ struct ResultsTable: NSViewRepresentable {
     init(_ model: Model) {
       self.model = model
       actions = model.actions
+      renderer = ResultRenderer(table: nil) { [weak model] in model?.rows[$0] }
     }
     deinit {
       if let observer = scrollObserver { NotificationCenter.default.removeObserver(observer) }
@@ -488,26 +615,7 @@ struct ResultsTable: NSViewRepresentable {
       if replaced && !model.backgroundResult && table.selectedRow >= 0 { table.deselectAll(nil) }
       let oldCount = table.numberOfRows
       var redrawTable = !model.backgroundResult || oldCount != model.total
-      var reloaded = false
-      if oldCount != model.total {
-        // AppKit's row-count notification enumerates each removed index. A fresh binding
-        // of one viewport costs less than millions of individual insertions or deletions.
-        let viewportRows = max(1, table.rows(in: table.visibleRect).length)
-        if abs(oldCount - model.total) > max(128, viewportRows * 4) {
-          table.reloadData()
-          reloaded = true
-        } else {
-          NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0
-            context.allowsImplicitAnimation = false
-            if oldCount < model.total {
-              table.insertRows(at: IndexSet(integersIn: oldCount..<model.total), withAnimation: [])
-            } else {
-              table.removeRows(at: IndexSet(integersIn: model.total..<oldCount), withAnimation: [])
-            }
-          }
-        }
-      }
+      let reloaded = table.updateRowCount(model.total)
       if replaced && !model.backgroundResult && model.total > 0 && table.visibleRect.minY > 0 {
         table.scrollRowToVisible(0)
       }
@@ -553,8 +661,7 @@ struct ResultsTable: NSViewRepresentable {
       let range = table.rows(in: viewport)
       guard range.location != NSNotFound && range.location < model.total else { return .null }
       let visible = range.location..<min(NSMaxRange(range), model.total)
-      model.loadVisibleMetadata(range)
-      model.ensureViewport(range)
+      visibleRowsChanged(range)
       // Check prefetched cells too: AppKit can scroll them into view without
       // asking its delegate for a new view.
       var damage = NSRect.null
@@ -589,75 +696,8 @@ struct ResultsTable: NSViewRepresentable {
       // A rapid scroll can configure four columns for each missing row in the same turn.
       // Resolve the latest viewport once after AppKit has finished laying it out.
       if item == nil { scheduleViewportPages() }
-      let content = ResultCellContent(item, column: column.rawValue, highlights: model.highlights,
-        sensitive: model.displayedSensitive, offline: model.offlineCatalog, fuzzy: model.fuzzyHighlights)
-      let changed = cell.content != content
-      if case .name = content, let item, changed || cell.awaitingIcon {
-        icon(item, cell: cell)
-      }
-      guard changed, let label = cell.textField else { return false }
-      cell.content = content
-      switch content {
-      case .loading:
-        if column.rawValue == "Modified" || column.rawValue == "Created" {
-          cell.setDate(nil, formatter: Self.dates)
-        }
-        label.toolTip = nil
-        cell.awaitingIcon = false
-        cell.imageView?.image = nil
-        label.stringValue = column.rawValue == "Name" ? "正在载入…" : ""
-      case let .name(path, _, highlights, sensitive, fuzzy):
-        label.toolTip = path
-        cell.setText(label, DisplayPath.name(path, offline: model.offlineCatalog),
-          highlights: highlights, sensitive: sensitive, fuzzy: fuzzy)
-      case let .path(parent, highlights, sensitive):
-        let display = DisplayPath.readable(parent, root: model.root, offline: model.offlineCatalog)
-        label.toolTip = parent
-        cell.setText(label, display, highlights: highlights, sensitive: sensitive)
-      case let .size(bytes):
-        let text = bytes.map(Self.sizes.string(fromByteCount:)) ?? "—"
-        if label.stringValue != text { label.stringValue = text }
-      case let .date(time):
-        cell.setDate(time, formatter: Self.dates)
-      }
-      return true
-    }
-    static let sizes: ByteCountFormatter = {
-      let formatter = ByteCountFormatter()
-      formatter.countStyle = .file
-      return formatter
-    }()
-    static let dates: DateFormatter = {
-      let formatter = DateFormatter()
-      formatter.dateStyle = .short
-      formatter.timeStyle = .short
-      return formatter
-    }()
-    private func icon(_ row: Row, cell: ResultCell) {
-      let ready = icons.image(row, offline: model.offlineCatalog) { [weak self] in self?.iconLoaded() }
-      cell.awaitingIcon = ready == nil
-      let image = ready ?? (row.is_directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
-      if cell.imageView?.image !== image { cell.imageView?.image = image }
-    }
-    private var iconRefreshScheduled = false
-    /// Icon services often finish a whole viewport at once. Revisit visible names once per turn.
-    private func iconLoaded() {
-      guard !iconRefreshScheduled else { return }
-      iconRefreshScheduled = true
-      DispatchQueue.main.async { [weak self] in
-        guard let self else { return }
-        self.iconRefreshScheduled = false
-        guard let table = self.table else { return }
-        let column = table.column(withIdentifier: .init("Name"))
-        let range = table.rows(in: table.visibleRect)
-        guard column >= 0, range.location != NSNotFound else { return }
-        for index in range.location..<NSMaxRange(range) {
-          guard let cell = table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell,
-            cell.awaitingIcon, let row = self.model.rows[index], cell.representedPath == row.path
-          else { continue }
-          self.icon(row, cell: cell)
-        }
-      }
+      return renderer.configure(cell, row: item, column: column, highlights: model.highlights,
+        sensitive: model.displayedSensitive, fuzzy: model.fuzzyHighlights, root: model.root, offline: model.offlineCatalog)
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
       guard !suppressSelection, let table = table else { return }
@@ -710,7 +750,8 @@ struct ResultsTable: NSViewRepresentable {
     func canDrag(
       _ tableView: NSTableView, indices rowIndexes: IndexSet, point mouseDownPoint: NSPoint
     ) -> Bool {
-      guard !model.offlineCatalog, !rowIndexes.isEmpty, generation == model.displayedGeneration else { return false }
+      guard !model.offlineCatalog, model.rowsBelongToCurrentIndex,
+        !rowIndexes.isEmpty, generation == model.displayedGeneration else { return false }
       if rowIndexes.allSatisfy({ model.rows[$0] != nil }) { return true }
       guard let event = NSApp.currentEvent, rowIndexes == tableView.selectedRowIndexes else { return false }
       let ticket = generation
@@ -719,13 +760,8 @@ struct ResultsTable: NSViewRepresentable {
           self.generation == ticket, !self.model.offlineCatalog,
           table.selectedRowIndexes == rowIndexes, paths.count == rowIndexes.count
         else { return }
-        let items = paths.map { path -> NSDraggingItem in
-          let item = NSDraggingItem(pasteboardWriter: fileURL(path) as NSURL)
-          item.setDraggingFrame(
-            NSRect(origin: mouseDownPoint, size: NSSize(width: 24, height: 24)),
-            contents: NSImage(systemSymbolName: "doc", accessibilityDescription: nil))
-          return item
-        }
+        let items = self.renderer.dragItems(paths: paths, indices: rowIndexes, origin: mouseDownPoint)
+        guard !items.isEmpty else { return }
         table.beginDraggingSession(with: items, event: event, source: self)
       }
       return false
@@ -736,7 +772,8 @@ struct ResultsTable: NSViewRepresentable {
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int)
       -> NSPasteboardWriting?
     {
-      guard !model.offlineCatalog, generation == model.displayedGeneration, let row = model.rows[row] else { return nil }
+      guard !model.offlineCatalog, model.rowsBelongToCurrentIndex,
+        generation == model.displayedGeneration, let row = model.rows[row] else { return nil }
       return URL(fileURLWithPath: row.path, isDirectory: row.is_directory) as NSURL
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -752,6 +789,7 @@ struct ResultsTable: NSViewRepresentable {
         col.isHidden.toggle(); sender.state = col.isHidden ? .off : .on
         fitColumns(reset: true)
         model.prefs.hiddenColumns = table.tableColumns.filter(\.isHidden).map { $0.identifier.rawValue }
+        model.scheduleVisibleMetadata()
         saveTablePreferences()
       } else if action == "density", let table {
         let compact = table.rowHeight >= 30
@@ -776,7 +814,7 @@ struct ResultsTable: NSViewRepresentable {
         action == "up" ? max(0, table.selectedRow - 1) : min(model.total - 1, table.selectedRow + 1)
       table.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
       table.scrollRowToVisible(next)
-      model.ensure(next)
+      model.ensureViewport(table.rows(in: table.visibleRect))
       table.window?.makeFirstResponder(table)
     }
   }

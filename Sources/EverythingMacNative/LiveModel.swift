@@ -1,30 +1,6 @@
 import AppKit
 import CNative
 
-struct FileEvent: Decodable {
-  private static let actionNames: [Substring: String] = [
-    "ItemCreated": "新建", "ItemRemoved": "删除", "ItemRenamed": "重命名", "ItemModified": "修改",
-  ]
-  let path: String
-  let flags: String
-  let action: String
-  let time: Double
-  let name: String
-  let folder: String
-  enum CodingKeys: String, CodingKey { case path, flags, time }
-  init(from decoder: Decoder) throws {
-    let values = try decoder.container(keyedBy: CodingKeys.self)
-    path = try values.decode(String.self, forKey: .path)
-    flags = try values.decode(String.self, forKey: .flags)
-    let actions = flags.split { !$0.isLetter }.compactMap { Self.actionNames[$0] }
-    action = actions.isEmpty ? flags : actions.joined(separator: "、")
-    time = try values.decode(Double.self, forKey: .time)
-    // String-only parsing, computed once per event rather than per table render.
-    name = (path as NSString).lastPathComponent
-    folder = (path as NSString).deletingLastPathComponent
-  }
-}
-
 struct EventRow: Identifiable {
   struct ID: Hashable {
     let indexEpoch: UInt64
@@ -33,9 +9,6 @@ struct EventRow: Identifiable {
 
   let id: ID
   let event: FileEvent
-}
-func jsonString<T: Encodable>(_ value: T) -> String {
-  String(data: (try? JSONEncoder().encode(value)) ?? Data("null".utf8), encoding: .utf8)!
 }
 
 @available(macOS 14, *)
@@ -112,7 +85,9 @@ extension Model {
     let includeEvents = activeTab == "events" && shown
     // UInt64.max never matches the engine's count, forcing a first fetch.
     let since = includeEvents ? (eventsFetchedAt ?? .max) : 0
-    engine.perform({ try decode(cn_poll($0, since, includeEvents)) }) { [weak self] result in
+    let viewport = shown && live && activeTab == "files" && rowsBelongToCurrentIndex && total > 0
+      ? visibleRows : nil
+    engine.poll(generation: displayedGeneration, visible: viewport, since: since, includeEvents: includeEvents) { [weak self] result in
       guard let self = self else { return }
       self.polling = false
       guard !self.closed, self.indexEpoch == epoch else { return }
@@ -180,15 +155,14 @@ extension Model {
         }
         if reply.changed == true || scopeChanged { self.refreshPending = true }
         let now = ProcessInfo.processInfo.systemUptime
-        // Backfilled sizes and dates leave the displayed rows valid, and visible rows
-        // load their own metadata. Re-sort or re-filter only when the view uses it:
-        // at most every 10 seconds, and once more when the backfill finishes.
+        // Attribute-only events keep row IDs valid. Re-sort or re-filter only
+        // if this query needs it, coalescing bulk backfill separately from edits.
         if reply.metadata_changed == true && self.displayDependsOnMetadata {
           self.metadataRefreshPending = true
         }
-        let backfillFinished = self.metadataIndexing && reply.metadata_indexing != true
         self.metadataIndexing = reply.metadata_indexing == true
-        if self.metadataRefreshPending && (backfillFinished || now - self.lastRefresh > 10) {
+        if self.metadataRefreshPending && SearchState.refreshDue(
+          after: now - max(self.lastRefresh, self.submittedAt), backfilling: self.metadataIndexing) {
           self.metadataRefreshPending = false
           self.refreshPending = true
         }
@@ -203,7 +177,7 @@ extension Model {
           self.refreshVisibleRows()
         }
         if self.refreshPending && self.debounceWork == nil && !self.searching
-          && (scopeChanged || (shown && now - self.lastRefresh > 1))
+          && (scopeChanged || (shown && SearchState.refreshDue(after: now - self.lastRefresh)))
         {
           self.refreshPending = false
           self.lastRefresh = now
@@ -242,14 +216,9 @@ extension Model {
   /// Seconds between idle saves: a fresh scan is saved soon; later changes are
   /// replayed from FSEvents after a restart, so saving rarely avoids stalls.
   var checkpointInterval: Double { snapshotDate == "Not saved yet" ? 60 : 600 }
-  /// Sorting or filtering by size or date, whose results change as metadata is indexed.
   var displayDependsOnMetadata: Bool {
-    ["logicalSize", "size", "mtime", "ctime"].contains(sortKey)
-      || query.range(of: Self.metadataFilter, options: .regularExpression) != nil
-      || directory.range(of: Self.metadataFilter, options: .regularExpression) != nil
+    SearchState.dependsOnMetadata(query: query, directory: directory, collection: collection, sortKey: sortKey)
   }
-  static let metadataFilter =
-    #"(?i)\b(size|dm|datemodified|dc|datecreated):"#
   /// Drops files the app itself just removed from the index and refreshes at once,
   /// rather than waiting for the filesystem events and the refresh throttle.
   func applyRemovals(_ paths: [String]) {
@@ -371,7 +340,7 @@ extension Model {
         // Messages about the replaced index or its rebuild no longer apply.
         self.error = nil
         // Replies about the replaced index no longer apply.
-        self.indexEpoch &+= 1
+        self.advanceIndexEpoch()
         self.walking = false
         self.scopeUpdating = false
         self.root = reply.root ?? scanRoot
@@ -478,14 +447,7 @@ extension Model {
     let ticket = displayedGeneration
     selectionLoading = true
     selectedPaths = []
-    let ranges = indices.rangeView.map { [$0.lowerBound, $0.upperBound] }
-    let cached = indices.count <= 1024 ? indices.compactMap { rows[$0]?.path } : []
-    let fallback: String = cached.count == indices.count ? jsonString(cached) : "null"
-    engine.perform({ h in
-      try jsonString(ranges).withCString { r in
-        try fallback.withCString { p in try decode(cn_select(h, ticket, r, p)) }
-      }
-    }) { [weak self] result in
+    engine.select(indices, generation: ticket, in: rows) { [weak self] result in
       guard let self = self, !self.closed, self.selectionEpoch == epoch else { return }
       self.selectionLoading = false
       switch result {
@@ -501,6 +463,7 @@ extension Model {
       default:
         self.selectedPaths = []
         self.selectionCount = 0
+        self.refreshPreview()
         self.error = "索引已更新，请重新选择文件。"
       }
     }
@@ -533,24 +496,29 @@ extension Model {
 
   /// A current selection reply already contains up to 128 validated paths.
   /// Resolve again only for larger selections. Explicit opens still revalidate.
-  func refreshPreview() {
-    guard actions.preview.followsSelection, actions.preview.isVisible, !offlineCatalog else { return }
-    if selectionCount == 0 {
-      actions.preview.hide()
-    } else if selectedPaths.count == selectionCount {
-      actions.preview.update(selectedPaths)
+  func refreshPreview(revalidate: Bool = false) {
+    let preview = actions.preview
+    guard preview.followsSelection, preview.active, !selectionLoading else { return }
+    if selectionCount == 0 || offlineCatalog || activeTab != "files" {
+      preview.hide()
+    } else if !revalidate && selectedPaths.count == selectionCount {
+      preview.followSelection(selectedPaths)
     } else {
       let ticket = displayedGeneration
-      resolveSelection(limit: PreviewController.limit) { [weak self] paths in
+      resolveSelection(limit: PreviewController.limit, onFailure: { [weak self] in
         guard let self, self.displayedGeneration == ticket else { return }
-        self.actions.preview.update(paths)
+        self.actions.preview.hide()
+      }) { [weak self] paths in
+        guard let self, self.displayedGeneration == ticket else { return }
+        self.actions.preview.followSelection(paths)
       }
     }
   }
   /// Resolves selected paths for an action; `limit` bounds them (0 for all).
   /// With `topLevel`, leaves out selected items inside a selected folder.
   func resolveSelection(
-    limit: Int = 0, topLevel: Bool = false, _ completion: @escaping ([String]) -> Void
+    limit: Int = 0, topLevel: Bool = false, onFailure: (() -> Void)? = nil,
+    _ completion: @escaping ([String]) -> Void
   ) {
     guard !selectionLoading, selectionCount > 0 else { return }
     let epoch = selectionEpoch
@@ -564,8 +532,12 @@ extension Model {
       switch result {
       case .success(let reply) where reply.status == "ok":
         completion(reply.paths ?? [])
-      case .failure(let error): self.error = error.localizedDescription
-      default: self.error = "无法定位选中的文件，请重新选择。"
+      case .failure(let error):
+        self.error = error.localizedDescription
+        onFailure?()
+      default:
+        self.error = "无法定位选中的文件，请重新选择。"
+        onFailure?()
       }
     }
   }
