@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "baseline": "1.1.0",
+  "baseline": "1.1.1",
   "routes": [
     {
       "id": "query-syntax",
@@ -156,7 +156,7 @@
         "Sources/EverythingMacNative/WorkspaceCheck.swift",
         "Sources/EverythingMacNative/FeatureCheck.swift"
       ],
-      "acceptance": "启动窗口位置稳定，关窗重开只出现一个搜索窗口。连续切换索引动态和全部文件时高亮跟随当前行。宽窗详情滑入、窄窗弹出，减少动态效果和降低透明度分支可用，设置切页尺寸稳定。macOS 26 起切换主窗实底，验证原控件材质、选区、查询与设置持久化。"
+      "acceptance": "启动窗口位置稳定，关窗重开只出现一个搜索窗口。连续切换索引动态和全部文件时高亮跟随当前行。宽窗详情滑入、窄窗弹出，减少动态效果和降低透明度分支可用，设置切页尺寸稳定。切换共享协议仅改变草稿，目录按钮保持原位。对比权限提示显示和消失时的标题坐标。macOS 26 起切换主窗实底，验证原控件材质、选区、查询与设置持久化。"
     },
     {
       "id": "results-and-preview",

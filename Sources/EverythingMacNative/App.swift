@@ -340,19 +340,6 @@ struct EverythingMacApp: App {
   @Environment(\.openWindow) private var openWindow
 
   private var model: Model { delegate.model }
-  /// File commands act on the results table only when it has keyboard focus,
-  /// so they never take shortcuts from the search fields.
-  private var canActOnFiles: Bool {
-    model.activeTab == "files" && model.resultsFocused && model.hasSelection
-  }
-  private var liveUpdates: Binding<Bool> {
-    Binding(get: { model.live }, set: { enabled in
-      model.live = enabled
-      model.liveUpdatesPausedByUser = !enabled
-      Log.app.notice("Live updates turned \(enabled ? "on" : "off", privacy: .public)")
-      model.setLive()
-    })
-  }
   private var showsMenuBarIcon: Binding<Bool> {
     Binding(
       get: { model.prefs.tray && !model.snapshotOnly },
@@ -378,91 +365,7 @@ struct EverythingMacApp: App {
     }
     .windowToolbarStyle(.unified)
     .defaultSize(width: 1140, height: 720)
-    .commands {
-      // The index and selection belong to one search window.
-      CommandGroup(replacing: .newItem) {
-        Button("新建搜索标签页") { model.newQueryTab() }.keyboardShortcut("t")
-        Button(model.tabs.count > 1 ? "关闭标签页" : "关闭窗口") {
-          if model.tabs.count > 1 && delegate.window?.isKeyWindow == true { model.closeQueryTab(model.tabIndex); return }
-          NSApp.sendAction(#selector(NSWindow.performClose(_:)), to: nil, from: nil)
-        }.keyboardShortcut("w")
-      }
-      CommandGroup(after: .newItem) {
-        Divider()
-        Button("打开") { model.actions.perform("open") }
-          .keyboardShortcut("o").disabled(!canActOnFiles)
-        Button("在访达中显示") { model.actions.perform("reveal") }
-          .keyboardShortcut("r").disabled(!canActOnFiles)
-        Button("快速查看") { model.actions.perform("preview") }
-          .keyboardShortcut("y").disabled(!canActOnFiles)
-        Button("拷贝路径") { model.actions.perform("paths") }
-          .keyboardShortcut("c", modifiers: [.command, .option]).disabled(!canActOnFiles)
-        Divider()
-        Button("从 ETP 获取清单…") { model.remoteOpen = true }.disabled(model.scanning || model.loading)
-        Button("导出搜索结果…") { model.exportResults() }
-          .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!model.ready || model.searching)
-        Button("返回本机索引") { model.restoreLocalIndex() }.disabled(!model.snapshotOnly || model.prefs.isolated)
-        Button("打开索引或 EFU 清单…") { model.choose() }
-          .keyboardShortcut("o", modifiers: [.command, .shift])
-          .disabled(model.scanning || model.loading || model.closed)
-      }
-      CommandGroup(after: .textEditing) {
-        Button("搜索") { delegate.selectSearchText() }.keyboardShortcut("f")
-      }
-      CommandGroup(before: .toolbar) {
-        Picker("显示", selection: Bindable(model).activeTab) {
-          Text("文件").keyboardShortcut("1").tag("files")
-          Text("事件").keyboardShortcut("2").tag("events")
-        }
-        .pickerStyle(.inline)
-        Divider()
-      }
-      CommandMenu("搜索") {
-        Button("后退") { model.travel(backward: true) }.keyboardShortcut("[")
-          .disabled(model.tabs[model.tabIndex].back.isEmpty && model.tabs[model.tabIndex].state == model.currentSearchState)
-        Button("前进") { model.travel(backward: false) }.keyboardShortcut("]")
-          .disabled(model.tabs[model.tabIndex].forward.isEmpty)
-        Button("下一个标签页") { model.selectQueryTab((model.tabIndex + 1) % model.tabs.count) }
-          .keyboardShortcut(.tab, modifiers: .control).disabled(model.tabs.count < 2)
-        Button("上一个标签页") { model.selectQueryTab((model.tabIndex + model.tabs.count - 1) % model.tabs.count) }
-          .keyboardShortcut(.tab, modifiers: [.control, .shift]).disabled(model.tabs.count < 2)
-        Divider()
-        Button("高级搜索…") { model.advancedOpen = true }.keyboardShortcut("f", modifiers: [.command,.shift])
-        Toggle("模糊搜索", isOn: Bindable(model).fuzzySearch)
-          .keyboardShortcut("f", modifiers: [.command, .option])
-          .disabled(model.activeTab != "files")
-        Toggle("按相关性排序", isOn: Bindable(model).relevanceSorting).disabled(model.activeTab != "files")
-        Button("搜索记录和书签") { model.libraryOpen = true }.keyboardShortcut("d", modifiers: [.command,.shift])
-        Button("文件信息") { model.inspectOpen.toggle() }.keyboardShortcut("i", modifiers: [.command,.option])
-      }
-      CommandMenu("索引") {
-        if model.snapshotOnly {
-          Button("开启实时更新") { model.enableLive() }
-            .disabled(!model.ready || model.prefs.isolated || model.closed || model.offlineCatalog)
-        } else {
-          Toggle("实时更新", isOn: liveUpdates).disabled(!model.ready || model.scanning)
-        }
-        Divider()
-        Button("重新扫描") { model.rescan() }
-          .keyboardShortcut("r", modifiers: [.command, .option])
-          .disabled(!(model.ready || model.needsIndex) || model.scanning || model.snapshotOnly)
-        Button("取消扫描") { cn_cancel_scan() }.disabled(!model.scanning)
-      }
-      CommandGroup(replacing: .help) {
-        Button("完全磁盘访问指南…") {
-          delegate.showWindow()
-          delegate.diskAccessReminder.present()
-        }.disabled(model.prefs.isolated)
-        Button("搜索语法与快捷键") { delegate.showSearchHelp() }
-          .keyboardShortcut("/")
-        Button("完整使用手册") {
-          if let url = Bundle.main.url(forResource: "USER_GUIDE", withExtension: "md") {
-            model.actions.preview.show([url.path], followsSelection: false)
-          }
-        }
-
-      }
-    }
+    .commands { SearchCommands(delegate: delegate) }
     Settings {
       SettingsContent(model: delegate.model).everythingTypography()
         .modifier(WindowMaterial())
@@ -471,6 +374,113 @@ struct EverythingMacApp: App {
       Button("打开Everything") { delegate.showWindow() }
       Divider()
       Button("退出Everything") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+  }
+}
+
+// Keep query, selection and export availability changes local to the menus.
+@available(macOS 14, *)
+private struct SearchCommands: Commands {
+  let delegate: AppDelegate
+  private var model: Model { delegate.model }
+
+  /// File commands act on the results table only when it has keyboard focus,
+  /// so they never take shortcuts from the search fields.
+  private var canActOnFiles: Bool {
+    model.activeTab == "files" && model.resultsFocused && model.hasSelection
+  }
+  private var liveUpdates: Binding<Bool> {
+    Binding(get: { model.live }, set: { enabled in
+      model.live = enabled
+      model.liveUpdatesPausedByUser = !enabled
+      Log.app.notice("Live updates turned \(enabled ? "on" : "off", privacy: .public)")
+      model.setLive()
+    })
+  }
+
+  var body: some Commands {
+    // The index and selection belong to one search window.
+    CommandGroup(replacing: .newItem) {
+      Button("新建搜索标签页") { model.newQueryTab() }.keyboardShortcut("t")
+      Button(model.tabs.count > 1 ? "关闭标签页" : "关闭窗口") {
+        if model.tabs.count > 1 && delegate.window?.isKeyWindow == true { model.closeQueryTab(model.tabIndex); return }
+        NSApp.sendAction(#selector(NSWindow.performClose(_:)), to: nil, from: nil)
+      }.keyboardShortcut("w")
+    }
+    CommandGroup(after: .newItem) {
+      Divider()
+      Button("打开") { model.actions.perform("open") }
+        .keyboardShortcut("o").disabled(!canActOnFiles)
+      Button("在访达中显示") { model.actions.perform("reveal") }
+        .keyboardShortcut("r").disabled(!canActOnFiles)
+      Button("快速查看") { model.actions.perform("preview") }
+        .keyboardShortcut("y").disabled(!canActOnFiles)
+      Button("拷贝路径") { model.actions.perform("paths") }
+        .keyboardShortcut("c", modifiers: [.command, .option]).disabled(!canActOnFiles)
+      Divider()
+      Button("从 ETP 获取清单…") { model.remoteOpen = true }.disabled(model.scanning || model.loading)
+      Button("导出搜索结果…") { model.exportResults() }
+        .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!model.ready || model.searching)
+      Button("返回本机索引") { model.restoreLocalIndex() }.disabled(!model.snapshotOnly || model.prefs.isolated)
+      Button("打开索引或 EFU 清单…") { model.choose() }
+        .keyboardShortcut("o", modifiers: [.command, .shift])
+        .disabled(model.scanning || model.loading || model.closed)
+    }
+    CommandGroup(after: .textEditing) {
+      Button("搜索") { delegate.selectSearchText() }.keyboardShortcut("f")
+    }
+    CommandGroup(before: .toolbar) {
+      Picker("显示", selection: Bindable(model).activeTab) {
+        Text("文件").keyboardShortcut("1").tag("files")
+        Text("事件").keyboardShortcut("2").tag("events")
+      }
+      .pickerStyle(.inline)
+      Divider()
+    }
+    CommandMenu("搜索") {
+      Button("后退") { model.travel(backward: true) }.keyboardShortcut("[")
+        .disabled(model.tabs[model.tabIndex].back.isEmpty && model.tabs[model.tabIndex].state == model.currentSearchState)
+      Button("前进") { model.travel(backward: false) }.keyboardShortcut("]")
+        .disabled(model.tabs[model.tabIndex].forward.isEmpty)
+      Button("下一个标签页") { model.selectQueryTab((model.tabIndex + 1) % model.tabs.count) }
+        .keyboardShortcut(.tab, modifiers: .control).disabled(model.tabs.count < 2)
+      Button("上一个标签页") { model.selectQueryTab((model.tabIndex + model.tabs.count - 1) % model.tabs.count) }
+        .keyboardShortcut(.tab, modifiers: [.control, .shift]).disabled(model.tabs.count < 2)
+      Divider()
+      Button("高级搜索…") { model.advancedOpen = true }.keyboardShortcut("f", modifiers: [.command,.shift])
+      Toggle("模糊搜索", isOn: Bindable(model).fuzzySearch)
+        .keyboardShortcut("f", modifiers: [.command, .option])
+        .disabled(model.activeTab != "files")
+      Toggle("按相关性排序", isOn: Bindable(model).relevanceSorting).disabled(model.activeTab != "files")
+      Button("搜索记录和书签") { model.libraryOpen = true }.keyboardShortcut("d", modifiers: [.command,.shift])
+      Button("文件信息") { model.inspectOpen.toggle() }.keyboardShortcut("i", modifiers: [.command,.option])
+    }
+    CommandMenu("索引") {
+      if model.snapshotOnly {
+        Button("开启实时更新") { model.enableLive() }
+          .disabled(!model.ready || model.prefs.isolated || model.closed || model.offlineCatalog)
+      } else {
+        Toggle("实时更新", isOn: liveUpdates).disabled(!model.ready || model.scanning)
+      }
+      Divider()
+      Button("重新扫描") { model.rescan() }
+        .keyboardShortcut("r", modifiers: [.command, .option])
+        .disabled(!(model.ready || model.needsIndex) || model.scanning || model.snapshotOnly)
+      Button("取消扫描") { cn_cancel_scan() }.disabled(!model.scanning)
+    }
+    CommandGroup(replacing: .help) {
+      Button("完全磁盘访问指南…") {
+        delegate.showWindow()
+        delegate.diskAccessReminder.present()
+      }.disabled(model.prefs.isolated)
+      Button("搜索语法与快捷键") { delegate.showSearchHelp() }
+        .keyboardShortcut("/")
+      Button("完整使用手册") {
+        if let url = Bundle.main.url(forResource: "USER_GUIDE", withExtension: "md") {
+          model.actions.preview.show([url.path], followsSelection: false)
+        }
+      }
+
     }
   }
 }

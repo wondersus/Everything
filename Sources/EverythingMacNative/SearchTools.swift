@@ -24,7 +24,7 @@ struct MatchOptions: View {
           model.sensitive = false
           model.matchFlags = 0
           model.directory = ""
-        }.buttonStyle(.borderless).accessibilityLabel("重置匹配选项")
+        }.everythingButtonStyle().accessibilityLabel("重置匹配选项")
           .disabled(!model.hasCriteria && !model.fuzzySearch)
       }
       VStack(alignment: .leading, spacing: 4) {
@@ -51,12 +51,15 @@ struct MatchOptions: View {
       Text("文件夹范围").font(BrandType.strong)
       HStack {
         TextField("文件夹名称或路径", text: $model.directory)
+          .everythingFieldStyle().accessibilityLabel("文件夹范围")
+          .help(model.directory.isEmpty ? "文件夹名称或路径" : model.directory)
         Button {
           model.chooseDirectory()
         } label: {
-          Image(systemName: "folder")
+          Image(systemName: "folder").frame(width: 18, height: 18)
         }
-        .everythingButtonStyle().accessibilityLabel("选取搜索文件夹")
+        .everythingButtonStyle(shape: .circle)
+        .accessibilityLabel("选取搜索文件夹").help("选取搜索文件夹")
       }
     }.toggleStyle(.switch).controlSize(.small).padding(18).frame(width: 298)
   }
@@ -114,47 +117,50 @@ struct AdvancedSearch: View {
     return result.joined(separator: " ")
   }
   var body: some View {
+    let query = expression
     VStack(alignment: .leading, spacing: 14) {
       Label("高级搜索", systemImage: "slider.horizontal.3").font(BrandType.panel)
       ScrollView {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 9) {
-          field("全部词语", "词语之间用空格分隔", $words)
-          field("精确短语", "例如 年度报告", $phrase)
-          field("任一词语", "例如 合同 报价", $any)
-          field("排除词语", "例如 草稿", $exclude)
-          field("扩展名", "pdf;pages;docx", $ext)
-          field("文件大小", "例如 1MB..20MB", $size)
-          field("修改日期", "例如 today、pastweek 或 2026-11-01", $date)
-          field("文件内容", "在文件内查找这段文字", $contents)
-          GridRow {
-            Text("所在文件夹")
-            HStack {
-              TextField("所有索引位置", text: $inFolder)
-              Button {
-                let p = NSOpenPanel()
-                p.canChooseDirectories = true
-                p.canChooseFiles = false
-                if p.runModal() == .OK { inFolder = p.url?.path ?? "" }
-              } label: {
-                Image(systemName: "folder")
-              }.everythingButtonStyle().accessibilityLabel("选择文件夹")
+        ControlGlassGroup {
+          Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 9) {
+            field("全部词语", "词语之间用空格分隔", $words)
+            field("精确短语", "例如 年度报告", $phrase)
+            field("任一词语", "例如 合同 报价", $any)
+            field("排除词语", "例如 草稿", $exclude)
+            field("扩展名", "pdf;pages;docx", $ext)
+            field("文件大小", "例如 1MB..20MB", $size)
+            field("修改日期", "例如 today、pastweek 或 2026-11-01", $date)
+            field("文件内容", "在文件内查找这段文字", $contents)
+            GridRow {
+              Text("所在文件夹")
+              HStack {
+                TextField("所有索引位置", text: $inFolder)
+                  .everythingFieldStyle().accessibilityLabel("所在文件夹")
+                  .help(inFolder.isEmpty ? "所有索引位置" : inFolder)
+                Button {
+                  chooseSettingsPath(initial: inFolder) { inFolder = $0 }
+                } label: {
+                  Image(systemName: "folder").frame(width: 18, height: 18)
+                }.everythingButtonStyle(shape: .circle)
+                  .accessibilityLabel("选择文件夹").help("选择文件夹")
+              }
+            }
+            GridRow {
+              Text("重复项")
+              Picker("重复项", selection: $duplicate) {
+                Text("全部").tag("")
+                Text("相同名称").tag("name")
+                Text("相同大小").tag("size")
+                Text("相同内容（SHA-256）").tag("size;sha256")
+              }.labelsHidden().everythingPickerStyle().accessibilityLabel("重复项")
             }
           }
-          GridRow {
-            Text("重复项")
-            Picker("重复项", selection: $duplicate) {
-              Text("全部").tag("")
-              Text("相同名称").tag("name")
-              Text("相同大小").tag("size")
-              Text("相同内容（SHA-256）").tag("size;sha256")
-            }.labelsHidden()
-          }
-        }.textFieldStyle(.roundedBorder).padding(3)
-      }.frame(height: min(348, max(172, (NSScreen.main?.visibleFrame.height ?? 800) - 335)))
+        }.padding(5).padding(.trailing, 7)
+      }.frame(height: min(420, max(172, (NSScreen.main?.visibleFrame.height ?? 800) - 335)))
       Divider()
-      Text(expression.isEmpty ? "全部文件" : expression)
+      Text(query.isEmpty ? "全部文件" : query)
         .font(BrandType.caption).textSelection(.enabled).foregroundStyle(.secondary)
-        .lineLimit(2).truncationMode(.middle).help(expression)
+        .lineLimit(2).truncationMode(.middle).help(query)
         .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
       HStack {
         Spacer()
@@ -165,12 +171,12 @@ struct AdvancedSearch: View {
           dismiss()
         }.keyboardShortcut(.defaultAction).everythingButtonStyle(prominent: true)
       }
-    }.padding(24).frame(width: 470)
+    }.padding(24).frame(width: 500)
   }
   private func field(_ label: String, _ prompt: String, _ binding: Binding<String>) -> some View {
     GridRow {
       Text(label)
-      TextField(prompt, text: binding).accessibilityLabel(label)
+      TextField(prompt, text: binding).everythingFieldStyle().accessibilityLabel(label)
     }
   }
 }
@@ -178,10 +184,15 @@ struct AdvancedSearch: View {
 @available(macOS 14, *)
 struct FileInspector: View {
   let model: Model
-  @ViewState private var thumbnail: NSImage?
-  @ViewState private var attributes: [FileAttributeKey: Any] = [:]
+  private struct Source: Equatable {
+    let path: String?
+    let scale: CGFloat
+  }
+  @Environment(\.displayScale) private var displayScale
+  @ViewState private var details: (path: String, attributes: [FileAttributeKey: Any], thumbnail: NSImage?)?
   private var path: String? { model.selectionCount == 1 ? model.selectedPaths.first : nil }
   var body: some View {
+    let source = Source(path: model.offlineCatalog ? nil : path, scale: displayScale)
     VStack(alignment: .leading, spacing: 14) {
       Text("文件信息").font(BrandType.heading)
       if let path {
@@ -189,15 +200,17 @@ struct FileInspector: View {
           VStack(alignment: .leading, spacing: 13) {
             let display = DisplayPath.parts(path, offline: model.offlineCatalog)
             let ext = (display.name as NSString).pathExtension
+            let current = details?.path == source.path ? details : nil
+            let attributes = current?.attributes ?? [:]
             ZStack {
               RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.5))
-              if let thumbnail {
+              if let thumbnail = current?.thumbnail {
                 Image(nsImage: thumbnail).resizable().scaledToFit().padding(13)
               } else {
                 Image(systemName: "doc").font(.system(size: 40, weight: .light)).foregroundStyle(
                   .secondary)
               }
-            }.frame(height: 132)
+            }.frame(height: 132).accessibilityHidden(true)
             Text(display.name).font(BrandType.heading).textSelection(.enabled)
               .lineLimit(3).truncationMode(.middle).help(display.name)
             Divider()
@@ -223,7 +236,7 @@ struct FileInspector: View {
             model.actions.perform("preview")
           } label: {
             Label("快速查看", systemImage: "eye")
-          }.everythingButtonStyle()
+          }.everythingButtonStyle().help("快速查看选中的文件（空格）")
         }
       } else {
         Spacer()
@@ -236,25 +249,27 @@ struct FileInspector: View {
         Spacer()
       }
     }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .task(id: path) {
-        thumbnail = nil
-        attributes = [:]
-        guard let path, !model.offlineCatalog else { return }
+      .task(id: source) {
+        guard let path = source.path else { details = nil; return }
         let meta = await Task.detached(priority: .utility) {
           try? FileManager.default.attributesOfItem(atPath: path)
         }.value
         guard !Task.isCancelled else { return }
-        attributes = meta ?? [:]
+        details = (path, meta ?? [:], nil)
         if (path as NSString).pathExtension.lowercased() == "app" {
-          thumbnail = NSImage(systemSymbolName: "app", accessibilityDescription: "应用程序")
+          details?.thumbnail = NSImage(systemSymbolName: "app", accessibilityDescription: "应用程序")
           return
         }
-        let url = URL(fileURLWithPath: path, isDirectory: attributes[.type] as? FileAttributeType == .typeDirectory)
+        let url = URL(fileURLWithPath: path, isDirectory: meta?[.type] as? FileAttributeType == .typeDirectory)
         let request = QLThumbnailGenerator.Request(
-          fileAt: url, size: CGSize(width: 210, height: 150),
-          scale: 2, representationTypes: .all)
-        let result = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
-        if !Task.isCancelled { thumbnail = result?.nsImage }
+          fileAt: url, size: CGSize(width: 186, height: 106),
+          scale: source.scale, representationTypes: .all)
+        let result = await withTaskCancellationHandler {
+          try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
+        } onCancel: {
+          QLThumbnailGenerator.shared.cancel(request)
+        }
+        if !Task.isCancelled, details?.path == path { details?.thumbnail = result?.nsImage }
       }
   }
   private func info(_ label: String, _ value: String, full: String? = nil) -> some View {

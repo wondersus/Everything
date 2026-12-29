@@ -144,8 +144,7 @@ final class SelfCheck {
   private func cellUpdateError(_ row: Row, bytes: Int64, name: NSTextField, size: NSTextField) -> String? {
     func refresh() {
       model.dirtyRows.insert(row.index)
-      model.revision &+= 1
-      model.tableUpdate?()
+      model.invalidateTable(immediate: true)
     }
     let highlights = model.highlights, sensitive = model.displayedSensitive
     var sizeWrites = 0, nameWrites = 0

@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 @available(macOS 14, *)
 extension Model {
-  var offlineCatalog: Bool {
-    snapshotOnly && URL(fileURLWithPath: snapshot).pathExtension.lowercased() == "efu"
+  static func isEFU(_ path: String) -> Bool {
+    URL(fileURLWithPath: path).pathExtension.lowercased() == "efu"
   }
 
   func exportResults() {

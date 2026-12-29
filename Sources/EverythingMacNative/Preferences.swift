@@ -262,12 +262,83 @@ func messageError(_ message: String) -> NSError {
   NSError(domain: "EverythingMacNative", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
 
+// Keep the native Settings toolbar, but let controls own their styles instead
+// of inheriting the compact in-row appearance of a grouped Form.
+@available(macOS 14, *)
+private struct SettingsRowStyle: LabeledContentStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 12) {
+      configuration.label.fixedSize(horizontal: true, vertical: false)
+      configuration.content.frame(maxWidth: .infinity, alignment: .trailing)
+    }
+  }
+}
+
+@available(macOS 14, *)
+struct SettingsPane<Content: View>: View {
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 18, content: content)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+    }
+    .labeledContentStyle(SettingsRowStyle())
+    .toggleStyle(.switch)
+  }
+}
+
+@available(macOS 14, *)
+struct SettingsSection<Content: View>: View {
+  let title: String
+  let note: String?
+  let content: Content
+
+  init(_ title: String, note: String? = nil, @ViewBuilder content: () -> Content) {
+    self.title = title
+    self.note = note
+    self.content = content()
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      Text(title).font(BrandType.strong).accessibilityAddTraits(.isHeader)
+      GroupBox {
+        ControlGlassGroup {
+          VStack(alignment: .leading, spacing: 10) { content }
+            .padding(.horizontal, 6).padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+      }
+      if let note {
+        Text(note).font(BrandType.caption).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+}
+
+@MainActor
+func chooseSettingsPath(application: Bool = false, initial: String? = nil, select: @escaping (String) -> Void) {
+  guard let window = NSApp.keyWindow, window.attachedSheet == nil else { return }
+  let panel = NSOpenPanel()
+  panel.canChooseDirectories = !application
+  panel.canChooseFiles = application
+  if application { panel.allowedContentTypes = [.application] }
+  if let initial, initial.hasPrefix("/") { panel.directoryURL = URL(fileURLWithPath: initial, isDirectory: true) }
+  panel.prompt = "选择"
+  panel.beginSheetModal(for: window) { response in
+    if response == .OK, let path = panel.url?.path { select(path) }
+  }
+}
+
 @available(macOS 14, *)
 struct PreferencesView: View {
   var prefs: Preferences
   @Bindable var model: Model
-  /// Index scope edits; committed only by Apply & Rebuild.
   @ViewState private var loginAtStart = SMAppService.mainApp.status == .enabled
+  /// Index scope edits; committed only by Apply & Rebuild.
   @ViewState private var draft: Preferences
   @ViewState private var error: String?
   init(prefs: Preferences, model: Model) {
@@ -313,44 +384,52 @@ struct PreferencesView: View {
     })
   }
   @ViewBuilder private var errorFooter: some View {
-    if let error = error { Text(error).foregroundStyle(.red) }
+    if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+  }
+
+  private func option(_ title: String, detail: String? = nil, isOn: Binding<Bool>) -> some View {
+    Toggle(isOn: isOn) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+        if let detail { Text(detail).font(BrandType.caption).foregroundStyle(.secondary) }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .accessibilityLabel(Text(title))
+    .accessibilityHint(Text(detail ?? ""))
   }
 
   private var general: some View {
-    Form {
-      Section("搜索与快捷键") {
+    SettingsPane {
+      SettingsSection("搜索与快捷键") {
         ShortcutRecorder(shortcut: shortcut, recording: $model.recordingShortcut)
-        Picker("搜索延迟", selection: setting(\.debounce)) {
-          Text("即时").tag(0)
-          Text("35 ms").tag(35)
-          Text("100 ms").tag(100)
-          Text("300 ms").tag(300)
+        Divider()
+        LabeledContent("搜索延迟") {
+          Picker("搜索延迟", selection: setting(\.debounce)) {
+            Text("即时").tag(0)
+            Text("35 ms").tag(35)
+            Text("100 ms").tag(100)
+            Text("300 ms").tag(300)
+          }.labelsHidden().everythingPickerStyle()
         }
-        Toggle(isOn: setting(\.defaultFuzzy)) {
-          Text("默认使用模糊搜索")
-          Text("启动和新建标签页时生效。按 ⌥⌘F 切换当前标签页。")
-            .font(BrandType.caption).foregroundStyle(.secondary)
-        }
-        .accessibilityLabel("默认使用模糊搜索")
-        .accessibilityHint("下次启动或新建标签页时生效")
+        option("默认使用模糊搜索", detail: "启动和新建标签页时生效。按 ⌥⌘F 切换当前标签页。",
+          isOn: setting(\.defaultFuzzy))
       }
-      Section("外观与启动") {
-        Picker("外观", selection: setting(\.theme)) {
-          Text("跟随系统").tag("system")
-          Text("浅色").tag("light")
-          Text("深色").tag("dark")
+      SettingsSection("外观与启动") {
+        LabeledContent("外观") {
+          Picker("外观", selection: setting(\.theme)) {
+            Text("跟随系统").tag("system")
+            Text("浅色").tag("light")
+            Text("深色").tag("dark")
+          }.labelsHidden().everythingPickerStyle()
         }
         if #available(macOS 26, *) {
-          let detail = "仅让主窗口背景不透明，保留搜索框和按钮的玻璃效果。"
-          Toggle(isOn: setting(\.opaqueWorkspace)) {
-            Text("关闭透明效果")
-            Text(detail).font(BrandType.caption).foregroundStyle(.secondary)
-          }
-          .accessibilityLabel("关闭透明效果")
-          .accessibilityHint(Text(detail))
+          option("关闭透明效果", detail: "仅让主窗口背景不透明，保留搜索框和按钮的玻璃效果。",
+            isOn: setting(\.opaqueWorkspace))
         }
-        Toggle("显示菜单栏图标", isOn: setting(\.tray))
-        Toggle("登录时打开 Everything", isOn: Binding(get: { loginAtStart }, set: { enabled in
+        Divider()
+        option("显示菜单栏图标", isOn: setting(\.tray))
+        option("登录时打开 Everything", isOn: Binding(get: { loginAtStart }, set: { enabled in
           save {
             if enabled { try SMAppService.mainApp.register() }
             else { try SMAppService.mainApp.unregister() }
@@ -359,172 +438,159 @@ struct PreferencesView: View {
           }
         }))
       }
-      Section {
-        LabeledContent("终端应用（F9）") {
+      SettingsSection("终端", note: "按 F9 在终端打开所选文件夹或文件的上级目录。") {
+        LabeledContent("终端应用") {
           HStack {
             Text(FileManager.default.displayName(atPath: prefs.terminalApplication))
-              .foregroundStyle(.secondary)
-            Button("选择…", action: chooseTerminal)
-              .accessibilityLabel("选择 F9 使用的终端")
-            Button("重置") { update { $0.terminal = "" } }.disabled(prefs.terminal.isEmpty)
+              .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+              .help(prefs.terminalApplication)
+            Button("选择…") {
+              chooseSettingsPath(application: true, initial: "/Applications") { path in
+                update { $0.terminal = path }
+              }
+            }
+            .everythingButtonStyle().controlSize(.large).accessibilityLabel("选择 F9 使用的终端")
+            Button("重置") { update { $0.terminal = "" } }
+              .everythingButtonStyle().controlSize(.large).disabled(prefs.terminal.isEmpty)
+              .accessibilityLabel("恢复默认终端")
           }
         }
-      } footer: {
-        VStack(alignment: .leading) {
-          Text("F9 在终端打开所选文件夹或文件的上级目录。")
-            .foregroundStyle(.secondary)
-          errorFooter
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
       }
+      errorFooter
     }
-    .formStyle(.grouped).toggleStyle(.switch).everythingButtonStyle()
-  }
-
-  private func chooseRoot() {
-    let panel = NSOpenPanel()
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
-    panel.directoryURL = URL(fileURLWithPath: Preferences.expand(draft.root))
-    panel.prompt = "选择"
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-    draft.root = url.path
-  }
-  private func chooseTerminal() {
-    let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.application]
-    panel.directoryURL = URL(fileURLWithPath: "/Applications")
-    panel.prompt = "选择"
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-    update { $0.terminal = url.path }
   }
 
   private var scopeChanged: Bool { draft.scope != prefs.scope }
   private var index: some View {
-    Form {
-      Section {
-        LabeledContent("索引文件") {
-          Text(model.snapshot).lineLimit(1).truncationMode(.middle)
-            .help(model.snapshot).textSelection(.enabled)
+    VStack(spacing: 0) {
+      SettingsPane {
+        SettingsSection("索引信息") {
+          LabeledContent("索引文件") {
+            Text(model.snapshot).lineLimit(1).truncationMode(.middle)
+              .help(model.snapshot).textSelection(.enabled)
+          }
+          if !model.snapshotDate.isEmpty {
+            LabeledContent("上次保存", value: model.snapshotDate)
+          }
+          LabeledContent("状态", value: model.indexStatus)
         }
-        if !model.snapshotDate.isEmpty {
-          LabeledContent("上次保存", value: model.snapshotDate)
+        SettingsSection("索引范围", note: "每行填写一个绝对路径。包含路径可覆盖普通忽略规则，始终遵守「隐私」中的索引范围。") {
+          Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+            GridRow {
+              Text("根目录")
+              HStack {
+                TextField("索引根目录", text: $draft.root, prompt: Text("索引根目录的绝对路径"))
+                  .labelsHidden().everythingFieldStyle()
+                Button("选择…") {
+                  chooseSettingsPath(initial: Preferences.expand(draft.root)) { draft.root = $0 }
+                }
+                .everythingButtonStyle().controlSize(.large).accessibilityLabel("选择索引根目录")
+              }
+            }
+            GridRow {
+              Text("忽略路径")
+              TextEditor(text: $draft.ignores).font(BrandType.body).everythingEditorStyle()
+                .frame(height: 62).accessibilityLabel("忽略路径")
+            }
+            GridRow {
+              Text("包含路径")
+              TextEditor(text: $draft.includes).font(BrandType.body).everythingEditorStyle()
+                .frame(height: 62).accessibilityLabel("包含路径")
+            }
+          }
         }
-        LabeledContent("状态", value: model.indexStatus)
-      }
-      Section {
-        HStack {
-          TextField("索引根目录", text: $draft.root, prompt: Text("索引根目录的绝对路径"))
-          Button("选择…", action: chooseRoot)
-        }
-      }
-      Section {
-        TextEditor(text: $draft.ignores).frame(height: 56)
-          .font(BrandType.body).accessibilityLabel("忽略路径")
-      } header: { Text("忽略路径") }
-      Section {
-        TextEditor(text: $draft.includes).frame(height: 56)
-          .font(BrandType.body).accessibilityLabel("包含路径")
-      } header: { Text("包含路径") } footer: {
-        Text("每行一个绝对路径。包含路径可覆盖普通忽略规则，始终遵守「隐私」中的索引范围。")
-          .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-      }
-      Section {
-        TextEditor(text: $draft.patterns).frame(height: 55)
-          .font(BrandType.body).accessibilityLabel("排除规则")
-      } header: {
-        HStack {
-          Text("排除规则")
-          Spacer()
-          Button("添加 node_modules") {
-            if !draft.patternLines.contains("node_modules") {
+        SettingsSection("排除规则") {
+          TextEditor(text: $draft.patterns).font(BrandType.body).everythingEditorStyle()
+            .frame(height: 62).accessibilityLabel("排除规则")
+          HStack {
+            Text("每行一个名称或通配规则，也适用于包含路径。")
+              .font(BrandType.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button("添加 node_modules") {
               draft.patterns +=
                 (draft.patterns.isEmpty || draft.patterns.hasSuffix("\n") ? "" : "\n")
                 + "node_modules"
             }
+            .everythingButtonStyle().controlSize(.small)
+            .disabled(draft.patternLines.contains("node_modules"))
           }
-          .buttonStyle(.link).controlSize(.small)
         }
-      } footer: {
-        Text("每行填写一个名称或通配规则。规则也适用于指定包含的文件夹。")
-          .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        errorFooter
       }
-      Section {
-        HStack {
-          Button("恢复默认值") {
-            draft.root = "/"
-            draft.ignores = ""
-            draft.includes = ""
-            draft.patterns = ""
-          }
-          Spacer()
-          if model.scanning {
-            Text("请先完成或取消当前扫描。").foregroundStyle(.secondary)
-          } else if !scopeChanged && model.savedScopeNotApplied {
-            Text("这些目录仍待扫描。").foregroundStyle(.secondary)
-          }
-          Button("还原") { draft.apply(prefs.values) }.disabled(!scopeChanged)
-          Button(model.snapshotOnly ? "应用" : "应用并重建") {
-            do {
-              try model.savePreferences(draft)
-              error = nil
-            } catch { self.error = error.localizedDescription }
-          }
-          .keyboardShortcut(.defaultAction)
-          .disabled(model.scanning || !model.scopeNeedsApply(draft))
+      Divider()
+      HStack {
+        Button("恢复默认值") {
+          draft.root = "/"
+          draft.ignores = ""
+          draft.includes = ""
+          draft.patterns = ""
+        }.everythingButtonStyle()
+        Spacer()
+        if model.scanning {
+          Text("请先完成或取消当前扫描。").font(BrandType.caption).foregroundStyle(.secondary)
+        } else if !scopeChanged && model.savedScopeNotApplied {
+          Text("这些目录仍待扫描。").font(BrandType.caption).foregroundStyle(.secondary)
         }
-      } footer: { errorFooter.frame(maxWidth: .infinity, alignment: .leading) }
+        Button("还原") { draft.apply(prefs.values) }.everythingButtonStyle().disabled(!scopeChanged)
+        Button(model.snapshotOnly ? "应用" : "应用并重建") {
+          do {
+            try model.savePreferences(draft)
+            error = nil
+          } catch { self.error = error.localizedDescription }
+        }
+        .everythingButtonStyle(prominent: true)
+        .keyboardShortcut(.defaultAction)
+        .disabled(model.scanning || !model.scopeNeedsApply(draft))
+      }
+      .padding(.horizontal, 20).padding(.vertical, 12)
     }
-    .formStyle(.grouped).toggleStyle(.switch).everythingButtonStyle()
   }
 
   private var privacy: some View {
     let guide = DiskAccessGuide.current
-    return Form {
-      Section {
-        LabeledContent("当前搜索范围", value: localSearchStatus)
-        if prefs.localSearchEnabled {
-          Button(guide.requiresRowClick ? "打开隐私与安全…" : "打开完全磁盘访问设置…") {
-            guide.openSystemSettings()
+    return SettingsPane {
+      SettingsSection("搜索范围", note: "默认包含「应用程序」。完全磁盘访问可加入可读的个人文件夹和本地磁盘，重新打开后生效。") {
+        HStack {
+          Text(localSearchStatus)
+          Spacer()
+          if prefs.localSearchEnabled {
+            Button(guide.requiresRowClick ? "打开隐私与安全…" : "打开完全磁盘访问设置…") {
+              guide.openSystemSettings()
+            }.everythingButtonStyle()
           }
         }
-      } footer: {
         if prefs.localSearchEnabled && guide.requiresRowClick {
-          Text(guide.path).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+          Text(guide.path).font(BrandType.caption).foregroundStyle(.secondary)
         }
-        Text("默认搜索范围包含「应用程序」。完全磁盘访问可加入下方可读的个人文件夹和本地磁盘，重新打开后生效。")
-          .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
-      Section {
-        Toggle("自动索引本机个人文件夹与已挂载磁盘", isOn: setting(\.localSearchEnabled))
+      SettingsSection("个人文件夹", note: "更改自动索引选项后请重新打开 Everything。自定义根目录与忽略规则可在「索引」中调整。") {
+        option("自动索引本机个人文件夹与已挂载磁盘", isOn: setting(\.localSearchEnabled))
         if let access = model.localSearchAccess {
+          Divider()
           ForEach(PersonalFolder.allCases) { folder in
             LabeledContent {
               HStack(spacing: 8) {
-                Text(folderStatus(access.folders[folder.key]))
+                Text(folderStatus(access.folders[folder.key])).foregroundStyle(.secondary)
                 if prefs.localSearchEnabled && model.folderNeedsAccess(folder) {
                   Button("授权\(folder.title)…") { model.requestFolderAccess(folder) }
-                    .disabled(!model.canRequestFolderAccess)
+                    .everythingButtonStyle().disabled(!model.canRequestFolderAccess)
                 }
               }
             } label: {
               Label(folder.title, systemImage: folder.symbol)
             }
+            .frame(minHeight: 26)
           }
         }
         if let failure = model.folderAccessError {
           Text(failure).foregroundStyle(.secondary)
         }
         errorFooter
-      } footer: {
-        Text("更改自动索引选项后重新打开 Everything。自定义根目录与忽略规则可在「索引」中调整。")
-          .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       }
-      Section {
+      SettingsSection("隐私边界") {
         Text("可以搜索个人文件夹里的普通文件。跳过应用包内部、音乐和电视等 App 管理的资料、照片图库、用户资源库和 iCloud 目录。")
-      } header: { Text("隐私边界") }
+      }
     }
-    .formStyle(.grouped).toggleStyle(.switch).everythingButtonStyle()
   }
 
   private var localSearchStatus: String {

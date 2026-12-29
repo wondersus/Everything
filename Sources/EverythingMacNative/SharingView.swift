@@ -4,9 +4,19 @@ import SwiftUI
 
 @available(macOS 14, *)
 @Observable final class Sharing {
+  // The Settings window can be closed while the service continues to run.
+  // Keep the published scope, never the password, for the next presentation.
+  struct Publication {
+    let id = UUID()
+    let mode: String
+    let bind: String
+    let folder: String
+    let hasPassword: Bool
+  }
+  private(set) var publication: Publication?
   var endpoint = ""
   var message = ""
-  var busy = false
+  var busy: Bool { publication != nil && !running }
   @ObservationIgnored private var process: Process?
   static var executable: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/wx") }
   var running: Bool { !endpoint.isEmpty }
@@ -14,15 +24,16 @@ import SwiftUI
     if let process, process.isRunning { process.terminate() }
     process = nil
     endpoint = ""
-    busy = false
+    publication = nil
   }
   func start(model: Model, mode: String, bind: String, password: String, folder: String) {
-    guard process == nil, !busy else { return }
+    guard process == nil, publication == nil else { return }
     message = ""
-    busy = true
+    let pending = Publication(mode: mode, bind: bind, folder: folder, hasPassword: !password.isEmpty)
+    publication = pending
     let path = model.snapshotOnly ? model.snapshot : model.checkpointPath
     let launch = { [weak self] in
-      guard let self else { return }
+      guard let self, self.publication?.id == pending.id else { return }
       let p = Process()
       let output = Pipe()
       let errors = Pipe()
@@ -47,7 +58,6 @@ import SwiftUI
         DispatchQueue.main.async {
           if let p, self?.process === p {
             self?.endpoint = value
-            self?.busy = false
           }
         }
       }
@@ -57,13 +67,13 @@ import SwiftUI
           guard self?.process === ended else { return }
           self?.process = nil
           self?.endpoint = ""
-          self?.busy = false
+          self?.publication = nil
           if ended.terminationStatus != 0 { self?.message = String(decoding: data, as: UTF8.self) }
         }
       }
       do { try p.run() } catch {
         self.process = nil
-        self.busy = false
+        self.publication = nil
         self.message = error.localizedDescription
       }
     }
@@ -75,7 +85,8 @@ import SwiftUI
       switch result {
       case .success: launch()
       case .failure(let e):
-        self?.busy = false
+        guard self?.publication?.id == pending.id else { return }
+        self?.publication = nil
         self?.message = e.localizedDescription
       }
     }
@@ -90,47 +101,81 @@ struct SharingView: View {
   @ViewState private var secret = ""
   @ViewState private var folder = ""
   var body: some View {
-    Form {
-      Section("发布当前索引") {
-        Picker("协议", selection: $mode) {
-          Text("HTTP").tag("http")
-          Text("ETP / FTP").tag("etp")
-        }.pickerStyle(.segmented)
-        TextField("监听地址", text: $bind)
-        SecureField("密码", text: $secret, prompt: Text("局域网连接需要设置密码"))
+    let service = model.sharing
+    let active = service.publication
+    let protocolName = active?.mode ?? mode
+    let directory = active?.folder ?? folder
+    let passwordPrompt = active.map { $0.hasPassword ? "已设置密码" : "未设置密码" } ?? "局域网连接需要设置密码"
+    return SettingsPane {
+      SettingsSection("发布当前索引", note: "默认仅允许本机连接。端口 0 会自动分配可用端口。") {
+        LabeledContent("协议") {
+          EverythingSegments("协议", selection: active.map { .constant($0.mode) } ?? $mode,
+            options: [("http", "HTTP"), ("etp", "ETP / FTP")])
+            .frame(width: 220)
+        }
+        Divider()
+        LabeledContent("监听地址") {
+          TextField("监听地址", text: active.map { .constant($0.bind) } ?? $bind)
+            .labelsHidden().everythingFieldStyle().frame(width: 276)
+            .accessibilityIdentifier("sharing-address")
+        }
+        LabeledContent("密码") {
+          SecureField("密码", text: $secret, prompt: Text(passwordPrompt))
+            .labelsHidden().everythingFieldStyle().frame(width: 276)
+            .accessibilityIdentifier("sharing-password")
+        }
+        Divider()
         LabeledContent("下载目录") {
-          HStack {
-            Text(folder.isEmpty ? "仅允许搜索" : folder).lineLimit(1).truncationMode(.middle)
+          HStack(spacing: 8) {
+            Text(directory.isEmpty ? "仅允许搜索" : directory)
+              .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+              .help(directory.isEmpty ? "未指定目录时不提供下载" : directory)
             Button("选取…") {
-              let p = NSOpenPanel()
-              p.canChooseDirectories = true
-              p.canChooseFiles = false
-              if p.runModal() == .OK { folder = p.url?.path ?? "" }
+              chooseSettingsPath(initial: folder) { folder = $0 }
             }
-            if !folder.isEmpty { Button("清除") { folder = "" } }
+            .everythingButtonStyle().controlSize(.large).fixedSize().accessibilityLabel("选取下载目录")
+            .accessibilityIdentifier("sharing-choose-folder")
+            if !directory.isEmpty {
+              Button("清除") { folder = "" }
+                .everythingButtonStyle().controlSize(.large).fixedSize().accessibilityLabel("清除下载目录")
+            }
           }
         }
-      }.disabled(model.sharing.running || model.sharing.busy)
-      Section {
-        if model.sharing.running {
-          LabeledContent("服务地址", value: model.sharing.endpoint).textSelection(.enabled)
-          if !secret.isEmpty { LabeledContent("用户名", value: "everything") }
-          Button("停止共享") { model.sharing.stop() }.everythingButtonStyle()
-        } else {
-          Button("开始共享") {
-            model.sharing.start(
-              model: model, mode: mode, bind: bind, password: secret, folder: folder)
-          }
-          .everythingButtonStyle(prominent: true).disabled(
-            !model.ready || model.sharing.busy)
-        }
-        if !model.sharing.message.isEmpty {
-          Text(model.sharing.message).foregroundStyle(.red).textSelection(.enabled)
-        }
-      } footer: {
-        Text("默认地址仅本机可访问。端口 0 会自动分配可用端口。服务读取最近保存的索引。").foregroundStyle(.secondary)
       }
-    }.formStyle(.grouped).frame(minHeight: 320)
+      .disabled(active != nil)
+      SettingsSection("连接方式", note: "下载目录只限制文件下载，搜索范围仍为最近保存的整个索引。请仅在可信网络中使用。") {
+        HStack(spacing: 10) {
+          if service.busy {
+            ProgressView().controlSize(.small)
+            Text("正在准备共享…").foregroundStyle(.secondary)
+          } else {
+            Text(protocolName == "http" ? "在浏览器中打开服务地址。" : "通过 ETP 或 FTP 客户端连接。")
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 0)
+          if active != nil {
+            Button(service.busy ? "取消" : "停止共享") { service.stop() }
+              .everythingButtonStyle().controlSize(.large)
+          } else {
+            Button("开始共享") {
+              service.start(model: model, mode: mode, bind: bind, password: secret, folder: folder)
+            }
+            .everythingButtonStyle(prominent: true).controlSize(.large)
+            .disabled(!model.ready)
+          }
+        }
+        if service.running {
+          Divider()
+          LabeledContent("服务地址", value: service.endpoint).textSelection(.enabled)
+          if active?.hasPassword == true {
+            LabeledContent("用户名", value: "everything").textSelection(.enabled)
+          }
+        }
+        if !service.message.isEmpty {
+          Text(service.message).foregroundStyle(.red).textSelection(.enabled)
+        }
+      }
+    }
   }
 }
 
@@ -150,13 +195,30 @@ struct RemoteCatalogView: View {
     VStack(alignment: .leading, spacing: 12) {
       Label("从 ETP 获取文件清单", systemImage: "externaldrive.connected.to.line.below").font(
         BrandType.panel)
-      Form {
-        TextField("服务器", text: $address)
-        TextField("用户名", text: $user)
-        SecureField("密码", text: $secret)
-        TextField("远程搜索", text: $query)
-        TextField("最多获取", value: $limit, format: .number)
-      }.textFieldStyle(.roundedBorder).disabled(working)
+      ControlGlassGroup {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+          GridRow {
+            Text("服务器")
+            TextField("服务器", text: $address).labelsHidden().everythingFieldStyle()
+          }
+          GridRow {
+            Text("用户名")
+            TextField("用户名", text: $user).labelsHidden().everythingFieldStyle()
+          }
+          GridRow {
+            Text("密码")
+            SecureField("密码", text: $secret).labelsHidden().everythingFieldStyle()
+          }
+          GridRow {
+            Text("远程搜索")
+            TextField("远程搜索", text: $query).labelsHidden().everythingFieldStyle()
+          }
+          GridRow {
+            Text("最多获取")
+            TextField("最多获取", value: $limit, format: .number).labelsHidden().everythingFieldStyle()
+          }
+        }
+      }.disabled(working)
       if !error.isEmpty { Text(error).foregroundStyle(.red).textSelection(.enabled) }
       HStack {
         if working { ProgressView().controlSize(.small) }

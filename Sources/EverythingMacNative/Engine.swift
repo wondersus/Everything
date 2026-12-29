@@ -305,14 +305,18 @@ struct Sample: Codable {
   var indexedCount = 0
   var processedEventCount = 0
   var status = "Choose or load a saved index."
-  var snapshot = Preferences.snapshotIndex
+  var snapshot = Preferences.snapshotIndex {
+    didSet { snapshotIsEFU = Self.isEFU(snapshot) }
+  }
+  private var snapshotIsEFU = Model.isEFU(Preferences.snapshotIndex)
+  var offlineCatalog: Bool { snapshotOnly && snapshotIsEFU }
   var snapshotDate = ""
   var ready = false
   var loading = false
   var searching = false
   /// Result-table content version. Not published: the table is notified directly
   /// so row loads never re-render the SwiftUI window.
-  @ObservationIgnored var revision: UInt64 = 0 { didSet { scheduleTableUpdate() } }
+  @ObservationIgnored private(set) var revision: UInt64 = 0
   /// Rows whose data changed since the table last applied `revision`.
   @ObservationIgnored var dirtyRows = IndexSet()
   @ObservationIgnored var tableUpdate: (() -> Void)?
@@ -480,8 +484,14 @@ struct Sample: Codable {
       ? events : events.filter { $0.event.path.range(of: filter, options: options) != nil }
   }
 
-  /// Coalesces page and metadata arrivals into one table pass per main-loop turn.
-  func scheduleTableUpdate() {
+  /// Draw foreground replies immediately. Coalesce page and metadata arrivals
+  /// into one table pass per main-loop turn.
+  func invalidateTable(immediate: Bool = false) {
+    revision &+= 1
+    if immediate {
+      tableUpdate?()
+      return
+    }
     guard !tableUpdateScheduled else { return }
     tableUpdateScheduled = true
     DispatchQueue.main.async { [weak self] in
@@ -520,7 +530,7 @@ struct Sample: Codable {
     pendingPageRevision.removeAll()
     cancelMetadata()
     total = 0
-    revision &+= 1
+    invalidateTable()
     status = "Loading snapshot…"
     error = nil
     // Another index gets automatic rescans again.
@@ -765,9 +775,7 @@ struct Sample: Codable {
     pendingPageRevision.removeAll()
     pendingDraw = ticket
     status = "\(total) results · Rust \(String(format: "%.1f", backendMS)) ms"
-    revision &+= 1
-    // New results are shown without waiting for the coalesced pass.
-    tableUpdate?()
+    invalidateTable(immediate: true)
     refreshPreview()
   }
 
@@ -816,7 +824,7 @@ struct Sample: Codable {
         let completed = start..<(start + length)
         self.rows = self.rows.filter { nearViewport.contains($0.key) || completed.contains($0.key) }
       }
-      if !loaded.isEmpty { self.revision &+= 1 }
+      if !loaded.isEmpty { self.invalidateTable() }
     }
   }
 
@@ -851,7 +859,7 @@ struct Sample: Codable {
           self.dirtyRows.insert(row.index)
           updated = true
         }
-        if updated { self.revision &+= 1 }
+        if updated { self.invalidateTable() }
       }
     }
   }

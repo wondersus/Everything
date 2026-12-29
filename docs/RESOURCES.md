@@ -19,7 +19,9 @@ shasum -a 256 -c SHA256SUMS
 | [窄窗口](images/compact.png) · [高级搜索](images/advanced.png) | 检查内容压缩和表单布局 |
 | [搜索框字形对照](images/search-alignment.png) | 通过原生窗口截取的中文笔画与中心标线核对上下留白 |
 
-随包手册的四张截图取自 1.0.1（构建 47）的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。手册图片等比缩放至 1120 像素宽，以无损 PNG 保存。搜索框字形对照图保留对应验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
+自 1.1.1 起，安装包内置使用手册、示例、来源与设计说明、许可证和第三方声明。开发手册、基准数据和截图可在对应版本的源码归档中找到。
+
+本页列出的四张窗口截图取自 1.0.1（构建 47）的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。手册图片等比缩放至 1120 像素宽，以无损 PNG 保存。搜索框字形对照图保留对应验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
 
 ## GitHub 界面导览
 

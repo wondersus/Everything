@@ -68,27 +68,29 @@ struct LibraryActivityView: View {
         HStack {
           Text("已打开的文件").font(BrandType.heading)
           Spacer()
-          Button("清空记录") { model.library.clearRuns() }.disabled(model.library.runs.isEmpty)
+          Button("清空记录", role: .destructive) { model.library.clearRuns() }
+            .everythingButtonStyle().disabled(model.library.runs.isEmpty)
         }
         if model.library.runs.isEmpty {
           ContentUnavailableView("暂无运行记录", systemImage: "clock")
         } else {
           List(model.library.runs) { row in
-            HStack {
-              Button {
-                model.actions.perform("open", paths: [row.path])
-              } label: {
+            Button {
+              model.actions.perform("open", paths: [row.path])
+            } label: {
+              HStack {
                 VStack(alignment: .leading) {
-                  Text((row.path as NSString).lastPathComponent)
+                  Text((row.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
                   Text(row.path).font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1)
                     .truncationMode(.middle)
                 }
-              }.buttonStyle(.plain)
-              Spacer()
-              Text("\(row.uses) 次").font(BrandType.caption.monospacedDigit()).foregroundStyle(
-                .secondary)
-            }.help(row.last.formatted())
-          }
+                Spacer()
+                Text("\(row.uses) 次").font(BrandType.caption.monospacedDigit()).foregroundStyle(
+                  .secondary).fixedSize()
+              }.contentShape(Rectangle())
+            }.buttonStyle(.plain).help(row.last.formatted())
+              .accessibilityHint("打开这个文件")
+          }.scrollContentBackground(.hidden)
         }
       } else {
         HStack {
@@ -97,7 +99,7 @@ struct LibraryActivityView: View {
           Button("全部恢复") {
             model.library.unomit(nil)
             model.submit()
-          }.disabled(model.library.omitted.isEmpty)
+          }.everythingButtonStyle().disabled(model.library.omitted.isEmpty)
         }
         if model.library.omitted.isEmpty {
           ContentUnavailableView("没有隐藏结果", systemImage: "eye")
@@ -109,11 +111,11 @@ struct LibraryActivityView: View {
               Button("恢复") {
                 model.library.unomit(path)
                 model.submit()
-              }
+              }.everythingButtonStyle().fixedSize().accessibilityHint("在搜索结果中重新显示此项")
             }
-          }
+          }.scrollContentBackground(.hidden)
         }
       }
-    }.controlSize(.small).everythingButtonStyle()
+    }.controlSize(.small)
   }
 }

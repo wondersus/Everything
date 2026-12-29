@@ -67,37 +67,56 @@ struct BrandMark: View {
 }
 
 @available(macOS 14, *)
-private struct SidebarBrand: View {
+struct SidebarBrand: View {
   @EnvironmentObject private var reminder: FullDiskAccessReminder
 
   var body: some View {
-    HStack(spacing: 0) {
-      BrandMark(size: 36)
+    HStack(spacing: 5) {
+      BrandMark(size: 42)
       Text("Everything").font(BrandType.font(18, .bold, relativeTo: .title2))
-        .lineLimit(1).minimumScaleFactor(0.85)
-        .padding(.leading, 7)
+        .lineLimit(1).minimumScaleFactor(0.82)
+        .accessibilityIdentifier("sidebar-app-name")
+    }
+    // The permission probe completes asynchronously. Keep the wordmark in
+    // the same lane whether or not the optional action is present.
+    .padding(.trailing, 32)
+    .overlay(alignment: .trailing) {
       if reminder.needsAttention {
         Button(action: reminder.present) {
-          Image(systemName: "exclamationmark.circle")
-            .font(.system(size: 15, weight: .semibold))
+          Image(systemName: "exclamationmark")
+            .font(.system(size: 13, weight: .bold))
             .foregroundStyle(BrandType.accent)
-            .frame(width: 26, height: 32)
-            .contentShape(Rectangle())
+            .frame(width: 18, height: 18)
         }
-        .buttonStyle(.borderless)
+        .everythingButtonStyle(shape: .circle).controlSize(.small)
         .accessibilityLabel("完全磁盘访问权限提醒")
         .accessibilityIdentifier("full-disk-access-reminder")
         .help("查看完全磁盘访问权限说明")
-        .padding(.leading, 2)
+        .frame(width: 25, height: 25)
       }
     }
-    .padding(.leading, 22).padding(.trailing, reminder.needsAttention ? 4 : 22)
-    .padding(.top, 8).padding(.bottom, 14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.leading, 12).padding(.trailing, 9)
+    .padding(.top, 5).padding(.bottom, 11)
   }
 }
 
 @available(macOS 14, *)
 struct WorkspaceSidebar: View {
+  let model: Model
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      SidebarBrand()
+      SidebarRows(model: model)
+      Divider().padding(.horizontal, 17)
+      SidebarIndexButton(model: model)
+    }
+  }
+}
+
+@available(macOS 14, *)
+private struct SidebarRows: View {
   @Bindable var model: Model
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var scheme
@@ -105,51 +124,48 @@ struct WorkspaceSidebar: View {
   private var accent: Color { .accentColor }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      SidebarBrand()
-      ScrollView {
-        VStack(alignment: .leading, spacing: 3) {
-          section("资料库")
-          ForEach([FileCollection.all, .recent]) { item in collection(item) }
-          nav("索引动态", "waveform.path.ecg", active: model.activeTab == "events") {
-            model.activeTab = "events"
+    ScrollView {
+      VStack(alignment: .leading, spacing: 3) {
+        section("资料库")
+        ForEach([FileCollection.all, .recent]) { item in collection(item) }
+        nav("索引动态", "waveform.path.ecg", active: model.activeTab == "events") {
+          model.activeTab = "events"
+        }
+        section("文件类型").padding(.top, 19)
+        ForEach([
+          FileCollection.folders, .documents, .images, .audio, .media, .archives, .code, .apps,
+        ]) { item in collection(item) }
+        HStack {
+          section("已存搜索")
+          Spacer()
+          Button {
+            model.libraryOpen = true
+          } label: {
+            Image(systemName: "plus").font(.system(size: 12, weight: .medium))
+              .frame(width: 16, height: 16)
           }
-          section("文件类型").padding(.top, 19)
-          ForEach([
-            FileCollection.folders, .documents, .images, .audio, .media, .archives, .code, .apps,
-          ]) { item in collection(item) }
-          HStack {
-            section("已存搜索")
-            Spacer()
-            Button {
-              model.libraryOpen = true
-            } label: {
-              Image(systemName: "plus")
-            }
-            .buttonStyle(.plain).help("管理已存搜索").accessibilityLabel("管理已存搜索")
-          }.padding(.top, 19).padding(.trailing, 12)
-          if model.library.saved.isEmpty {
-            nav("保存当前搜索", "bookmark", active: false) { model.libraryOpen = true }
-          } else {
-            ForEach(model.library.saved) { item in
-              nav(item.name, "bookmark", active: false) { model.restoreSearch(item.state) }
-            }
+          .everythingButtonStyle(shape: .circle).controlSize(.small)
+          .help("管理已存搜索").accessibilityLabel("管理已存搜索")
+        }.padding(.top, 14).padding(.trailing, 5)
+        if model.library.saved.isEmpty {
+          nav("保存当前搜索", "bookmark", active: false) { model.libraryOpen = true }
+        } else {
+          ForEach(model.library.saved) { item in
+            nav(item.name, "bookmark", active: false) { model.restoreSearch(item.state) }
           }
         }
-        .backgroundPreferenceValue(SelectedRowBounds.self) { anchor in
-          GeometryReader { geometry in
-            SidebarSelection(
-              rect: anchor.map { geometry[$0] },
-              color: NSColor(
-                  accent.opacity(contrast == .increased ? 0.38 : (scheme == .dark ? 0.25 : 0.14))),
-              reduceMotion: reduceMotion)
-          }.allowsHitTesting(false).accessibilityHidden(true)
-        }
-        .padding(.horizontal, 11).padding(.bottom, 12)
-      }.scrollIndicators(.automatic)
-      Divider().padding(.horizontal, 17)
-      SidebarIndexButton(model: model)
-    }
+      }
+      .backgroundPreferenceValue(SelectedRowBounds.self) { anchor in
+        GeometryReader { geometry in
+          SidebarSelection(
+            rect: anchor.map { geometry[$0] },
+            color: NSColor(
+                accent.opacity(contrast == .increased ? 0.38 : (scheme == .dark ? 0.25 : 0.14))),
+            reduceMotion: reduceMotion)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+      }
+      .padding(.horizontal, 11).padding(.bottom, 12)
+    }.scrollIndicators(.automatic)
   }
   private func section(_ text: String) -> some View {
     Text(text).font(BrandType.captionStrong).foregroundStyle(.secondary).padding(.horizontal, 11)
@@ -157,7 +173,7 @@ struct WorkspaceSidebar: View {
   }
   private func collection(_ item: FileCollection) -> some View {
     nav(item.title, item.symbol, active: model.activeTab == "files" && model.collection == item) {
-      model.activeTab = "files"
+      if model.activeTab != "files" { model.activeTab = "files" }
       model.collection = item
     }
   }
@@ -196,8 +212,153 @@ private struct SidebarIndexButton: View {
         }
         Spacer(minLength: 0)
         Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-      }.contentShape(Rectangle())
-    }.buttonStyle(.plain).padding(.horizontal, 18).padding(.vertical, 12)
+      }.padding(.vertical, 4).contentShape(Rectangle())
+    }
+    .everythingButtonStyle(shape: .roundedRectangle(radius: 15))
+    .accessibilityLabel("索引设置").accessibilityValue("\(model.indexedCount.formatted()) 项")
+    .help("调整索引目录和排除规则")
+    .padding(.horizontal, 11).padding(.vertical, 9)
+  }
+}
+
+@available(macOS 14, *)
+private struct WorkspaceHeader: View {
+  @Bindable var model: Model
+  let narrowDetail: Bool
+  private var isFiles: Bool { model.activeTab == "files" }
+  private var title: String { isFiles ? model.collection.title : "索引动态" }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      header
+      WorkspaceSearchBar(model: model).padding(.horizontal, 24)
+      if isFiles && model.hasCriteria {
+        ActiveCriteria(model: model).padding(.horizontal, 24).padding(.top, 8)
+      }
+    }.padding(.bottom, 12)
+  }
+
+  private var header: some View {
+    HStack(spacing: 12) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(title).font(BrandType.title).lineLimit(1).layoutPriority(1)
+          .accessibilityAddTraits(.isHeader)
+        Label(
+          model.offlineCatalog
+            ? URL(fileURLWithPath: model.snapshot).lastPathComponent
+            : (model.snapshotOnly ? "索引快照" : "这台 Mac"),
+          systemImage: model.offlineCatalog ? "externaldrive" : "internaldrive"
+        ).font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+      }
+      Spacer()
+      if isFiles {
+        if model.fuzzySearch {
+          Button { model.fuzzySearch = false } label: {
+            HStack(spacing: 5) {
+              Text("模糊").font(BrandType.captionStrong)
+              Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+            }.lineLimit(1).fixedSize().frame(minHeight: 18).contentShape(Rectangle())
+          }
+          .everythingButtonStyle().controlSize(.regular)
+          .accessibilityLabel("关闭模糊搜索")
+          .help("关闭模糊搜索（⌥⌘F）")
+        }
+        Button {
+          model.advancedOpen = true
+        } label: {
+          if narrowDetail {
+            Image(systemName: "slider.horizontal.3")
+              .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
+          } else {
+            Label("高级搜索", systemImage: "slider.horizontal.3")
+          }
+        }
+        .everythingButtonStyle(shape: narrowDetail ? .circle : .capsule).controlSize(.large)
+        .accessibilityLabel("高级搜索").help("高级搜索（⇧⌘F）")
+      }
+    }.padding(.horizontal, 24).padding(.top, 13).padding(.bottom, 10)
+  }
+}
+
+@available(macOS 14, *)
+private struct WorkspaceSearchBar: View {
+  @Bindable var model: Model
+  @ViewState private var queryFocused = false
+  @ViewState private var querySelection: NSRange?
+  @Environment(\.controlActiveState) private var activeState
+  private var isFiles: Bool { model.activeTab == "files" }
+
+  var body: some View {
+    ControlGlassGroup {
+      HStack(spacing: 10) {
+        SearchField(
+          text: isFiles ? $model.query : $model.eventFilter,
+          placeholder: isFiles
+            ? (model.fuzzySearch ? "模糊搜索文件名…" : "搜索文件名、路径或表达式…")
+            : "按路径筛选索引动态…",
+          accessibilityLabel: isFiles ? "搜索" : "筛选动态",
+          onEdit: { if isFiles { model.changed() } },
+          onSubmit: {
+            if isFiles {
+              model.rememberQuery()
+              model.submit()
+            }
+          },
+          onFocus: { queryFocused = $0 },
+          onCreate: { [weak model = self.model] in model?.queryField = $0 }
+        )
+        .frame(minWidth: 80, maxWidth: .infinity)
+        .frame(height: SearchField.height)
+        .modifier(SearchChrome(focused: queryFocused && activeState == .key))
+        if isFiles {
+          FolderFilterButton(model: model)
+          Button {
+            if !model.matchOptionsOpen {
+              querySelection = model.activeQueryEditor?.selectedRange()
+            }
+            model.matchOptionsOpen.toggle()
+          } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+              .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
+              .foregroundStyle(model.hasCriteria || model.fuzzySearch ? Color.accentColor : Color.primary)
+          }.everythingButtonStyle(shape: .circle).controlSize(.large).accessibilityLabel(
+            "匹配选项"
+          ).accessibilityValue((model.matchOptionsOpen ? "已展开" : "已收起") + (model.fuzzySearch ? "，模糊搜索已开启" : ""))
+            .help("匹配选项、模糊搜索与文件夹范围")
+            .popover(isPresented: $model.matchOptionsOpen, arrowEdge: .bottom) {
+              MatchOptions(model: model)
+                .onDisappear {
+                  guard !model.closed, !model.resultsFocused, !model.advancedOpen,
+                    model.queryField?.window?.attachedSheet == nil else { return }
+                  model.focusSearch()
+                  guard let editor = model.activeQueryEditor, !editor.hasMarkedText() else { return }
+                  let end = (editor.string as NSString).length
+                  let range = querySelection ?? NSRange(location: end, length: 0)
+                  if NSMaxRange(range) <= end { editor.setSelectedRange(range) }
+                }
+            }
+        }
+      }
+    }
+  }
+}
+
+@available(macOS 14, *)
+private struct FolderFilterButton: View {
+  let model: Model
+  private var isActive: Bool { model.collection == .folders }
+
+  var body: some View {
+    Button {
+      model.collection = isActive ? .all : .folders
+    } label: {
+      Image(systemName: isActive ? "folder.fill" : "folder")
+        .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
+    }
+    .everythingButtonStyle(prominent: isActive, shape: .circle).controlSize(.large)
+    .accessibilityLabel("仅显示文件夹")
+    .accessibilityValue(isActive ? "已启用" : "已关闭")
+    .help(isActive ? "显示所有类型" : "仅显示文件夹")
   }
 }
 
@@ -205,16 +366,11 @@ private struct SidebarIndexButton: View {
 struct ContentView: View {
   @Bindable var model: Model
   @ViewState private var eventSelection = Set<EventRow.ID>()
-  @ViewState private var queryFocused = false
-  @ViewState private var querySelection: NSRange?
-  @Environment(\.controlActiveState) private var activeState
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @ViewState private var narrowDetail = false
   @Environment(\.openSettings) private var openSettings
   private var isFiles: Bool { model.activeTab == "files" }
-  private var title: String { isFiles ? model.collection.title : "索引动态" }
-
   var body: some View {
     NavigationSplitView(columnVisibility: $model.sidebarVisibility) {
       WorkspaceSidebar(model: model).navigationSplitViewColumnWidth(min: 184, ideal: 209, max: 255)
@@ -225,13 +381,7 @@ struct ContentView: View {
             QueryTabBar(model: model)
             Divider()
           }
-          VStack(alignment: .leading, spacing: 0) {
-            header
-            searchBar.padding(.horizontal, 24)
-            if isFiles && model.hasCriteria {
-              ActiveCriteria(model: model).padding(.horizontal, 24).padding(.top, 8)
-            }
-          }.padding(.bottom, 12)
+          WorkspaceHeader(model: model, narrowDetail: narrowDetail)
           if let error = model.error {
             notice(error, symbol: "exclamationmark.triangle", dismiss: { model.error = nil })
           }
@@ -330,115 +480,14 @@ struct ContentView: View {
     }
   }
 
-  private var header: some View {
-    HStack(spacing: 12) {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text(title).font(BrandType.title).lineLimit(1).layoutPriority(1)
-          .accessibilityAddTraits(.isHeader)
-        Label(
-          model.offlineCatalog
-            ? URL(fileURLWithPath: model.snapshot).lastPathComponent
-            : (model.snapshotOnly ? "索引快照" : "这台 Mac"),
-          systemImage: model.offlineCatalog ? "externaldrive" : "internaldrive"
-        ).font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-      }
-      Spacer()
-      if isFiles {
-        if model.fuzzySearch {
-          Button { model.fuzzySearch = false } label: {
-            HStack(spacing: 5) {
-              Text("模糊").font(BrandType.captionStrong)
-              Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
-            }.lineLimit(1).fixedSize().frame(minHeight: 26).contentShape(Rectangle())
-          }
-          .buttonStyle(.borderless).accessibilityLabel("关闭模糊搜索")
-          .help("关闭模糊搜索（⌥⌘F）")
-        }
-        Button {
-          model.advancedOpen = true
-        } label: {
-          if narrowDetail {
-            Image(systemName: "slider.horizontal.3")
-              .font(.system(size: 14, weight: .medium)).frame(width: 20, height: 20)
-          } else {
-            Label("高级搜索", systemImage: "slider.horizontal.3")
-          }
-        }
-        .everythingButtonStyle().buttonBorderShape(narrowDetail ? .circle : .capsule).controlSize(.large)
-        .accessibilityLabel("高级搜索").help("高级搜索（⇧⌘F）")
-      }
-    }.padding(.horizontal, 24).padding(.top, 13).padding(.bottom, 10)
-  }
-  private var searchBar: some View {
-    SearchGlassGroup {
-      HStack(spacing: 10) {
-        SearchField(
-          text: isFiles ? $model.query : $model.eventFilter,
-          placeholder: isFiles
-            ? (model.fuzzySearch ? "模糊搜索文件名…" : "搜索文件名、路径或表达式…")
-            : "按路径筛选索引动态…",
-          accessibilityLabel: isFiles ? "搜索" : "筛选动态",
-          onEdit: { if isFiles { model.changed() } },
-          onSubmit: {
-            if isFiles {
-              model.rememberQuery()
-              model.submit()
-            }
-          },
-          onFocus: { queryFocused = $0 },
-          onCreate: { [weak model = self.model] in model?.queryField = $0 }
-        )
-        .frame(minWidth: 80, maxWidth: .infinity)
-        .frame(height: SearchField.height)
-        .modifier(SearchChrome(focused: queryFocused && activeState == .key))
-        if isFiles {
-          Button {
-            model.collection = model.collection == .folders ? .all : .folders
-          } label: {
-            Image(systemName: model.collection == .folders ? "folder.fill" : "folder")
-              .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
-          }
-          .everythingButtonStyle(prominent: model.collection == .folders)
-          .buttonBorderShape(.circle).controlSize(.large)
-          .accessibilityLabel("仅显示文件夹")
-          .accessibilityValue(model.collection == .folders ? "已启用" : "已关闭")
-          .help(model.collection == .folders ? "显示所有类型" : "仅显示文件夹")
-          Button {
-            if !model.matchOptionsOpen {
-              querySelection = model.activeQueryEditor?.selectedRange()
-            }
-            model.matchOptionsOpen.toggle()
-          } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-              .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
-              .foregroundStyle(model.hasCriteria || model.fuzzySearch ? Color.accentColor : Color.primary)
-          }.everythingButtonStyle().buttonBorderShape(.circle).controlSize(.large).accessibilityLabel(
-            "匹配选项"
-          ).accessibilityValue((model.matchOptionsOpen ? "已展开" : "已收起") + (model.fuzzySearch ? "，模糊搜索已开启" : ""))
-            .help("匹配选项、模糊搜索与文件夹范围")
-            .popover(isPresented: $model.matchOptionsOpen, arrowEdge: .bottom) {
-              MatchOptions(model: model)
-                .onDisappear {
-                  guard !model.closed, !model.resultsFocused, !model.advancedOpen,
-                    model.queryField?.window?.attachedSheet == nil else { return }
-                  model.focusSearch()
-                  guard let editor = model.activeQueryEditor, !editor.hasMarkedText() else { return }
-                  let end = (editor.string as NSString).length
-                  let range = querySelection ?? NSRange(location: end, length: 0)
-                  if NSMaxRange(range) <= end { editor.setSelectedRange(range) }
-                }
-            }
-        }
-      }
-    }
-  }
   private func notice(_ text: String, symbol: String, dismiss: @escaping () -> Void) -> some View {
     HStack {
       Image(systemName: symbol).foregroundStyle(.orange)
       Text(text).font(BrandType.body).textSelection(.enabled)
       Spacer()
-      Button(action: dismiss) { Image(systemName: "xmark") }.everythingButtonStyle().controlSize(.mini)
-        .accessibilityLabel("关闭提示")
+      Button(action: dismiss) { Image(systemName: "xmark").frame(width: 16, height: 16) }
+        .everythingButtonStyle(shape: .circle).controlSize(.small)
+        .accessibilityLabel("关闭提示").help("关闭提示")
     }.padding(.horizontal, 24).padding(.bottom, 8)
   }
   private var eventsTable: some View {
@@ -498,7 +547,6 @@ private struct SearchChangeObserver: View {
 @available(macOS 14, *)
 private struct WorkspaceResults: View {
   let model: Model
-  @ViewState private var slowQuery = false
   private var requestedFolder: PersonalFolder? {
     guard !model.snapshotOnly, model.prefs.localSearchEnabled,
       let folder = PersonalFolder.addressed(in: model.query, directory: model.directory),
@@ -557,25 +605,34 @@ private struct WorkspaceResults: View {
           }
         }
       }
-      .overlay(alignment: .topTrailing) {
-        if slowQuery && model.searching && !model.searchIsBackground {
-          HStack(spacing: 6) {
-            ProgressView().controlSize(.mini)
-            Text("正在搜索").font(BrandType.caption)
-          }.padding(.vertical, 5).padding(.horizontal, 10).background(
-            .regularMaterial, in: Capsule()
-          )
-          .padding(10).allowsHitTesting(false)
-        }
+      .overlay(alignment: .topTrailing) { PendingSearch(model: model) }
+  }
+}
+
+@available(macOS 14, *)
+private struct PendingSearch: View {
+  let model: Model
+  @ViewState private var slowQuery = false
+  var body: some View {
+    ZStack {
+      if slowQuery && model.searching && !model.searchIsBackground {
+        HStack(spacing: 6) {
+          ProgressView().controlSize(.mini)
+          Text("正在搜索").font(BrandType.caption)
+        }.padding(.vertical, 5).padding(.horizontal, 10).background(
+          .regularMaterial, in: Capsule()
+        )
+        .padding(10).allowsHitTesting(false)
       }
-      .task(id: model.searching) {
-        slowQuery = false
-        guard model.searching, !model.searchIsBackground else { return }
-        do {
-          try await Task.sleep(for: .milliseconds(240))
-          slowQuery = true
-        } catch {}
-      }
+    }
+    .task(id: model.searching) {
+      slowQuery = false
+      guard model.searching, !model.searchIsBackground else { return }
+      do {
+        try await Task.sleep(for: .milliseconds(240))
+        slowQuery = true
+      } catch {}
+    }
   }
 }
 
@@ -608,9 +665,11 @@ private struct WorkspaceStatus: View {
         Button {
           if model.scanning { cn_cancel_scan() } else { model.rescan() }
         } label: {
-          Image(systemName: model.scanning ? "xmark.circle" : "arrow.clockwise")
+          Image(systemName: model.scanning ? "xmark" : "arrow.clockwise")
+            .font(.system(size: 12, weight: .medium)).frame(width: 16, height: 16)
         }
-        .buttonStyle(.borderless).accessibilityLabel(model.scanning ? "取消扫描" : "重新扫描").help(
+        .everythingButtonStyle(shape: .circle).controlSize(.small)
+        .accessibilityLabel(model.scanning ? "取消扫描" : "重新扫描").help(
           model.scanning ? "取消扫描" : "重新扫描"
         ).disabled(model.loading)
       }
@@ -618,8 +677,8 @@ private struct WorkspaceStatus: View {
         Button(model.localSearchAccess?.folders["Desktop"] == .permission ? "桌面未加入索引" : "搜索范围") {
           model.settingsTab = "privacy"
           openSettings()
-        }.buttonStyle(.link).help(
-          "查看本地文件的索引范围")
+        }.everythingButtonStyle().controlSize(.small)
+          .foregroundStyle(.primary).help("查看本地文件的索引范围")
       }
       Spacer()
       if model.selectionCount > 0 && isFiles {
@@ -640,6 +699,6 @@ private struct WorkspaceStatus: View {
         }
       }
     }.font(BrandType.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 18)
-      .frame(height: 31)
+      .frame(height: 35)
   }
 }

@@ -27,6 +27,7 @@ resources = ["RESOURCES.md", "DESIGN.md", "RELEASE.md", "USER_GUIDE.md", "EXAMPL
              "COMPATIBILITY.md", "ORIGINS.md", "LIQUID_GLASS_GUIDE.md",
              "search-ui-iterations.json", "ui-measurements.json", "benchmarks.json",
              *(f"images/{name}.png" for name in screens)]
+offline_docs = {"USER_GUIDE.md", "EXAMPLES.md", "ORIGINS.md", "DESIGN.md"}
 
 
 def verify_info(plist):
@@ -35,6 +36,7 @@ def verify_info(plist):
     assert plist["CFBundleIdentifier"] == "local.everything.finder"
     assert plist["CFBundleIconFile"] == "AppIcon"
     assert plist["CFBundleShortVersionString"] == info["CFBundleShortVersionString"]
+    assert plist["CFBundleVersion"] == info["CFBundleVersion"]
     assert plist["LSMinimumSystemVersion"] == info["LSMinimumSystemVersion"]
 
 
@@ -78,10 +80,17 @@ if args.app:
     verify_info(actual)
     for name, expected in icon_digests.items():
         assert digest(contents / "Resources" / name) == expected, name
-    assert (contents / "Resources/THIRD_PARTY_NOTICES.txt").is_file()
-    for asset in resources:
-        assert digest(contents / "Resources" / asset) == digest(root / "docs" / asset), asset
-    assert digest(contents / "Resources/CONTRIBUTING.md") == digest(root / "CONTRIBUTING.md")
+    assert digest(contents / "Resources/LICENSE") == digest(root / "LICENSE")
+    assert digest(contents / "Resources/THIRD_PARTY_NOTICES.txt") == digest(root / "Resources/THIRD_PARTY_NOTICES.txt")
+    for asset in offline_docs:
+        page = contents / "Resources" / asset
+        assert digest(page) == digest(root / "docs" / asset), asset
+        for href in re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
+            link = href.split("#", 1)[0]
+            if link and not link.startswith(("https://", "http://", "mailto:")):
+                assert (page.parent / link).is_file(), (asset, href)
+    for asset in (set(resources) - offline_docs) | {"CONTRIBUTING.md"}:
+        assert not (contents / "Resources" / asset).exists(), asset
     cli = subprocess.check_output([contents / "MacOS/wx", "--version"], text=True).strip()
     assert cli == "wx " + actual["CFBundleShortVersionString"], cli
     minimum = tuple(map(int, actual["LSMinimumSystemVersion"].split(".")))

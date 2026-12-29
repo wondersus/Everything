@@ -21,9 +21,15 @@ xcrun strip -S -x -o "$app/Contents/MacOS/Everything" .build/native/release/Ever
 xcrun clang -Os -arch arm64 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -isysroot "$SDKROOT" \
   Sources/CNative/wx_main.c "$engine" -Wl,-rpath,@executable_path/../Frameworks -o "$app/Contents/MacOS/wx"
 cp Resources/Info.plist "$app/Contents/"
-cp LICENSE Resources/THIRD_PARTY_NOTICES.txt docs/USER_GUIDE.md docs/EXAMPLES.md docs/ORIGINS.md docs/RELEASE.md docs/RESOURCES.md docs/DESIGN.md docs/LIQUID_GLASS_GUIDE.md docs/COMPATIBILITY.md docs/VALIDATION.md docs/ui-measurements.json docs/search-ui-iterations.json docs/benchmarks.json CONTRIBUTING.md "$app/Contents/Resources/"
-mkdir -p "$app/Contents/Resources/images"
-cp docs/images/{light,dark,compact,advanced,search-alignment}.png "$app/Contents/Resources/images/"
+# Ship offline help and attribution. Developer guides, benchmark fixtures and
+# historical screenshots live in the matching source archive. Clean an older
+# incremental build without removing any unrelated resources.
+resources="$app/Contents/Resources"
+rm -f "$resources"/{RELEASE,RESOURCES,LIQUID_GLASS_GUIDE,COMPATIBILITY,VALIDATION,CONTRIBUTING}.md \
+  "$resources"/{ui-measurements,search-ui-iterations,benchmarks}.json \
+  "$resources"/images/{light,dark,compact,advanced,search-alignment}.png
+rmdir "$resources/images" 2>/dev/null || true
+cp LICENSE Resources/THIRD_PARTY_NOTICES.txt docs/{USER_GUIDE,EXAMPLES,ORIGINS,DESIGN}.md "$resources/"
 cp Resources/AppIcon.icns Resources/Brand-64.png "$app/Contents/Resources/"
 font_dir="$app/Contents/Resources/Fonts"
 if [[ "${EVERYTHING_BUNDLE_FONTS:-1}" == 1 && -f Resources/Fonts/Smartisan_Compact-Regular.ttf ]]; then

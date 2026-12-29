@@ -53,52 +53,77 @@ extension Model {
 struct QueryTabBar: View {
   let model: Model
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+  private var useGlass: Bool {
+    if #available(macOS 26, *) { return !reduceTransparency && contrast != .increased }
+    return false
+  }
   var body: some View {
-    HStack(spacing: 4) {
+    let active = model.tabs[model.tabIndex].id
+    HStack(spacing: 8) {
       ScrollViewReader { proxy in
         ScrollView(.horizontal) {
-          HStack(spacing: 4) {
-            ForEach(Array(model.tabs.enumerated()), id: \.element.id) { i, tab in
-              let state = i == model.tabIndex ? model.currentSearchState : tab.state
-              let title =
-                state.query.isEmpty
-                ? (FileCollection(rawValue: state.collectionID ?? "")?.title ?? "全部文件")
-                : state.query
-              HStack(spacing: 5) {
-                Button {
-                  model.selectQueryTab(i)
-                } label: {
-                  HStack(spacing: 5) {
-                    Image(systemName: "magnifyingglass").font(.caption2)
-                    Text(title).lineLimit(1).truncationMode(.tail)
-                  }.padding(.vertical, 5)
-                }.buttonStyle(.plain).help(title).accessibilityAddTraits(
-                  i == model.tabIndex ? .isSelected : [])
-                Button {
-                  model.closeQueryTab(i)
-                } label: {
-                  Image(systemName: "xmark").font(.system(size: 9)).frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityLabel("关闭「\(title)」")
-              }.padding(.horizontal, 8).frame(maxWidth: 200)
-                .background(
-                  i == model.tabIndex ? Color.accentColor.opacity(0.15) : .clear, in: Capsule()
-                )
-                .id(tab.id)
-            }
+          ControlGlassGroup {
+            LazyHStack(spacing: 8) {
+              ForEach(model.tabs) { tab in
+                tabButton(tab.id, state: tab.id == active ? model.currentSearchState : tab.state,
+                  selected: tab.id == active)
+              }
+            }.padding(.horizontal, 3)
           }
-        }.scrollIndicators(.hidden)
-          .onChange(of: model.tabs[model.tabIndex].id, initial: true) { _, id in
+        }.frame(height: 38).scrollIndicators(.hidden)
+          .onChange(of: active, initial: true) { _, id in
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { proxy.scrollTo(id) }
           }
       }
       Button {
         model.newQueryTab()
       } label: {
-        Image(systemName: "plus")
+        Image(systemName: "plus").frame(width: 18, height: 18)
       }
-      .controlSize(.small).everythingButtonStyle().accessibilityLabel("新建搜索标签页")
-    }.font(BrandType.body).padding(.horizontal, 14).padding(.vertical, 4)
+      .controlSize(.small).everythingButtonStyle(shape: .circle)
+      .accessibilityLabel("新建搜索标签页").help("新建搜索标签页（⌘T）")
+    }.font(BrandType.body).padding(.horizontal, 14).padding(.vertical, 2)
+  }
+
+  @ViewBuilder private func tabButton(_ id: UUID, state: SearchState, selected: Bool) -> some View {
+    let title = state.query.isEmpty
+      ? (FileCollection(rawValue: state.collectionID ?? "")?.title ?? "全部文件") : state.query
+    let tint = selected ? Color.accentColor.opacity(0.22) : nil
+    let controls = HStack(spacing: 0) {
+      Button {
+        if let i = model.tabs.firstIndex(where: { $0.id == id }) { model.selectQueryTab(i) }
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: selected ? "checkmark.circle.fill" : "magnifyingglass")
+            .font(.caption).frame(width: 14).accessibilityHidden(true)
+          Text(title).lineLimit(1).truncationMode(.tail)
+        }.padding(.leading, 11).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).help(title).accessibilityAddTraits(selected ? .isSelected : [])
+      Button {
+        if let i = model.tabs.firstIndex(where: { $0.id == id }) { model.closeQueryTab(i) }
+      } label: {
+        Image(systemName: "xmark").font(.system(size: 10, weight: .medium))
+          .frame(width: 26, height: 26).contentShape(Rectangle())
+      }.buttonStyle(.borderless).buttonBorderShape(.circle)
+        .accessibilityLabel("关闭「\(title)」").help("关闭「\(title)」")
+    }.padding(.trailing, 3).frame(width: 158)
+      .background {
+        if !useGlass {
+          Capsule().fill(Color(nsColor: .controlBackgroundColor))
+            .overlay { Capsule().fill(tint ?? .clear) }
+            .overlay {
+              Capsule().strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor),
+                lineWidth: selected ? 2 : 1)
+            }.allowsHitTesting(false)
+        }
+      }
+    if #available(macOS 26, *) {
+      controls.glassEffect(useGlass ? .regular.tint(tint).interactive() : .identity, in: .capsule)
+    } else {
+      controls
+    }
   }
 }

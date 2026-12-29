@@ -96,7 +96,7 @@ final class FeatureCheck {
       try check(!files.fileExists(atPath: marker.path) &&
         button("打开系统偏好设置", in: window.attachedSheet?.contentView) != nil,
         "Monterey uses System Preferences and showing the sheet alone does not mark it complete")
-      if let sheet = window.attachedSheet { try render(sheet, suffix: "monterey-guide") }
+      if let sheet = window.attachedSheet { try await render(sheet, suffix: "monterey-guide") }
       try press("稍后")
       try await waitFor { self.window.attachedSheet == nil }
       try check(fresh.needsAttention && settingsURLs.isEmpty && files.fileExists(atPath: marker.path),
@@ -115,15 +115,36 @@ final class FeatureCheck {
       }
       returning.present()
       try check(window.attachedSheet != nil, "Clicking the badge attaches its sheet in the same event")
-      if let sheet = window.attachedSheet { try render(sheet, suffix: "privacy-guide") }
+      if let sheet = window.attachedSheet { try await render(sheet, suffix: "privacy-guide") }
       returning.present()
       try press("打开系统设置")
       try await waitFor { self.window.attachedSheet == nil && !settingsURLs.isEmpty }
       try check(returning.needsAttention && settingsURLs == [modernPane + "?Privacy_AllFiles"],
         "The badge opens the privacy row once on macOS 27.3")
+      let brand = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 672, height: 60),
+        styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+      brand.isReleasedWhenClosed = false
+      brand.contentView = NSHostingView(rootView: HStack(spacing: 12) {
+        ForEach([184, 209, 255], id: \.self) { width in
+          SidebarBrand().frame(width: CGFloat(width))
+        }
+      }.environmentObject(returning).everythingTypography())
+      brand.center()
+      brand.orderFront(nil)
+      defer { brand.close() }
+      try await render(brand, suffix: "brand-attention")
+      let names = frames("sidebar-app-name", in: brand)
+      let badges = frames("full-disk-access-reminder", in: brand)
+      try check(names.count == 3 && badges.count == 3 && zip(names, badges).allSatisfy {
+        !$0.isEmpty && (4...13).contains($1.minX - $0.maxX) && abs($0.midY - $1.midY) <= 2
+      }, "Permission actions sit beside the wordmark at minimum, standard and wide sidebar sizes")
       status.withLock { $0 = .granted }
       returning.refresh()
       try await waitFor { !returning.needsAttention }
+      try await render(brand, suffix: "brand-granted")
+      try check(frames("sidebar-app-name", in: brand) == names
+        && frames("full-disk-access-reminder", in: brand).isEmpty,
+        "Clearing the permission badge leaves the title geometry unchanged")
       try check(window.attachedSheet == nil, "Confirming access clears the returning launch badge")
       try check(reads.withLock { $0 } == readsAtLaunch + 1,
                 "Focus changes and opening or closing the reminder do not repeat the permission probe")
@@ -176,7 +197,7 @@ final class FeatureCheck {
       let allowed = reminder(profile, minor: 2)
       allowed.start(in: window)
       try await waitFor { self.window.attachedSheet != nil }
-      if let sheet = window.attachedSheet { try render(sheet, suffix: "welcome") }
+      if let sheet = window.attachedSheet { try await render(sheet, suffix: "welcome") }
       try press("开始搜索")
       try await waitFor { self.window.attachedSheet == nil && files.fileExists(atPath: marker.path) }
       try check(!allowed.needsAttention && settingsURLs.count == 1,
@@ -780,10 +801,10 @@ final class FeatureCheck {
     try await checkColumnResizing()
     try model.library.save(name: "Report preset", state: state)
     window.setContentSize(NSSize(width: 800, height: 600))
-    try render(window, suffix: "results")
+    try await render(window, suffix: "results")
     model.libraryOpen = true
     try await Task.sleep(nanoseconds: 300_000_000)
-    if let popover = window.childWindows?.first { try render(popover, suffix: "library") }
+    if let popover = window.childWindows?.first { try await render(popover, suffix: "library") }
     model.libraryOpen = false
     guard let appMenu = NSApp.mainMenu?.items.first?.submenu,
       let settingsIndex = appMenu.items.firstIndex(where: { $0.keyEquivalent == "," })
@@ -795,9 +816,9 @@ final class FeatureCheck {
       $0.identifier?.rawValue == "EverythingMacSettings"
     }) else { throw messageError("SwiftUI Settings window is missing") }
     try check(settings.isVisible && window.attachedSheet == nil, "Settings opens in an independent SwiftUI window")
-    try render(settings, suffix: "general")
+    try await render(settings, suffix: "general")
     try await checkSettingsTabs(settings)
-    try render(settings, suffix: "preferences")
+    try await render(settings, suffix: "preferences")
     func rootField(in view: NSView?) -> NSTextField? {
       guard let view = view else { return nil }
       if let field = view as? NSTextField, field.placeholderString == "索引根目录的绝对路径" { return field }
@@ -844,7 +865,7 @@ final class FeatureCheck {
     delegate.showSearchHelp()
     try await Task.sleep(nanoseconds: 300_000_000)
     try check(delegate.helpWindow?.isVisible == true, "Search help opens in a native window")
-    if let help = delegate.helpWindow { try render(help, suffix: "help") }
+    if let help = delegate.helpWindow { try await render(help, suffix: "help") }
     delegate.helpWindow?.orderOut(nil)
     delegate.showWindow()
     window.performClose(nil)
@@ -893,6 +914,7 @@ final class FeatureCheck {
   }
   private func checkSettingsTabs(_ settings: NSWindow) async throws {
     let start = settings.frame.size
+    var captured = Set<String>()
     let tabs = [("索引", "index"), ("共享", "sharing"), ("隐私", "privacy"), ("通用", "general"), ("索引", "index")]
     for (label, id) in tabs + tabs {
       guard let item = settings.toolbar?.items.first(where: { $0.label == label }),
@@ -908,21 +930,72 @@ final class FeatureCheck {
           throw messageError("切换到\(label)时设置窗口从\(start)变为\(size)")
         }
       }
+      if (id == "sharing" || id == "privacy"), captured.insert(id).inserted {
+        try await render(settings, suffix: id)
+        if id == "sharing" { try await checkProtocolControl(settings) }
+      }
     }
     try check(settings.isVisible, "Native Settings toolbar switches all four panes at a stable window size")
   }
 
-  func render(_ window: NSWindow, suffix: String) throws {
-    guard let view = window.contentView,
-      let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-    else { throw messageError("Cannot capture native view") }
-    view.cacheDisplay(in: view.bounds, to: bitmap)
-    guard let png = bitmap.representation(using: .png, properties: [:]) else {
-      throw messageError("Cannot encode native view")
+  private func frames(_ id: String, in value: Any) -> [CGRect] {
+    let element = value as AnyObject
+    if element.accessibilityIdentifier?() == id, let frame = element.accessibilityFrame?() {
+      return [frame]
     }
-    try png.write(
-      to: URL(fileURLWithPath: output).deletingPathExtension().appendingPathExtension(
-        suffix + ".png"))
+    return (element.accessibilityChildren?() ?? []).flatMap { frames(id, in: $0) }
+  }
+
+  private func checkProtocolControl(_ settings: NSWindow) async throws {
+    func find(in view: NSView?) -> NSSegmentedControl? {
+      if let bar = view as? NSSegmentedControl, bar.accessibilityLabel() == "协议" { return bar }
+      return view?.subviews.lazy.compactMap { find(in: $0) }.first
+    }
+    guard let bar = find(in: settings.contentView) else { throw messageError("Cannot find the sharing protocol control") }
+    try check(bar.trackingMode == .selectOne && bar.segmentCount == 2 && bar.selectedSegment == 0
+      && bar.isEnabled && bar.bounds.width >= 190 && bar.bounds.height >= 24, "Both sharing protocols fit the native selector")
+    let rect = settings.convertToScreen(bar.convert(bar.bounds, to: nil))
+    guard let choose = frames("sharing-choose-folder", in: settings).first,
+      let address = frames("sharing-address", in: settings).first else {
+      throw messageError("Missing sharing address or download directory action")
+    }
+    try check(choose.width >= 44 && choose.height >= 22 && !choose.intersects(address)
+      && abs(rect.maxX - choose.maxX) <= 4 && abs(rect.maxX - address.maxX) <= 4,
+      "Protocol, address and directory controls share the trailing edge with separate hit targets")
+    if #available(macOS 27, *) {
+      try check(bar.role == .tabs, "The sharing protocol uses native tab tracking")
+    }
+    func track(_ from: CGFloat, _ to: CGFloat) throws {
+      let events: [(NSEvent.EventType, CGFloat)]
+      if #available(macOS 27, *) {
+        events = [(.leftMouseDown, from), (.leftMouseDragged, 0.5), (.leftMouseDragged, to), (.leftMouseUp, to)]
+      } else {
+        events = [(.leftMouseDown, to), (.leftMouseUp, to)]
+      }
+      for (type, x) in events {
+        let point = bar.convert(NSPoint(x: bar.bounds.width * x, y: bar.bounds.midY), to: nil)
+        guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: settings.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+        else { throw messageError("Cannot construct a protocol selection event") }
+        NSApp.postEvent(event, atStart: false)
+      }
+    }
+    try track(0.25, 0.75)
+    try await waitFor { bar.selectedSegment == 1 }
+    try await render(settings, suffix: "sharing-etp")
+    try check(frames("sharing-choose-folder", in: settings).first == choose,
+      "Changing protocol keeps the directory action in place")
+    try track(0.75, 0.25)
+    try await waitFor { bar.selectedSegment == 0 }
+    try check(!model.sharing.busy && !model.sharing.running,
+      "Switching protocols in both directions never starts sharing")
+  }
+
+  func render(_ window: NSWindow, suffix: String) async throws {
+    let path = URL(fileURLWithPath: output).deletingPathExtension()
+    try await WorkspaceCheck.capture(window, path.deletingLastPathComponent(),
+      path.lastPathComponent + "." + suffix, settleMS: 200)
   }
   func finish(_ error: String?) {
     completed = true

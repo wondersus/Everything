@@ -56,20 +56,22 @@ struct SearchHelpView: View {
   var prefs: Preferences
   let useExample: (String) -> Void
   @ViewState private var filter = ""
+  private var matches: [SearchHelpEntry] {
+    let entries = SearchHelp.entries + SearchHelp.shortcuts(prefs.shortcut?.label ?? "已关闭")
+    if filter.isEmpty { return entries }
+    return entries.filter {
+      ($0.title + " " + $0.detail + " " + ($0.example ?? "")).localizedCaseInsensitiveContains(filter)
+    }
+  }
   var body: some View {
+    let results = matches
     VStack(alignment: .leading, spacing: 12) {
       Text("搜索语法与快捷键").font(BrandType.panel)
       TextField("查找语法、快捷键或示例", text: $filter)
+        .everythingFieldStyle().accessibilityLabel("查找语法、快捷键或示例")
       ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          ForEach(
-            (SearchHelp.entries + SearchHelp.shortcuts(prefs.shortcut?.label ?? "已关闭")).filter
-            {
-              filter.isEmpty
-                || ($0.title + " " + $0.detail + " " + ($0.example ?? ""))
-                  .localizedCaseInsensitiveContains(filter)
-            }
-          ) { entry in
+        LazyVStack(alignment: .leading, spacing: 14) {
+          ForEach(results) { entry in
             VStack(alignment: .leading, spacing: 5) {
               Text(entry.title).font(BrandType.heading)
               Text(entry.detail).fixedSize(horizontal: false, vertical: true).textSelection(
@@ -81,15 +83,22 @@ struct SearchHelpView: View {
                   Button("拷贝") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(example, forType: .string)
-                  }
+                  }.everythingButtonStyle().fixedSize()
+                    .accessibilityLabel("拷贝「\(entry.title)」示例")
                   Button("使用示例") { useExample(example) }
-                }
+                    .everythingButtonStyle().fixedSize()
+                    .accessibilityLabel("使用「\(entry.title)」示例")
+                }.controlSize(.small)
               }
             }
             Divider()
           }
-        }.padding(.trailing, 8)
+        }.padding(.trailing, 8).padding(.vertical, 4)
+      }.overlay {
+        if results.isEmpty {
+          ContentUnavailableView("没有匹配的语法或快捷键", systemImage: "magnifyingglass")
+        }
       }
-    }.everythingButtonStyle().padding(20).frame(minWidth: 580, minHeight: 430)
+    }.padding(20).frame(minWidth: 580, minHeight: 430)
   }
 }
