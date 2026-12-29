@@ -1,0 +1,49 @@
+name: Verify a Mac release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version without the v prefix
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the approved arm64 DMG
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve the exact disk image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "Everything-$VERSION-arm64.dmg" --output "$RUNNER_TEMP/release.dmg"
+          cd "$RUNNER_TEMP"
+          printf '%s  release.dmg\n' "$DIGEST" | shasum -a 256 -c -
+      - name: Run both native windows on the same Mac
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          sw_vers
+          test "$(uname -m)" = arm64
+          dir="$(mktemp -d)"
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$dir" "$RUNNER_TEMP/release.dmg"
+          trap 'hdiutil detach -quiet "$dir"' EXIT
+          app="$RUNNER_TEMP/Everything.app"
+          ditto "$dir/Everything.app" "$app"
+          codesign --verify --deep --strict "$app"
+          test "$("$app/Contents/MacOS/wx" --version)" = "wx $VERSION"
+          python3 Tests/released_gui.py "$app"

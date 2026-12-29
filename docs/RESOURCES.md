@@ -16,13 +16,13 @@ shasum -a 256 -c SHA256SUMS
 | --- | --- |
 | [白瓷底系统图标](../Resources/AppIcon.icns) · [透明角色图](../Resources/Brand-64.png) · [构建步骤](DESIGN.md#角色图标) | 系统读取 ICNS，侧栏、经典窗口和 HTTP 页共用透明角色 |
 | [浅色主窗口](images/light.png) · [深色与详情](images/dark.png) | 检查主窗口、结果表和详情的层级 |
-| [经典窗口](images/classic.png) · [经典窄窗](images/classic-compact.png) | 1.1.3 在 macOS 27.3 实际运行 AppKit 兼容分支，使用合成文件 |
+| [经典窗口](images/classic.png) · [经典窄窗](images/classic-compact.png) | 1.1.4 在 macOS 27.3 实际运行 AppKit 兼容分支，使用合成文件 |
 | [窄窗口](images/compact.png) · [多标签窄窗](images/tabs.png) · [高级搜索](images/advanced.png) | 检查内容压缩、当前标签和表单布局 |
 | [搜索框字形对照](images/search-alignment.png) | 通过原生窗口截取的中文笔画与中心标线核对上下留白 |
 
 自 1.1.1 起，安装包内置使用手册、示例、来源与设计说明、许可证和第三方声明。开发手册、基准数据和截图可在对应版本的源码归档中找到。
 
-本页列出的四张窗口截图取自 1.0.1（构建 47）的原生窗口。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。手册图片等比缩放至 1120 像素宽，以无损 PNG 保存。搜索框字形对照图保留对应验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
+浅色、深色与窄窗口基础示例取自 1.0.1（构建 47）。经典窗口、经典窄窗和多标签窄窗取自 1.1.4（构建 60）。复现时，先用 `Tests/make_fixture.py <目录> --visual` 生成样本并为其建立独立索引，再启动 `Everything --index <索引> --ui-check <输出目录>`。早期手册图片等比缩放至 1120 像素宽，近期实窗保留原生像素，均以无损 PNG 保存。搜索框字形对照图保留对应验收时的测量标线。[验收记录](VALIDATION.md) · [液态玻璃指南](LIQUID_GLASS_GUIDE.md)
 
 ## GitHub 界面导览
 

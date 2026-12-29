@@ -570,7 +570,6 @@ version = "0.1.0"
 dependencies = [
  "enumn",
  "globset",
- "memchr",
  "rayon",
  "serde",
  "serde_repr",
@@ -1193,7 +1192,6 @@ dependencies = [
  "anyhow",
  "cc",
  "criterion",
- "crossbeam-channel",
  "csv",
  "enumn",
  "everything-mac-sdk",

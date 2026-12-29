@@ -1,6 +1,6 @@
 # Everything AI 开发指南
 
-面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.1.3` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.1.3 正式版](https://github.com/wondersus/Everything/releases/tag/v1.1.3)
+面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.1.4` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.1.4 正式版](https://github.com/wondersus/Everything/releases/tag/v1.1.4)
 
 第一次接手按本页构建。需要追踪算法、权限、窗口、跨语言接口、文件动作、优化依据或发行流程，打开[七章开发手册](handbook/README.md)。[任务索引](handbook/routes.json) 可按标识直接读取源码和验收入口。[十行示例](handbook/example.efu) 支持离线复现路径、排序与缺值问题。
 
@@ -64,7 +64,7 @@ test "$("$wx" --index "$guide_lab/visual.db" search 'exact:海岸田野笔记.md
 
 ### 再启动一扇真实的测试窗口
 
-在已登录的 macOS 图形会话中，继续使用上面的变量。诊断模式打开独立快照，结束后退出并写出 JSON 与截图。用 `open -n -W` 让 LaunchServices 启动独立实例并等它退出。
+在已登录的 macOS 图形会话中，继续使用上面的变量。下方窗口诊断打开独立快照，结束后退出并写出 JSON 与截图。用 `open -n -W` 让 LaunchServices 启动独立实例并等它退出。进程正常退出不能证明测试成功，必须核对本次运行新生成的报告。
 
 ```sh
 open -n -W "$app" --args --profile "$guide_lab/ui-profile" \
@@ -109,7 +109,7 @@ Swift 文件短名均位于 [Sources/EverythingMacNative](../Sources/EverythingM
 | 冷启动、打开即输入、窗口重开、全局快捷键 | `App.swift`、`AppWindows.swift`、`ActivationShortcut.swift`、`SystemIntegration.swift`、`ClassicApplication.swift`、`ClassicWorkspace.swift` | Finder 或 `open` 冷启动，直接键入，关闭窗口后重新打开，检查设置窗口和快捷键 |
 | 搜索框、中文输入、材质、侧栏、详情、设置 | `SearchField.swift`、`SearchHeaderStyle.swift`、`NativeStyles.swift`、`WorkspaceView.swift`、`SidebarSelection.swift`、`Preferences.swift`、`Typography.swift` | `WorkspaceCheck.swift`、`SearchInkCheck.swift`、`SidebarMotionCheck.swift` 和下文界面验收 |
 | 搜索语法、相关性、目录查询、范围与高亮 | [语法 crate](../engine/everything-mac-syntax)、[`cache.rs`](../engine/search-cache/src/cache.rs)、[`query.rs`](../engine/search-cache/src/query.rs)、[`sort_index.rs`](../engine/search-cache/src/sort_index.rs)、[`sort.rs`](../bridge/src/sort.rs)、`SearchTools.swift` | 先用 `wx search` 对照同一快照或 EFU 的数量、全路径、顺序和缺值，再复测所涉及的入口 |
-| 分页、排序、元数据、选区、结果区状态 | `Engine.swift`、`LiveModel.swift`、`RowMetadata.swift`、`ResultsTable.swift`、`DisplayPath.swift` | 快速输入和退格、查询切换时滚动、上下键、同名项实时改名后操作原选区 |
+| 分页、排序、元数据、选区、结果区状态 | `NativeIndex.swift`、`RowDelivery.swift`、`ResultPages.swift`、`SearchState.swift`、`Engine.swift`、`LiveModel.swift`、`RowMetadata.swift`、`ResultsTable.swift`、`DisplayPath.swift` | 快速输入和退格、查询切换时滚动、上下键、同名项实时改名后操作原选区 |
 | 标签、历史、书签、宏和隐藏项 | `SearchTabs.swift`、`SearchLibrary.swift`、`LibraryTools.swift` | 两个标签页独立恢复状态，重启读旧 JSON，覆盖加引号的宏和恢复隐藏项 |
 | 本地文件操作、批量改名与冲突 | `FileActions.swift`、`FileBatch.swift` | 合成目录中检查重名、部分完成、回退、过期选区，以及 EFU 文件动作防护 |
 | 扫描、卷、快照、实时更新、个人目录 | [隐私规则](../engine/fswalk/src/privacy.rs)、[`persistent.rs`](../engine/search-cache/src/persistent.rs)、[`mounts.rs`](../engine/search-cache/src/mounts.rs)、[`live.rs`](../bridge/src/live.rs)、[`private_watch.rs`](../bridge/src/private_watch.rs)、`LiveModel.swift`、`PersonalFolderAccess.swift`、`FullDiskAccessReminder.swift` | `Tests/privacy_scope.py`、`Tests/personal_scope_open.py`、`Tests/watch.py`、`Tests/live_profile.py` |
@@ -155,6 +155,10 @@ Swift 文件短名均位于 [Sources/EverythingMacNative](../Sources/EverythingM
 
 ## 第 5 步 · 选测试并保留证据
 
+涉及 Swift / Rust 交界、滚动与保存时，在构建后运行 `./Tests/native_properties.sh build/Everything.app`。它从源码编译同一套队列和分页实现，用合成文件、稀疏文件和 EFU 对照两种接口，模拟连续选择、保存失败、恢复和重开。配套的 `python3 Tests/released_gui.py build/Everything.app` 在当前图形会话运行经典窗口，macOS 14 起还会运行完整工作区与功能检查。需要复核旧系统时，使用 [手动验收工作流](../.github/workflows/release-mac.yml)，输入已发布版本号与安装盘 SHA-256。区分真实系统版本、兼容分支与最低部署目标。
+
+**重扫与空闲诊断的范围**。`--rescan-check` 和 `--idle-check` 会另外读一遍保存的偏好。即使传入合成快照和临时配置路径，缺省扫描根仍可能是 `/`。先在空的测试配置目录写入 `preferences.json`，让 `root` 等于构建快照时使用的合成目录的真实绝对路径，并把 `shortcutEnabled` 设为 `false`。启动进程时将 `EVERYTHING_PROFILE` 与 `--profile` 指向这个目录。核对报告中的载入条目数与合成样本相符，缺失配置、范围错误或异常计数的报告不得用于比较。
+
 | 改动类型 | 最小可交付的验收 |
 | --- | --- |
 | 窗口、焦点、布局、材料 | 跑第 2 步的实窗检查，检查 `ui-check.json`、`field-geometry.json` 和相关截图。对实际改善的交互再走一遍键盘或鼠标路径。老系统的 AppKit 分支用 `--classic-check`，手动复核选中行文字居中、右键保留多选、拖到访达、回车打开和空格预览。新系统上跑分支和旧系统实机验收分别记录。 |
@@ -171,7 +175,7 @@ verify_tmp=$(mktemp -d /private/tmp/everything-test.XXXXXXXX)
 TMPDIR="$verify_tmp" EVERYTHING_BUNDLE_FONTS=0 ./scripts/verify.sh
 ```
 
-`verify.sh` 会构建、运行 Rust 工作区、调用 CLI、权限与实时接口测试，并通过 LaunchServices 检查图标、窗口、功能和兼容分支。只想重跑其中一项时，优先沿用脚本里的命令、夹具和输出断言。单次验证只测一个 GUI 构建，并放在空闲图形会话。检查日志缺失、异常退出和超时都属于未取得通过证据。公开 CI 只覆盖可移植用例。
+`verify.sh` 会构建、运行 Rust 工作区、调用 CLI、权限与实时接口测试，并通过 LaunchServices 检查图标、窗口、功能和兼容分支。只想重跑其中一项时，优先沿用脚本里的命令、夹具和输出断言。单次验证只测一个 GUI 构建，并放在空闲图形会话。检查日志缺失、异常退出和超时都属于未取得通过证据。推送时运行的 CI 覆盖可移植用例。另可手动运行 [Mac 发行验证](../.github/workflows/release-mac.yml)，输入已发布的三段式版本号和安装盘的 SHA-256。此工作流在 Apple Silicon 的 macOS 15 上只读挂载 DMG 并校验签名，逐个启动两个窗口。托管环境可能无法取得 SwiftUI 辅助功能元素。若发生超时，保留失败项并用已登录的真实 Mac 复查。
 
 性能工作从 [验收记录中的复现命令](VALIDATION.md#复现)开始。例如 `Tests/benchmark_prefix.py` 接收两份构建的 Rust 动态库，先做搜索结果逐页差分，再计时。实际键入延迟用 `--benchmark`，可见结果首屏绘制与引擎返回时间分别记录。真实窗口还受输入延迟设置、可见行与操作系统调度影响。
 

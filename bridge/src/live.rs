@@ -87,7 +87,16 @@ fn canonical_scope(path: PathBuf) -> PathBuf {
     }
 }
 
+impl State {
+    fn stop_watcher(&mut self) {
+        self.viewport.clear();
+        self.watcher = None;
+    }
+}
+
 fn watch(state: &mut State) {
+    // A retiring observer must never consume a new watcher's viewport.
+    state.viewport = Default::default();
     state.event_root = match fswalk::privacy::resolve_scope(&state.root) {
         Ok(path) => path,
         Err(error) => {
@@ -279,7 +288,7 @@ pub(super) fn finish_walk(
             // Only a panic ends a walk early; what it covered needs a full rescan.
             state.retrying_stalled = false;
             warn!("Full rescan needed: a folder walk panicked");
-            state.watcher = None;
+            state.stop_watcher();
             state.needs_rescan = true;
             *changed = true;
             return true;
@@ -493,7 +502,7 @@ pub unsafe extern "C" fn cn_watch(
         }
         state.own_folders = own_folders(&path);
         state.checkpoint = Some(path);
-        state.watcher = None;
+        state.stop_watcher();
         if enabled {
             state.watch_owner = Arc::downgrade(&engine.0);
             watch(&mut state);
@@ -506,6 +515,32 @@ pub unsafe extern "C" fn cn_watch(
         metadata::start(&engine.0);
         Ok(json!({"status":"ok"}))
     })
+}
+
+/// Ask the private watcher for one metadata check of the visible result rows.
+/// Zero rows cancels outstanding work, including when the window is hidden.
+///
+/// # Safety
+/// The engine must remain live for this call. Null is permitted.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cn_watch_visible(
+    engine: *mut Engine,
+    generation: u64,
+    start: usize,
+    count: usize,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let Some(engine) = (unsafe { engine.as_ref() }) else { return };
+        let Ok(mut state) = engine.0.lock() else { return };
+        if count == 0 {
+            state.viewport.clear();
+        } else if generation != 0 && state.generation == generation
+            && state.watcher.is_some() && !state.cache.is_catalog()
+        {
+            let total = state.results.len();
+            state.viewport.request(generation, start, count, total);
+        }
+    }));
 }
 
 /// # Safety
@@ -622,7 +657,7 @@ pub(super) fn log_events(log: &mut VecDeque<LoggedEvent>, events: &[FsEvent]) {
     log_visible_events(log, events.iter());
 }
 
-fn log_visible_events<'a>(log: &mut VecDeque<LoggedEvent>, events: impl ExactSizeIterator<Item = &'a FsEvent>) {
+pub(super) fn log_visible_events<'a>(log: &mut VecDeque<LoggedEvent>, events: impl ExactSizeIterator<Item = &'a FsEvent>) {
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -662,7 +697,7 @@ fn apply_events(state: &mut State, changed: &mut bool, watcher_stopped: &mut boo
                 // Earlier batches may already have changed the index; still
                 // invalidate old row IDs below before reporting the failure.
                 warn!("The FSEvents stream stopped");
-                state.watcher = None;
+                state.stop_watcher();
                 *watcher_stopped = true;
                 break;
             }
@@ -744,7 +779,7 @@ fn replay_dropped(state: &mut State, changed: &mut bool) {
         "Events were dropped; replaying from event {from} ({} of {MAX_REPLAYS})",
         state.replays
     );
-    state.watcher = None;
+    state.stop_watcher();
     watch(state);
 }
 
@@ -767,7 +802,7 @@ pub(super) fn contain<T>(state: &mut State, change: impl FnOnce(&mut State) -> T
 /// app only learns that a rescan is needed.
 fn stop_for_rescan(state: &mut State, reason: &str) {
     warn!("Full rescan needed: {reason}");
-    state.watcher = None;
+    state.stop_watcher();
     state.walk = None;
     state.stalled.clear();
     state.applying = None;

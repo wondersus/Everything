@@ -1570,6 +1570,18 @@ pub struct ScannedEvents {
 }
 
 impl ScannedEvents {
+    /// Attributes already read via a protected descriptor. Do not reopen paths
+    /// or move the durable filesystem-event cursor for these observations.
+    /// Apply only to the same cache instance that supplied the identities.
+    pub fn attributes(attributes: Vec<(NodeIdentity, SlabNodeMetadataCompact)>) -> Self {
+        Self {
+            paths: vec![],
+            attributes,
+            root_rescan: false,
+            max_event_id: None,
+        }
+    }
+
     pub fn has_missing_path(&self) -> bool {
         self.paths.iter().any(|entry| matches!(entry.outcome, ScanOutcome::Missing))
     }

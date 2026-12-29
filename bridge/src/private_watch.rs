@@ -6,6 +6,7 @@ use cap_std::fs::Dir;
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use everything_mac_sdk::{EventFlag, EventWatcher, FsEvent, current_event_id};
 use fswalk::{Exclusions, NodeFileType, WalkData};
+use search_cache::{ScannedEvents, SlabNodeMetadataCompact};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     ffi::OsStr,
@@ -16,9 +17,15 @@ use std::{
         unix::fs::{MetadataExt, OpenOptionsExt},
     },
     path::{Path, PathBuf},
-    sync::{Mutex, Weak},
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, UNIX_EPOCH},
 };
+
+#[cfg(test)]
+mod visible_tests;
 
 // Working sets get subsecond checks. The rest of a large disk is visited in
 // bounded slices on a utility thread; name queries never wait on filesystem I/O.
@@ -27,10 +34,51 @@ const SLICE: Duration = Duration::from_millis(16);
 const HOT_INTERVAL: Duration = Duration::from_millis(850);
 const ATTRIBUTE_INTERVAL: Duration = Duration::from_secs(35);
 const MOUNT_INTERVAL: Duration = Duration::from_secs(2);
+const MAX_VISIBLE: usize = 32;
+
+/// One outstanding request, never a timer or a queue of past scroll positions.
+/// The observer tests the flag before locking, and again between file reads.
+#[derive(Default)]
+pub(super) struct Viewport {
+    pending: Option<(u64, std::ops::Range<usize>)>,
+    resume: Option<(u64, usize, usize)>,
+    ready: Arc<AtomicBool>,
+}
+
+impl Viewport {
+    pub(super) fn request(&mut self, generation: u64, start: usize, count: usize, total: usize) {
+        let end = start.saturating_add(count).min(total);
+        // A new viewport always starts at the top, even if the user scrolls
+        // back before the observer gets a chance to consume the previous hint.
+        if let Some((g, first, next)) = self.resume
+            && (generation != g || first != start || next >= end)
+        {
+            self.resume = None;
+        }
+        self.pending = (start < end).then_some((generation, start..end));
+        self.ready.store(true, Ordering::Release);
+    }
+
+    // Tall windows rotate through all visible rows. Advance only on consumption.
+    fn take(&mut self) -> Option<(u64, std::ops::Range<usize>)> {
+        let (generation, view) = self.pending.take()?;
+        let first = self.resume.map_or(view.start, |(_, _, next)| next);
+        let end = first.saturating_add(MAX_VISIBLE).min(view.end);
+        self.resume = (end < view.end).then_some((generation, view.start, end));
+        Some((generation, first..end))
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.pending = None;
+        self.resume = None;
+        self.ready.store(true, Ordering::Release);
+    }
+}
 
 pub(super) fn start(state: &State) -> EventWatcher {
     let root = state.root.clone();
     let owner = state.watch_owner.clone();
+    let visible = Arc::clone(&state.viewport.ready);
     let ignores = state.cache.ignore_paths();
     let includes = state.cache.include_paths();
     let patterns = state.cache.exclusion_patterns().to_vec();
@@ -53,6 +101,9 @@ pub(super) fn start(state: &State) -> EventWatcher {
             }
             let rules =
                 WalkData::new(&root, &ignores, &includes, false, || false).with_volumes(&volumes);
+            if visible.load(Ordering::Acquire) {
+                observer.check_visible(&visible, &rules, &exclusions, file_attributes);
+            }
             let mut events = Vec::new();
             for path in paths {
                 observer.stamps.remove(&path);
@@ -140,6 +191,108 @@ impl Observer {
             queue,
             scheduled,
             stamps: HashMap::new(),
+        }
+    }
+
+    // An in-place write doesn't change the containing directory's timestamp.
+    // Check just the cached rows, not their siblings. All I/O is off-lock.
+    fn check_visible<F: Fn() -> bool>(
+        &self,
+        ready: &Arc<AtomicBool>,
+        rules: &WalkData<F>,
+        exclusions: &Exclusions,
+        mut read: impl FnMut(&Path) -> Option<SlabNodeMetadataCompact>,
+    ) {
+        let (generation, instance, rows) = {
+            let Some(engine) = self.owner.upgrade() else { return };
+            let Ok(mut state) = engine.try_lock() else { return };
+            if !Arc::ptr_eq(ready, &state.viewport.ready) {
+                return;
+            }
+            ready.store(false, Ordering::Release);
+            let Some((generation, range)) = state.viewport.take() else { return };
+            if generation != state.generation || state.watcher.is_none() || state.needs_rescan {
+                return;
+            }
+            let State { cache, results, .. } = &mut *state;
+            let Some(ids) = results.get(range) else { return };
+            let rows: Vec<_> = cache
+                .expand_cached_file_nodes(ids)
+                .into_iter()
+                .zip(ids)
+                .filter_map(|(row, &id)| {
+                    if !cache.is_in_scope(id) || row.metadata.as_ref()?.r#type() != NodeFileType::File {
+                        return None;
+                    }
+                    Some((cache.node_identity(id)?, row))
+                })
+                .collect();
+            (generation, cache.instance(), rows)
+        };
+        if rows.is_empty() || ready.load(Ordering::Acquire) {
+            return;
+        }
+        // An explicitly included network mount can be in the index. Never
+        // poll such a mount, even when the index root itself is on it.
+        let local = (rules.root_path != Path::new("/") || !rules.include_paths.is_empty())
+            .then(|| search_cache::other_volumes(Path::new("/"), &[]));
+        let mut updates = Vec::new();
+        for (identity, row) in rows {
+            if ready.load(Ordering::Acquire) || self.owner.strong_count() == 0 {
+                return;
+            }
+            let path = &row.path;
+            if !path.is_absolute() || !path.starts_with(rules.root_path)
+                || path.components().any(|c| c == std::path::Component::ParentDir)
+                || fswalk::privacy::policy().blocks(path, rules.root_path)
+                || fswalk::privacy::application(path)
+                || self.own.iter().any(|p| p.starts_with(rules.root_path) && path.starts_with(p))
+                || rules.ignores(path) || exclusions.is_excluded(path, false)
+                || local.as_ref().is_some_and(|v| v.skipped().any(|p| path.starts_with(p)))
+            {
+                continue;
+            }
+            if let Some(current) = read(path)
+                && current != row.metadata
+            {
+                updates.push((identity, row, current));
+            }
+        }
+        if updates.is_empty() || ready.load(Ordering::Acquire) {
+            return;
+        }
+        let event_id = current_event_id();
+        let Some(engine) = self.owner.upgrade() else { return };
+        let Ok(mut state) = engine.lock() else { return };
+        if !Arc::ptr_eq(ready, &state.viewport.ready) || ready.load(Ordering::Acquire)
+            || generation != state.generation || instance != state.cache.instance()
+            || state.watcher.is_none() || state.needs_rescan
+        {
+            return;
+        }
+        // Drop late reads if an event or a newer metadata worker got there first.
+        let mut events = Vec::new();
+        let mut attributes = Vec::new();
+        for (identity, old, current) in updates {
+            if !state.cache.is_current(identity) {
+                continue;
+            }
+            let now = state.cache.expand_cached_file_nodes(&[identity.index()]);
+            if now[0].metadata != old.metadata || now[0].path != old.path {
+                continue;
+            }
+            attributes.push((identity, current));
+            events.push(FsEvent {
+                path: old.path,
+                flag: EventFlag::ItemIsFile | EventFlag::ItemModified,
+                id: event_id,
+            });
+        }
+        if !attributes.is_empty() {
+            state.cache.apply_fs_events(ScannedEvents::attributes(attributes));
+            state.dirty = true;
+            state.processed_events += events.len() as u64;
+            super::live::log_visible_events(&mut state.events, events.iter());
         }
     }
 
@@ -265,6 +418,16 @@ impl Observer {
         self.stamps.insert(path.to_owned(), (stamp, Instant::now()));
         true
     }
+}
+
+/// Pin the file itself without opening its contents. No ancestor or final
+/// symlink may be followed, even if a directory was swapped after indexing.
+fn file_attributes(path: &Path) -> Option<SlabNodeMetadataCompact> {
+    let file = OpenOptions::new().read(true)
+        .custom_flags(libc::O_EVTONLY | libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
+        .open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    metadata.is_file().then(|| SlabNodeMetadataCompact::some(metadata.into()))
 }
 
 fn differs(dir: &Dir, name: &OsStr, old_size: i64, old_time: Option<u32>) -> bool {

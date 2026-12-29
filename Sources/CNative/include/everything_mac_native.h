@@ -30,6 +30,20 @@ CNBuffer cn_search(CNEngine *engine, const CNRequest *request, uint64_t generati
 CNBuffer cn_search_ex(CNEngine *engine, const CNRequest *request, uint64_t generation, const char *query, const char *directory, bool case_sensitive, uint8_t flags, const char *category);
 // Indexed paths/cached metadata only; never performs filesystem metadata reads.
 CNBuffer cn_rows(CNEngine *engine, uint64_t generation, size_t start, size_t count);
+// Same generation check and 256-row cap as cn_rows, including stale pages.
+// The visitor runs synchronously without the index lock. The UTF-8 path and
+// row pointer are valid only inside this callback. Do not reenter the engine.
+// Zero dates mean unavailable. has_size excludes EFU values above INT64_MAX.
+typedef struct {
+  const uint8_t *path;
+  size_t path_len, index;
+  int64_t size, allocated_size;
+  uint32_t id, modified, created;
+  bool has_size, has_allocated_size, is_directory, metadata_loaded;
+} CNRowView;
+typedef void (*CNRowVisitor)(void *context, const CNRowView *row);
+CNBuffer cn_visit_rows(CNEngine *engine, uint64_t generation, size_t start, size_t count,
+                       void *context, CNRowVisitor visit);
 void cn_buffer_free(CNBuffer buffer);
 CNRequest *cn_scan_request_new(void);
 void cn_cancel_scan(void);
@@ -38,6 +52,9 @@ size_t cn_scan_count(const CNRequest *request);
 // Whether no scan was started or cancelled since this request's; also thread-safe.
 bool cn_scan_current(const CNRequest *request);
 CNBuffer cn_watch(CNEngine *engine, bool enabled, const char *checkpoint);
+// Suggest the visible range for a bounded background metadata check. Positions
+// belong to this generation only. A zero length clears the current hint.
+void cn_watch_visible(CNEngine *engine, uint64_t generation, size_t start, size_t count);
 // Includes `events` only when include_events is set and processed_events differs
 // from since_processed. `changed` invalidates row IDs; `metadata_changed` (sizes and
 // dates indexed or updated in place) keeps them valid. `watcher_stopped` reports a

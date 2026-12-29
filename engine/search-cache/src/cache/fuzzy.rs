@@ -1,8 +1,8 @@
 //! Ordered filename matching. Use the existing dictionary and postings, never a
 //! second index. The cheap forward scan rejects misses before ranking any hits.
 use super::*;
+use crate::segment::is_ascii_or_han;
 use everything_mac_syntax::{ArgumentKind, ExtendedFilter, FilterArgument};
-use rayon::prelude::*;
 use std::borrow::Cow;
 use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 
@@ -56,7 +56,7 @@ pub fn fuzzy_terms(query: &str) -> Vec<String> {
 }
 
 fn normalize(text: &str, fold: bool) -> Cow<'_, str> {
-    if text.is_ascii() {
+    if is_ascii_or_han(text) {
         Cow::Borrowed(text)
     } else if fold {
         Cow::Owned(modes::fold(text))
@@ -132,18 +132,25 @@ impl Pattern {
             if self.text.is_ascii() {
                 return self.matches_bytes(name);
             }
-        } else if self.ascii_only && !self.matches_bytes(name) {
+        } else if self.ascii_only {
             // NFC may remove an ASCII base letter, but cannot introduce any
-            // of the required bytes in this case. Reject before normalizing.
+            // required bytes here. Only rescan when normalization changed it.
+            return self.matches_bytes(name)
+                && match normalize(name, false) {
+                    Cow::Borrowed(_) => true,
+                    Cow::Owned(nfc) => self.matches_bytes(&nfc),
+                };
+        } else if ('一'..='鿿').contains(&self.chars[0])
+            && !name.contains(self.chars[0])
+            && name.chars().all(|c| c <= '鿿')
+        {
+            // Below this bound a missing basic Han character cannot appear
+            // through normalization. Compatibility ideographs must fall through.
             return false;
         }
         let name = normalize(name, self.fold);
-        if self.ascii_only {
-            self.matches_bytes(&name)
-        } else {
-            let mut chars = name.chars();
-            self.chars.iter().all(|&c| chars.any(|b| self.equal(b, c)))
-        }
+        let mut chars = name.chars();
+        self.chars.iter().all(|&c| chars.any(|b| self.equal(b, c)))
     }
 
     #[inline]
@@ -158,13 +165,27 @@ impl Pattern {
         }
     }
 
-    pub(super) fn score(&self, name: &str) -> u8 {
-        let name = normalize(name, self.fold);
-        if name.is_ascii() && self.text.is_ascii() {
-            self.quality(name.as_bytes(), self.text.as_bytes())
-        } else {
-            self.quality(&name.chars().collect::<Vec<_>>(), &self.chars)
+    /// The terms in one query share normalization flags. Each worker normalizes
+    /// a name once for all terms and reuses its Unicode scratch space.
+    pub(super) fn scorer(terms: &[Self]) -> impl FnMut(&str) -> u8 {
+        let ascii_terms = terms.iter().all(|term| term.text.is_ascii());
+        let mut chars = Vec::new();
+        move |name| {
+            let name = normalize(name, terms[0].fold);
+            let total: usize = if ascii_terms && name.is_ascii() {
+                terms.iter().map(|t| usize::from(t.quality(name.as_bytes(), t.text.as_bytes()))).sum()
+            } else {
+                chars.clear();
+                chars.extend(name.chars());
+                terms.iter().map(|t| usize::from(t.quality(&chars, &t.chars))).sum()
+            };
+            (total / terms.len()) as u8
         }
+    }
+
+    #[cfg(test)]
+    fn score(&self, name: &str) -> u8 {
+        Self::scorer(std::slice::from_ref(self))(name)
     }
 
     // A backward pass tightens the first window. Prefer exact names, stems and
@@ -257,26 +278,8 @@ impl SearchCache {
                 .name_index
                 .matching_nodes(|| |name| pattern.matches(name), token);
         };
-        let filter = |ids: &[SlabIndex]| {
-            token.is_cancelled()?;
-            let mut found = Vec::new();
-            for &id in ids {
-                if pattern.matches(self.file_nodes[id].name()) {
-                    found.push(id);
-                }
-            }
-            token.is_cancelled().map(|_| found)
-        };
-        if base.len() <= 8192 {
-            return filter(base);
-        }
-        let parts: Vec<_> = base.par_chunks(4096).map(filter).collect();
-        token.is_cancelled()?;
-        let mut found = Vec::with_capacity(parts.iter().flatten().map(Vec::len).sum());
-        for part in parts {
-            found.extend(part?);
-        }
-        Some(found)
+        // Workers only need to clone a shared reference to the immutable pattern.
+        self.narrow_names(base, &&pattern, |p, name| p.matches(name), token)
     }
 }
 

@@ -2,53 +2,6 @@ import AppKit
 import CNative
 import SwiftUI
 
-enum FileCollection: String, CaseIterable, Identifiable {
-  case all, recent, folders, documents, images, media, audio, archives, code, apps
-  var id: Self { self }
-  var title: String {
-    switch self {
-    case .all: "全部文件"
-    case .recent: "近期修改"
-    case .folders: "文件夹"
-    case .documents: "文稿"
-    case .images: "图像"
-    case .media: "视频"
-    case .audio: "音频"
-    case .archives: "压缩包"
-    case .code: "源代码"
-    case .apps: "应用程序"
-    }
-  }
-  var symbol: String {
-    switch self {
-    case .all: "square.stack.3d.up"
-    case .recent: "clock"
-    case .folders: "folder"
-    case .documents: "doc.text"
-    case .images: "photo"
-    case .media: "film"
-    case .audio: "waveform"
-    case .archives: "archivebox"
-    case .code: "chevron.left.forwardslash.chevron.right"
-    case .apps: "app.dashed"
-    }
-  }
-  var query: String {
-    switch self {
-    case .all: ""
-    case .recent: "dm:pastweek"
-    case .folders: "folder:"
-    case .documents: "doc:"
-    case .images: "pic:"
-    case .media: "video:"
-    case .audio: "audio:"
-    case .archives: "zip:"
-    case .code: "type:code"
-    case .apps: "ext:app"
-    }
-  }
-}
-
 @available(macOS 14, *)
 struct BrandMark: View {
   let size: CGFloat

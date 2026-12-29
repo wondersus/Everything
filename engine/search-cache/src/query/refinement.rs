@@ -6,12 +6,12 @@ impl SearchCache {
     pub fn can_refine_name(query: &str) -> bool {
         !query.is_empty()
             && query.len() <= 256
-            && query.chars().all(|c| {
-                c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '一'..='鿿')
-            })
-            && everything_mac_syntax::parse_query(query).is_ok_and(|parsed| {
-                matches!(parsed.expr, Expr::Term(Term::Word(word)) if word == query)
-            })
+            && query
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '一'..='鿿'))
+            && everything_mac_syntax::parse_query(query).is_ok_and(
+                |parsed| matches!(parsed.expr, Expr::Term(Term::Word(word)) if word == query),
+            )
     }
 
     /// A longer simple substring can only remove IDs. Preserve the incoming order.
@@ -29,15 +29,49 @@ impl SearchCache {
         let [SegmentMatcher::Concrete(matcher)] = matchers.as_slice() else {
             bail!("Expected one filename term");
         };
-        let mut found = Vec::with_capacity(previous.len().min(4096));
-        for (i, &id) in previous.iter().enumerate() {
-            if token.is_cancelled_sparse(i).is_none() {
-                return Ok(None);
+        Ok(self.narrow_names(previous, matcher, SegmentMatcherConcrete::matches, token))
+    }
+
+    /// A borrowed scope may also be the visible page. Preserve its order and
+    /// never mutate it, including on cancellation. Parallel regex filters use
+    /// local clones so workers do not contend for a shared matcher cache.
+    pub(crate) fn narrow_names<M: Clone + Sync>(
+        &self,
+        base: &[SlabIndex],
+        matcher: &M,
+        matches: impl Fn(&M, &str) -> bool + Sync,
+        token: CancellationToken,
+    ) -> Option<Vec<SlabIndex>> {
+        const CHUNK: usize = 4096;
+        let collect = |matcher: &M, ids: &[SlabIndex]| {
+            token.is_cancelled()?;
+            let mut found = Vec::new();
+            let mut previous = None;
+            let mut hit = false;
+            for &id in ids {
+                let name = self.file_nodes[id].name();
+                if previous.is_none_or(|last: &str| !std::ptr::eq(last, name)) {
+                    hit = matches(matcher, name);
+                    previous = Some(name);
+                }
+                if hit {
+                    found.push(id);
+                }
             }
-            if matcher.matches(self.file_nodes[id].name()) {
-                found.push(id);
-            }
+            token.is_cancelled().map(|_| found)
+        };
+        if base.len() <= 2 * CHUNK {
+            return collect(matcher, base);
         }
-        Ok(token.is_cancelled().map(|_| found))
+        let parts: Vec<_> = base
+            .par_chunks(CHUNK)
+            .map_init(|| matcher.clone(), |local, ids| collect(local, ids))
+            .collect();
+        token.is_cancelled()?;
+        let mut found = Vec::with_capacity(parts.iter().flatten().map(Vec::len).sum());
+        for part in parts {
+            found.extend(part?);
+        }
+        token.is_cancelled().map(|_| found)
     }
 }

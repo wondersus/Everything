@@ -4,269 +4,6 @@ import Foundation
 import Observation
 import SwiftUI
 
-struct Row: Decodable, Equatable {
-  let index: Int
-  let id: UInt32
-  let path: String
-  let size: Int64?
-  let allocated_size: Int64?
-  let modified: UInt32?
-  let created: UInt32?
-  let is_directory: Bool
-  let metadata_loaded: Bool
-}
-
-struct LocalSearchAccess: Decodable {
-  enum State: String, Decodable {
-    case available, off, permission, redirected, unreadable, missing
-  }
-
-  let mode: State
-  let folders: [String: State]
-}
-
-struct Reply: Decodable {
-  let status: String
-  let error: String?
-  let total: Int?
-  let generation: UInt64?
-  let load_ms: Double?
-  let search_ms: Double?
-  let search_and_sort_ms: Double?
-  let rows: [Row]?
-  let root: String?
-  let ignores: [String]?
-  let includes: [String]?
-  let exclusion_patterns: [String]?
-  let privacy_expanded: Bool?
-  let scope_updating: Bool?
-  let scope_published: Bool?
-  let local_search: LocalSearchAccess?
-  let changed: Bool?
-  let needs_rescan: Bool?
-  let metadata_changed: Bool?
-  let watcher_stopped: Bool?
-  let metadata_indexing: Bool?
-  let walking: Bool?
-  let applying: Bool?
-  let processed_events: UInt64?
-  let events: [FileEvent]?
-  let paths: [String]?
-  let highlights: [String]?
-  let fuzzy_terms: [String]?
-  let selection_count: Int?
-  let ranges: [[Int]]?
-}
-
-enum OpenIndexError: LocalizedError {
-  case checkpoint(Error)
-  case permission(Error)
-  case open(Error)
-  var errorDescription: String? {
-    switch self {
-    case .checkpoint(let error): return error.localizedDescription
-    case .permission(let error): return error.localizedDescription
-    case .open(let error): return error.localizedDescription
-    }
-  }
-}
-
-func decode(_ buffer: CNBuffer) throws -> Reply {
-  defer { cn_buffer_free(buffer) }
-  let reply = try JSONDecoder().decode(
-    Reply.self, from: Data(bytes: buffer.data!, count: buffer.len))
-  if reply.status == "error" {
-    throw NSError(
-      domain: "EverythingMacNative", code: 1,
-      userInfo: [NSLocalizedDescriptionKey: reply.error ?? "Unknown engine error"])
-  }
-  return reply
-}
-
-// All handle access, including destruction, belongs to this serial queue.
-final class Engine {
-  let queue = DispatchQueue(label: "everything.mac.engine", qos: .userInitiated)
-  // Scans build a separate index, so the current one stays searchable meanwhile.
-  private let scanQueue = DispatchQueue(label: "everything.mac.scan", qos: .userInitiated)
-  private var appliedSort: String?
-  private var appliedOmissions: [String]?
-  private var handle: OpaquePointer? {
-    didSet {
-      appliedSort = nil
-      appliedOmissions = nil
-      cn_ipc_bind(handle)
-    }
-  }
-  func configureLocalSearch(_ enabled: Bool, granted: UInt8 = 0, completion: @escaping (LocalSearchAccess?) -> Void) {
-    queue.async {
-      let access = (try? decode(cn_configure_local_folders_with_grants(enabled, granted)))?.local_search
-      DispatchQueue.main.async { completion(access) }
-    }
-  }
-  func perform(
-    _ operation: @escaping (OpaquePointer?) throws -> Reply,
-    completion: @escaping (Result<Reply, Error>) -> Void
-  ) {
-    queue.async {
-      let result = Result { try operation(self.handle) }
-      DispatchQueue.main.async { completion(result) }
-    }
-  }
-  func scan(
-    root: String, ignores: [String], includes: [String], patterns: [String] = [],
-    progress: @escaping (Int) -> Void = { _ in },
-    completion: @escaping (Result<Reply, Error>) -> Void
-  ) {
-    cn_cancel_scan()
-    let request = SearchRequest(scan: true)
-    let progressTimer = DispatchSource.makeTimerSource(queue: .main)
-    progressTimer.schedule(deadline: .now(), repeating: .milliseconds(200))
-    progressTimer.setEventHandler { progress(Int(cn_scan_count(request.pointer))) }
-    progressTimer.resume()
-    scanQueue.async {
-      let replacement = ScannedIndex()
-      let scanned = Result { () throws -> Reply in
-        try root.withCString { r in
-          try jsonString(ignores).withCString { i in
-            try jsonString(includes).withCString { n in
-              try jsonString(patterns).withCString { p in
-                try decode(cn_scan(r, i, n, p, request.pointer, &replacement.handle))
-              }
-            }
-          }
-        }
-      }
-      self.queue.async {
-        defer { cn_engine_close(replacement.handle) }
-        let result = Result { () throws -> Reply in
-          let reply = try scanned.get()
-          guard reply.status == "ok" else { return reply }
-          // Opening or closing an index, or Cancel Scan, discards a finished scan.
-          guard cn_scan_current(request.pointer) else {
-            return try JSONDecoder().decode(Reply.self, from: Data(#"{"status":"cancelled"}"#.utf8))
-          }
-          _ = try decode(cn_transfer_selection(self.handle, replacement.handle))
-          cn_engine_close(self.handle)
-          self.handle = replacement.handle
-          replacement.handle = nil
-          return reply
-        }
-        DispatchQueue.main.async {
-          progressTimer.cancel()
-          completion(result)
-        }
-      }
-    }
-  }
-
-  /// With `keepCurrent`, the loaded index is replaced only after `path` opens,
-  /// so a failed save or open leaves it usable; `saveCurrent` checkpoints it first.
-  func open(
-    _ path: String, keepCurrent: Bool = false, saveCurrent: Bool = false, updatePersonalScope: Bool = false,
-    activatingFolder: PersonalFolder? = nil,
-    completion: @escaping (Result<Reply, Error>) -> Void
-  ) {
-    cn_cancel()
-    cn_cancel_scan()
-    queue.async {
-      if saveCurrent && self.handle != nil {
-        do { _ = try decode(cn_checkpoint(self.handle, true)) }
-        catch {
-          DispatchQueue.main.async { completion(.failure(OpenIndexError.checkpoint(error))) }
-          return
-        }
-      }
-      if let folder = activatingFolder {
-        do { try PersonalFolderAccess.activate(folder) }
-        catch {
-          DispatchQueue.main.async { completion(.failure(OpenIndexError.permission(error))) }
-          return
-        }
-      }
-      if !keepCurrent {
-        cn_engine_close(self.handle)
-        self.handle = nil
-      }
-      var replacement: OpaquePointer?
-      let result = Result { try path.withCString { try decode(cn_engine_open_scoped($0, updatePersonalScope, &replacement)) } }
-        .mapError { OpenIndexError.open($0) as Error }
-      if case .success = result {
-        cn_engine_close(self.handle)
-        self.handle = replacement
-      } else {
-        cn_engine_close(replacement)
-      }
-      DispatchQueue.main.async { completion(result) }
-    }
-  }
-
-  func search(
-    query: String, directory: String, sensitive: Bool, generation: UInt64,
-    firstRow: Int = 0, sort: String = "null", flags: UInt8 = 0, category: String = "", omitted: [String] = [],
-    completion: @escaping (Result<(Reply, [Row]), Error>) -> Void
-  ) {
-    let request = SearchRequest()
-    queue.async {
-      let result = Result { () throws -> (Reply, [Row]) in
-        if self.appliedOmissions != omitted {
-          _ = try decode(cn_set_omissions(self.handle, jsonString(omitted)))
-          self.appliedOmissions = omitted
-        }
-        if self.appliedSort != sort {
-          _ = try sort.withCString { try decode(cn_sort(self.handle, $0)) }
-          self.appliedSort = sort
-        }
-        let reply = try query.withCString { q in
-          try directory.withCString { d in
-            try category.withCString { try decode(cn_search_ex(self.handle, request.pointer, generation, q, d, sensitive, flags, $0)) }
-          }
-        }
-        let rows =
-          reply.status == "ok"
-          ? try decode(cn_rows(self.handle, generation, firstRow, 128)).rows ?? [] : []
-        return (reply, rows)
-      }
-      DispatchQueue.main.async { completion(result) }
-    }
-  }
-
-  func rows(generation: UInt64, start: Int, completion: @escaping ([Row]) -> Void) {
-    queue.async {
-      let rows = (try? decode(cn_rows(self.handle, generation, start, 128)))?.rows ?? []
-      DispatchQueue.main.async { completion(rows) }
-    }
-  }
-
-  func close(save: Bool = false, completion: @escaping (Error?) -> Void = { _ in }) {
-    cn_cancel()
-    cn_cancel_scan()
-    queue.async {
-      var error: Error?
-      if save && self.handle != nil {
-        do { _ = try decode(cn_checkpoint(self.handle, true)) } catch let e { error = e }
-      }
-      cn_engine_close(self.handle)
-      self.handle = nil
-      DispatchQueue.main.async { completion(error) }
-    }
-  }
-
-  deinit { cn_engine_close(handle) }
-}
-
-// A scan's new index, passed from the scan queue to the engine queue.
-private final class ScannedIndex: @unchecked Sendable {
-  var handle: OpaquePointer?
-}
-
-// Captures keep the request alive through its queued operation and any
-// concurrent reads of the scan progress counter.
-private final class SearchRequest: @unchecked Sendable {
-  let pointer: OpaquePointer
-  init(scan: Bool = false) { pointer = scan ? cn_scan_request_new()! : cn_request_new()! }
-  deinit { cn_request_free(pointer) }
-}
-
 struct Sample: Codable {
   let query: String
   let backendMS: Double
@@ -415,11 +152,13 @@ struct Sample: Codable {
   @ObservationIgnored var searchIsBackground = false
   @ObservationIgnored var lastRefresh = 0.0
   @ObservationIgnored var lastSave = ProcessInfo.processInfo.systemUptime
-  @ObservationIgnored var indexEpoch: UInt64 = 0
+  @ObservationIgnored private(set) var indexEpoch: UInt64 = 0
+  @ObservationIgnored private var displayedIndexEpoch: UInt64 = 0
+  var rowsBelongToCurrentIndex: Bool { displayedIndexEpoch == indexEpoch }
   @ObservationIgnored var selectionEpoch: UInt64 = 0
   @ObservationIgnored var restoredSelection: IndexSet?
   @ObservationIgnored var backgroundResult = false
-  @ObservationIgnored var visibleStart = 0
+  @ObservationIgnored private(set) var visibleRows = NSRange(location: 0, length: 1)
   @ObservationIgnored var tableAction: ((String) -> Void)?
   @ObservationIgnored weak var queryField: QueryTextField?
   var activeQueryEditor: NSTextView? {
@@ -449,7 +188,7 @@ struct Sample: Codable {
     notices = [prefs.loadError, library.error].compactMap { $0 }
     library.onError = { [weak self] in self?.error = $0 }
   }
-  @ObservationIgnored var rows: [Int: Row] = [:]
+  @ObservationIgnored var rows = ResultPages()
   @ObservationIgnored var highlights: [String] = []
   @ObservationIgnored var fuzzyHighlights = FuzzyHighlights()
   @ObservationIgnored var displayedSensitive = false
@@ -461,7 +200,8 @@ struct Sample: Codable {
   @ObservationIgnored var lastSample: Sample?
   @ObservationIgnored var pendingDraw: UInt64?
   @ObservationIgnored var metadataRevision: UInt64 = 0
-  @ObservationIgnored var pendingPageRevision: [Int: UInt64] = [:]
+  @ObservationIgnored private var pendingPages = Set<Int>()
+  @ObservationIgnored private var viewportDeferred = false
   let metadataQueue: OperationQueue = {
     let queue = OperationQueue()
     queue.name = "everything.mac.row-metadata"
@@ -470,6 +210,7 @@ struct Sample: Codable {
     return queue
   }()
   @ObservationIgnored var pendingMetadata: [Int: RowMetadataOperation] = [:]
+  @ObservationIgnored var metadataScheduled = false
   @ObservationIgnored var debounceWork: DispatchWorkItem?
   @ObservationIgnored var onDraw: ((Sample) -> Void)?
   @ObservationIgnored var loadedMS = 0.0
@@ -512,7 +253,7 @@ struct Sample: Codable {
   func load(restoringOnFailure previous: LoadedIndex? = nil, activatingFolder: PersonalFolder? = nil) {
     debounceWork?.cancel()
     debounceWork = nil
-    indexEpoch &+= 1
+    advanceIndexEpoch()
     let epoch = indexEpoch
     generation &+= 1
     ready = false
@@ -521,12 +262,11 @@ struct Sample: Codable {
     walking = false
     selectionEpoch &+= 1
     selectionLoading = false
+    if actions.preview.followsSelection { actions.preview.hide() }
     selectedPaths = []
     selectionCount = 0
     pendingDraw = nil
     rows.removeAll()
-    pendingPageRevision.removeAll()
-    cancelMetadata()
     total = 0
     invalidateTable()
     status = "Loading snapshot…"
@@ -693,11 +433,12 @@ struct Sample: Codable {
     if inputAt == 0 { inputAt = submittedAt }
     let expanded: String
     do { expanded = matchFlags & 4 == 0 ? try library.expandedQuery(query) : query }
-    catch { searching = false; self.error = error.localizedDescription; return }
+    catch { retainDisplayedRows(); self.error = error.localizedDescription; return }
+    metadataRefreshPending = false
     engine.search(
       query: expanded, directory: directory, sensitive: sensitive,
       generation: ticket,
-      firstRow: background ? (visibleStart / 128) * 128 : 0,
+      firstRow: background ? ResultPages.start(visibleRows.location) : 0,
       sort: sortKey.isEmpty
         ? #"{"key":"automatic","direction":"desc"}"#
         : jsonString(["key": sortKey, "direction": sortAscending ? "asc" : "desc"]),
@@ -706,11 +447,11 @@ struct Sample: Codable {
       guard let self = self, !self.closed, self.generation == ticket else { return }
       switch result {
       case .success(let (reply, rows)):
-        guard reply.status == "ok" else { self.searching = false; return }
+        guard reply.status == "ok" else { self.retainDisplayedRows(); return }
         if !background { self.recordSuccessfulSearch(submittedState, ticket: ticket) }
         self.finishSearch(reply, rows: rows, ticket: ticket, background: background)
       case .failure(let error):
-        self.searching = false
+        self.retainDisplayedRows()
         self.error = error.localizedDescription
         self.status = "Search failed; previous results retained"
       }
@@ -737,7 +478,7 @@ struct Sample: Codable {
       case .success(let selection) where selection.status == "ok":
         self.publishSearch(reply, rows: rows, ticket: ticket, selection: selection)
       default:
-        self.searching = false
+        self.retainDisplayedRows()
         self.error = "无法恢复选区，仍显示上一次的结果。"
       }
     }
@@ -766,99 +507,106 @@ struct Sample: Codable {
     backendMS = reply.search_and_sort_ms ?? 0
     total = reply.total ?? 0
     displayedGeneration = ticket
-    cancelMetadata()
-    metadataRevision &+= 1
-    self.rows = Dictionary(uniqueKeysWithValues: rows.lazy.map { ($0.index, $0) })
+    invalidateRowRequests()
+    var next = ResultPages(rows)
+    if backgroundResult && rowsBelongToCurrentIndex && !visibleRowsStale {
+      next.reuseMetadata(rows, from: self.rows)
+    }
+    displayedIndexEpoch = indexEpoch
+    self.rows = next
     visibleRowsStale = false
-    pendingPageRevision.removeAll()
     pendingDraw = ticket
     status = "\(total) results · Rust \(String(format: "%.1f", backendMS)) ms"
     invalidateTable(immediate: true)
     refreshPreview()
   }
 
-  static let pageLength = 128
+  static let pageLength = ResultPages.length
 
-  /// Fetch each missing page in the visible range once, then warm the next few rows.
+  /// A successful rescan can replace the index before publishing its search.
+  /// Keep the last frame, but never reuse its file identity in the new index.
+  func advanceIndexEpoch() {
+    indexEpoch &+= 1
+    invalidateRowRequests()
+  }
+
+  private func retainDisplayedRows() {
+    searching = false
+    // A scroll during the rejected query may have found a cache miss. AppKit
+    // will not send the same bounds change again when the old results survive.
+    ensureViewport(visibleRows)
+  }
+
+  private func invalidateRowRequests() {
+    metadataRevision &+= 1
+    pendingPages.removeAll()
+    viewportDeferred = false
+    cancelMetadata()
+  }
+
   func ensureViewport(_ range: NSRange) {
-    guard !closed, !searching, range.location != NSNotFound, range.length > 0,
-      range.location < total else { return }
-    let stop = min(total, NSMaxRange(range) + 24)
-    var lower = range.location
-    while lower < stop {
-      let page = lower / Self.pageLength * Self.pageLength
-      let upper = min(page + Self.pageLength, stop)
-      if pendingPageRevision[page] != metadataRevision,
-        let missing = (lower..<upper).first(where: { rows[$0] == nil }) {
-        ensure(missing)
+    guard !closed, range.location >= 0, range.length > 0, range.location < total else { return }
+    visibleRows = range
+    guard !searching, rowsBelongToCurrentIndex else { return }
+    viewportDeferred = false
+    for start in ResultPages.starts(in: range, total: total, lookahead: 24) where !rows.containsPage(start) {
+      if pendingPages.count >= ResultPages.maxPending {
+        if pendingPages.contains(start) { continue }
+        viewportDeferred = true
+        break
       }
-      lower = upper
+      loadPage(start)
     }
   }
 
   func ensure(_ index: Int) {
-    guard index >= 0, index < total, rows[index] == nil, !searching, !closed else { return }
-    let start = index / Self.pageLength * Self.pageLength
-    let metaRev = metadataRevision
-    guard pendingPageRevision[start] != metaRev else { return }
-    pendingPageRevision[start] = metaRev
+    guard index >= 0, index < total, rows[index] == nil, !searching, !closed, rowsBelongToCurrentIndex else { return }
+    loadPage(ResultPages.start(index))
+  }
+
+  private func loadPage(_ start: Int, refreshing: Bool = false) {
+    guard pendingPages.insert(start).inserted else { return }
     let ticket = displayedGeneration
+    let revision = metadataRevision
     engine.rows(generation: ticket, start: start) { [weak self] loaded in
-      guard let self = self, !self.closed, self.displayedGeneration == ticket else { return }
-      guard self.metadataRevision == metaRev else { return }
-      if self.pendingPageRevision[start] == metaRev {
-        self.pendingPageRevision.removeValue(forKey: start)
+      guard let self, !self.closed, self.displayedGeneration == ticket, self.metadataRevision == revision else { return }
+      self.pendingPages.remove(start)
+      guard !loaded.isEmpty else { return }
+      let indices = start..<(start + loaded.count)
+      var changed = false
+      if refreshing && self.rows.containsPage(start) {
+        // Keep fallback sizes and dates until the index has its own metadata.
+        for row in loaded {
+          guard let old = self.rows[row.index], old.id == row.id, old.path == row.path,
+            old != row, !old.metadata_loaded || row.metadata_loaded else { continue }
+          self.rows[row.index] = row
+          self.dirtyRows.insert(row.index)
+          changed = true
+        }
+      } else {
+        guard self.rows.insert(loaded, protecting: self.visibleRows) else { return }
+        self.dirtyRows.insert(integersIn: indices)
+        changed = true
       }
-      for row in loaded {
-        self.rows[row.index] = row
-        self.dirtyRows.insert(row.index)
+      // Only refill the latest viewport. No FIFO of obsolete scroll positions.
+      if self.viewportDeferred { self.ensureViewport(self.visibleRows) }
+      if NSIntersectionRange(NSRange(indices), self.visibleRows).length > 0 {
+        self.scheduleVisibleMetadata()
       }
-      // A late page from a previous scroll position must not evict the current viewport.
-      // Keep seven pages around it and the just-requested page (including explicit row loads).
-      let length = Self.pageLength
-      if self.rows.count > 8 * length {
-        let anchor = self.visibleStart / length * length
-        let nearViewport = (anchor - 3 * length)..<(anchor + 4 * length)
-        let completed = start..<(start + length)
-        self.rows = self.rows.filter { nearViewport.contains($0.key) || completed.contains($0.key) }
-      }
-      if !loaded.isEmpty { self.invalidateTable() }
+      if changed { self.invalidateTable() }
     }
   }
 
-  /// Drops cached pages outside the viewport and invalidates in-flight page and
-  /// fallback metadata reads so revisiting scrolled-away rows fetches fresh values.
   func invalidateRowMetadata() {
-    metadataRevision &+= 1
-    pendingPageRevision.removeAll()
-    cancelMetadata()
+    invalidateRowRequests()
     visibleRowsStale = true
-    let first = (visibleStart / 128) * 128
-    rows = rows.filter { $0.key >= first && $0.key < first + 256 }
+    rows.keepOnly(ResultPages.start(visibleRows.location)..<NSMaxRange(visibleRows))
   }
 
-  /// Re-reads cached rows around the viewport after sizes or dates changed in place.
-  /// A row keeps metadata Swift loaded itself while the index has none yet.
   func refreshVisibleRows() {
-    guard ready, !searching, !closed, total > 0 else { return }
-    let ticket = displayedGeneration
-    let metaRev = metadataRevision
-    let first = (visibleStart / 128) * 128
-    for start in [first, first + 128] where start < total {
-      engine.rows(generation: ticket, start: start) { [weak self] loaded in
-        guard let self = self, !self.closed, self.displayedGeneration == ticket,
-          self.metadataRevision == metaRev
-        else { return }
-        var updated = false
-        for row in loaded {
-          guard let current = self.rows[row.index], current != row else { continue }
-          if current.path == row.path && current.metadata_loaded && !row.metadata_loaded { continue }
-          self.rows[row.index] = row
-          self.dirtyRows.insert(row.index)
-          updated = true
-        }
-        if updated { self.invalidateTable() }
-      }
+    guard ready, !searching, !closed, rowsBelongToCurrentIndex else { return }
+    for start in ResultPages.starts(in: visibleRows, total: total) {
+      loadPage(start, refreshing: true)
     }
   }
 
@@ -887,6 +635,10 @@ struct Sample: Codable {
   }
 
   func close(completion: @escaping (Error?) -> Void = { _ in }) {
+    close(discardOnFailure: nil, completion: completion)
+  }
+
+  func close(discardOnFailure: ((Error) -> Bool)?, completion: @escaping (Error?) -> Void) {
     if closeFinished {
       completion(nil)
       return
@@ -894,9 +646,7 @@ struct Sample: Codable {
     closeCompletions.append(completion)
     guard !closed else { return }
     closed = true
-    sharing.stop()
-    for url in temporaryCatalogs { try? FileManager.default.removeItem(at: url) }
-    cancelMetadata()
+    invalidateRowRequests()
     timer?.invalidate()
     timer = nil
     debounceWork?.cancel()
@@ -908,13 +658,24 @@ struct Sample: Codable {
       catch { DispatchQueue.main.async { library.error = error.localizedDescription } }
     }
     // During a rescan, the last installed live handle is still valid and savable.
-    engine.close(save: !snapshotOnly && ready && !rescanNeeded) { [weak self] error in
+    engine.close(save: !snapshotOnly && ready && !rescanNeeded, discardOnFailure: discardOnFailure) { [weak self] error in
       if let error {
         Log.app.error(
           "Cannot save the index on closing: \(error.localizedDescription, privacy: .public)")
       }
       guard let self = self else { return }
-      self.closeFinished = true
+      if error == nil {
+        self.sharing.stop()
+        for url in self.temporaryCatalogs { try? FileManager.default.removeItem(at: url) }
+        self.closeFinished = true
+      } else {
+        self.closed = false
+        self.scanning = false
+        self.searching = false
+        self.selectionLoading = false
+        if !self.snapshotOnly && self.ready { self.startTimer() }
+        self.submit(background: true)
+      }
       let completions = self.closeCompletions
       self.closeCompletions = []
       completions.forEach { $0(error) }

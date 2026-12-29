@@ -2,7 +2,7 @@ use super::{fuzzy::{FUZZY, Pattern, fuzzy_terms}, modes::{FOLD, REGEX, WORD, fol
 use crate::{
     SearchCache, SearchOptions, SlabIndex,
     query_preprocessor::{expand_query_home_dirs, strip_query_quotes},
-    segment::{decomposed_name, literal_name_matcher},
+    segment::{decomposed_name, is_ascii_or_han, literal_name_matcher},
 };
 use everything_mac_syntax::{Expr, ExtendedFilter, FilterKind, Term, parse_query};
 use fswalk::NodeFileType;
@@ -13,6 +13,7 @@ use std::{borrow::Cow, cmp::Reverse};
 use unicode_normalization::char::is_combining_mark;
 
 const PARALLEL_CHUNK: usize = 16 * 1024;
+const SCORE_CANCEL_INTERVAL: usize = 1024;
 const FOLDER_SCORES: usize = fswalk::privacy::PERSONAL_FOLDERS.len() + 2;
 const LITERAL_SCORES: usize = 8 * FOLDER_SCORES;
 const _: () = assert!(LITERAL_SCORES <= 256);
@@ -43,7 +44,7 @@ impl SearchCache {
             let terms: Vec<_> = fuzzy_terms(query).iter()
                 .map(|s| Pattern::new(s, options, flags & FOLD != 0)).collect();
             if !terms.is_empty() {
-                return self.rank_fuzzy(results, &terms, token);
+                return self.rank_bounded(results, Some(240), token, || Pattern::scorer(&terms));
             }
         }
         let Ok(parsed) = parse_query(query) else {
@@ -56,10 +57,10 @@ impl SearchCache {
             return Some(());
         }
         if let Some(needle) = simple_name(&expr) {
-            let ascii_prefix = (needle.is_ascii() && flags & WORD == 0).then_some(needle);
+            let literal = (is_ascii_or_han(needle) && flags & WORD == 0).then_some(needle);
             return self.rank_single_literal(
                 results,
-                ascii_prefix,
+                literal,
                 &terms[0],
                 flags,
                 options,
@@ -67,6 +68,22 @@ impl SearchCache {
             );
         }
         let phrase = query_phrase(&expr, flags, options.case_insensitive);
+        // A phrase can score only after *all* positive terms match. Thus
+        // (matched + phrase, strength) has the same lexicographic order as
+        // (matched, phrase, strength). At three terms the largest key is
+        // (3 + 7) * (3 * 7 + 1) + 21 = 241, still one byte per result.
+        if terms.len() <= 3 {
+            let stride = terms.len() * 7 + 1;
+            return self.rank_bounded(results, None, token, || {
+                let terms = terms.clone();
+                let phrase = phrase.clone();
+                move |name: &str| {
+                    let score = score_name(name, &terms, phrase.as_ref(), flags);
+                    ((score.matched_terms as usize + usize::from(score.phrase)) * stride
+                        + score.strength as usize) as u8
+                }
+            });
+        }
         let score_batch = |ids: &[SlabIndex],
                            ranked: &mut [(Reverse<Score>, SlabIndex)],
                            terms: &[Regex],
@@ -74,7 +91,9 @@ impl SearchCache {
             let mut previous: Option<&str> = None;
             let mut score = Score::default();
             for (offset, (&id, rank)) in ids.iter().zip(ranked).enumerate() {
-                token.is_cancelled_sparse(offset)?;
+                if offset.is_multiple_of(SCORE_CANCEL_INTERVAL) {
+                    token.is_cancelled()?;
+                }
                 let name = self.file_nodes[id].name();
                 // Consecutive postings often share the exact same interned name.
                 if previous.is_none_or(|last| !std::ptr::eq(last, name)) {
@@ -109,84 +128,69 @@ impl SearchCache {
         token.is_cancelled()
     }
 
-    fn rank_fuzzy(
-        &self, results: &mut [SlabIndex], terms: &[Pattern], token: CancellationToken,
-    ) -> Option<()> {
-        let local = self.preferred_folder_parents();
-        let mut ranks = vec![0u8; results.len()];
-        let fill = |ids: &[SlabIndex], ranks: &mut [u8]| {
-            let mut previous = None;
-            let mut score = 0;
-            for (i, (&id, rank)) in ids.iter().zip(ranks).enumerate() {
-                if i % 4096 == 0 { token.is_cancelled()?; }
-                let name = self.file_nodes[id].name();
-                if previous.is_none_or(|last: &str| !std::ptr::eq(last, name)) {
-                    score = (terms.iter().map(|t| usize::from(t.score(name))).sum::<usize>()
-                        / terms.len()) as u8;
-                    previous = Some(name);
-                }
-                *rank = if score == 240 { score + self.exact_folder_priority(id, &local) } else { score };
-            }
-            Some(())
-        };
-        if results.len() <= PARALLEL_CHUNK {
-            fill(results, &mut ranks)?;
-        } else {
-            results.par_chunks(PARALLEL_CHUNK).zip(ranks.par_chunks_mut(PARALLEL_CHUNK))
-                .try_for_each(|(ids, ranks)| fill(ids, ranks))?;
-        }
-        order_literal_results::<256>(results, ranks, token)
-    }
-
     fn rank_single_literal(
         &self,
         results: &mut [SlabIndex],
-        ascii_prefix: Option<&str>,
+        literal: Option<&str>,
         pattern: &Regex,
         flags: u8,
         options: SearchOptions,
         token: CancellationToken,
     ) -> Option<()> {
-        let local_parents = self.preferred_folder_parents();
-        let fill = |ids: &[SlabIndex], ranks: &mut [u8], pattern: &Regex| {
-            let mut previous: Option<&str> = None;
-            let mut strength = 0;
-            for (offset, (&id, rank)) in ids.iter().zip(ranks).enumerate() {
-                token.is_cancelled_sparse(offset)?;
+        let exact = (7 * FOLDER_SCORES) as u8;
+        self.rank_bounded(results, Some(exact), token, || {
+            let pattern = pattern.clone();
+            move |name: &str| {
+                let strength = literal
+                    .and_then(|text| literal_strength(name, text, options.case_insensitive))
+                    .unwrap_or_else(|| {
+                        score_name(name, std::slice::from_ref(&pattern), None, flags).strength as u8
+                    });
+                strength * FOLDER_SCORES as u8
+            }
+        })
+    }
+
+    /// For bounded scores, store one byte per row. Workers reuse matchers and
+    /// score an interned name once per run. Folder priority is per node, not name.
+    fn rank_bounded<S: FnMut(&str) -> u8>(
+        &self,
+        results: &mut [SlabIndex],
+        exact: Option<u8>,
+        token: CancellationToken,
+        make_scorer: impl Fn() -> S + Send + Sync,
+    ) -> Option<()> {
+        let parents = exact.map(|_| self.preferred_folder_parents()).unwrap_or_default();
+        let mut ranks = vec![0u8; results.len()];
+        let fill = |scorer: &mut S, (ids, ranks): (&[SlabIndex], &mut [u8])| {
+            let mut previous = None;
+            let mut score = 0;
+            for (i, (&id, rank)) in ids.iter().zip(ranks).enumerate() {
+                if i.is_multiple_of(SCORE_CANCEL_INTERVAL) {
+                    token.is_cancelled()?;
+                }
                 let name = self.file_nodes[id].name();
-                if previous.is_none_or(|last| !std::ptr::eq(last, name)) {
-                    strength = ascii_prefix
-                        .and_then(|needle| {
-                            ascii_prefix_strength(name, needle, options.case_insensitive)
-                        })
-                        .unwrap_or_else(|| {
-                            score_name(name, std::slice::from_ref(pattern), None, flags).strength
-                                as u8
-                        });
+                if previous.is_none_or(|last: &str| !std::ptr::eq(last, name)) {
+                    score = scorer(name);
                     previous = Some(name);
                 }
-                let folder = if strength == 7 {
-                    self.exact_folder_priority(id, &local_parents)
+                *rank = if Some(score) == exact {
+                    score + self.exact_folder_priority(id, &parents)
                 } else {
-                    0
+                    score
                 };
-                *rank = (usize::from(strength) * FOLDER_SCORES + usize::from(folder)) as u8;
             }
             Some(())
         };
-        let mut ranks = vec![0; results.len()];
         if results.len() <= PARALLEL_CHUNK {
-            fill(results, &mut ranks, pattern)?;
+            fill(&mut make_scorer(), (results, &mut ranks))?;
         } else {
             results
                 .par_chunks(PARALLEL_CHUNK)
                 .zip(ranks.par_chunks_mut(PARALLEL_CHUNK))
-                .try_for_each_init(
-                    || pattern.clone(),
-                    |pattern, (ids, ranks)| fill(ids, ranks, pattern),
-                )?;
+                .try_for_each_init(make_scorer, fill)?;
         }
-        order_literal_results::<LITERAL_SCORES>(results, ranks, token)
+        order_literal_results::<256>(results, ranks, token)
     }
 
     /// Keep the natural order of ordinary results and move exact folders to the front.
@@ -281,27 +285,64 @@ fn ascii_prefix_strength(name: &str, needle: &str, insensitive: bool) -> Option<
     }
 }
 
-/// A single term orders by strength, exact-folder priority, then slab ID.
-/// Place IDs in score ranges, so sorting ties needs only the compact IDs.
+/// Regex iteration is costly for short literal queries with thousands of hits.
+/// Retain its leftmost, non-overlapping spans and the same word-boundary scorer.
+/// The caller has established an ASCII/Han literal. Restrict the same way on
+/// the name side to preserve non-ASCII case equivalents and normalization.
+fn literal_strength(name: &str, needle: &str, insensitive: bool) -> Option<u8> {
+    if let Some(prefix) = ascii_prefix_strength(name, needle, insensitive) {
+        return Some(prefix);
+    }
+    // Bound repeated prefix comparisons when a large pattern was pasted.
+    if needle.len() > 32 || !is_ascii_or_han(name) {
+        return None;
+    }
+    let bytes = name.as_bytes();
+    let needle = needle.as_bytes();
+    let first = *needle.first()?;
+    let mut cursor = 0;
+    let hits = std::iter::from_fn(|| {
+        while cursor + needle.len() <= bytes.len() {
+            let remaining = &bytes[cursor..];
+            let start = cursor + if insensitive && first.is_ascii_alphabetic() {
+                memchr::memchr2(first.to_ascii_uppercase(), first.to_ascii_lowercase(), remaining)?
+            } else {
+                memchr::memchr(first, remaining)?
+            };
+            let end = start + needle.len();
+            let candidate = bytes.get(start..end)?;
+            let matches = if insensitive {
+                candidate.eq_ignore_ascii_case(needle)
+            } else {
+                candidate == needle
+            };
+            if matches {
+                cursor = end;
+                return Some(start..end);
+            }
+            cursor = start + 1;
+        }
+        None
+    });
+    Some(score_spans(name, hits))
+}
+
+/// Descending score, then ascending slab ID, independent of the previous sort.
 fn order_literal_results<const N: usize>(
     results: &mut [SlabIndex],
     ranks: Vec<u8>,
     token: CancellationToken,
 ) -> Option<()> {
     let mut ends = [0; N];
-    for (i, &rank) in ranks.iter().enumerate() {
+    let (mut low, mut high) = (usize::MAX, 0);
+    for (i, (&id, &rank)) in results.iter().zip(&ranks).enumerate() {
         token.is_cancelled_sparse(i)?;
+        low = low.min(id.get());
+        high = high.max(id.get());
         ends[usize::from(rank)] += 1;
     }
-    if ends.contains(&results.len()) {
-        // A broad prefix often gives every row the same score. There is no
-        // need to scatter IDs into a second full-sized result buffer.
-        token.is_cancelled()?;
-        if results.len() <= PARALLEL_CHUNK {
-            results.sort_unstable();
-        } else {
-            results.par_sort_unstable();
-        }
+    let single_score = ends.contains(&results.len());
+    if single_score && results.is_sorted() {
         return token.is_cancelled();
     }
     let mut current = 0;
@@ -309,6 +350,37 @@ fn order_literal_results<const N: usize>(
         let start = current;
         current += *count;
         *count = start;
+    }
+    // With dense IDs, iterate by ID instead of comparing thousands of ties.
+    // Limit scratch to two bytes per result even if the slab has large holes.
+    // Repeated IDs or any use of the sentinel keep the general path below.
+    if results.len() >= 4096 && high - low < 2 * results.len() {
+        let mut by_id = vec![u8::MAX; high - low + 1];
+        let unique = results.iter().zip(&ranks).all(|(id, &rank)| {
+            let slot = &mut by_id[id.get() - low];
+            rank != u8::MAX && std::mem::replace(slot, rank) == u8::MAX
+        });
+        token.is_cancelled()?;
+        if unique {
+            // Publish only complete permutations, including when cancelled.
+            for (offset, rank) in by_id.into_iter().enumerate() {
+                if rank != u8::MAX {
+                    let next = &mut ends[usize::from(rank)];
+                    results[*next] = SlabIndex::new(low + offset);
+                    *next += 1;
+                }
+            }
+            return token.is_cancelled();
+        }
+    }
+    if single_score {
+        token.is_cancelled()?;
+        if results.len() <= PARALLEL_CHUNK {
+            results.sort_unstable();
+        } else {
+            results.par_sort_unstable();
+        }
+        return token.is_cancelled();
     }
     let mut ordered = vec![results[0]; results.len()];
     for (i, (&id, rank)) in results.iter().zip(ranks).enumerate() {
@@ -335,20 +407,16 @@ fn order_literal_results<const N: usize>(
 
 fn score_name(name: &str, terms: &[Regex], phrase: Option<&Regex>, flags: u8) -> Score {
     let normalized = normalized_text(name, flags);
-    let stem_end = normalized
-        .rfind('.')
-        .filter(|&end| end > 0)
-        .unwrap_or(normalized.len());
     let mut score = Score::default();
     for term in terms {
-        let strength = match_strength(term, &normalized, stem_end);
+        let strength = match_strength(term, &normalized);
         score.matched_terms += u32::from(strength != 0);
         score.strength += u32::from(strength);
     }
     if let Some(phrase) = phrase
         && score.matched_terms as usize == terms.len()
     {
-        score.phrase = match_strength(phrase, &normalized, stem_end);
+        score.phrase = match_strength(phrase, &normalized);
     }
     score
 }
@@ -457,23 +525,27 @@ fn query_phrase(expr: &Expr, flags: u8, insensitive: bool) -> Option<Regex> {
     matcher(&words.join(" "), flags, insensitive, None)
 }
 
-fn match_strength(pattern: &Regex, name: &str, stem_end: usize) -> u8 {
-    let is_word = |c: char| c.is_alphanumeric() || is_combining_mark(c);
+fn match_strength(pattern: &Regex, name: &str) -> u8 {
+    score_spans(name, pattern.find_iter(name).map(|hit| hit.range()))
+}
+
+fn score_spans(name: &str, hits: impl Iterator<Item = std::ops::Range<usize>>) -> u8 {
+    let is_word = |c: char| c.is_alphanumeric() || !c.is_ascii() && is_combining_mark(c);
     let mut best = 0;
-    for hit in pattern.find_iter(name) {
-        let ends_word = !name[hit.end()..].chars().next().is_some_and(is_word);
-        if hit.start() == 0 {
-            if hit.end() == name.len() {
+    for hit in hits {
+        let ends_word = !name[hit.end..].chars().next().is_some_and(is_word);
+        if hit.start == 0 {
+            if hit.end == name.len() {
                 return 7;
             }
-            if hit.end() == stem_end {
+            if hit.end > 0 && name.as_bytes()[hit.end] == b'.' && !name[hit.end + 1..].contains('.') {
                 return 6;
             }
             if ends_word {
                 return 5;
             }
             best = 3;
-        } else if !name[..hit.start()].chars().next_back().is_some_and(is_word) {
+        } else if !name[..hit.start].chars().next_back().is_some_and(is_word) {
             if ends_word {
                 return 4;
             }

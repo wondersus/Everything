@@ -16,7 +16,6 @@ zstd = { version = "0.13", features = ["zstdmt"] }
 serde = { version = "1", features = ["derive"] }
 anyhow = "1.0.97"
 memchr = "2.7"
-crossbeam-channel = "0.5.15"
 typed-num = { version = "0.3.0", default-features = false, features = [
   "serde",
 ] }

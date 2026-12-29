@@ -210,12 +210,34 @@ final class ClassicWorkspace: NSView {
     brandWidth.constant = narrow ? 0 : 97
   }
 
-  func showEmpty(_ visible: Bool, filtered: Bool = false) {
-    empty.isHidden = !visible
-    if visible {
-      emptyTitle.stringValue = filtered ? "没有匹配的文件" : "索引中还没有文件"
-      emptyDetail.stringValue = filtered ? "试试更短的关键词，或放宽筛选条件。" : "可在搜索范围中选择要加入的文件夹。"
-      emptyAction.isHidden = !filtered
+  enum EmptyState {
+    case noMatch, missing(PersonalFolder), scope, snapshot, rescan
+  }
+
+  func showEmpty(_ state: EmptyState?) {
+    empty.isHidden = state == nil
+    switch state {
+    case .noMatch:
+      emptyTitle.stringValue = "没有匹配的文件"
+      emptyDetail.stringValue = "试试更短的关键词，或放宽筛选条件。"
+      emptyAction.title = "查看全部文件"
+    case .missing(let folder):
+      emptyTitle.stringValue = "\(folder.title)未加入索引"
+      emptyDetail.stringValue = "允许读取\(folder.title)后，将自动重新搜索。"
+      emptyAction.title = "搜索范围…"
+    case .scope:
+      emptyTitle.stringValue = "索引中还没有文件"
+      emptyDetail.stringValue = "可在搜索范围中选择要加入的文件夹。"
+      emptyAction.title = "搜索范围…"
+    case .snapshot:
+      emptyTitle.stringValue = "这份索引或清单中没有文件"
+      emptyDetail.stringValue = "可以打开另一份索引或 EFU 清单。"
+      emptyAction.title = "打开索引或清单…"
+    case .rescan:
+      emptyTitle.stringValue = "索引需要更新"
+      emptyDetail.stringValue = "可重新扫描当前范围来更新索引。"
+      emptyAction.title = "重新扫描"
+    case .none: break
     }
   }
 }

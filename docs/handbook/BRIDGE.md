@@ -2,13 +2,13 @@
 
 [手册目录](README.md) · [索引和恢复](INDEX.md) · [匹配与排序](SEARCH.md) · [原生应用](MAC_APP.md) · [行为验证](../VALIDATION.md)
 
-这篇解决三类问题。给表格添一列时，数据要穿过哪些内存边界？同一句查询为何可能在窗口、命令行与离线清单产生不同顺序？给别人一个接入点时，哪些状态属于调用方，哪些由引擎维护？所有路径以仓库根为基准，契约按 1.1.3 解释。实现发生变化后，同时更新声明、调用者和测试。
+这篇解决三类问题。给表格添一列时，数据要穿过哪些内存边界？同一句查询为何可能在窗口、命令行与离线清单产生不同顺序？给别人一个接入点时，哪些状态属于调用方，哪些由引擎维护？所有路径以仓库根为基准，契约按 1.1.4 解释。实现发生变化后，同时更新声明、调用者和测试。
 
 ## 1. 先决定接哪条线路
 
 | 任务 | 首先尝试 | 数据来源 | 最容易遗漏的差异 |
 | --- | --- | --- | --- |
-| 给桌面结果表补一个字段 | [Swift Engine](../../Sources/EverythingMacNative/Engine.swift) → [C 声明](../../Sources/CNative/include/everything_mac_native.h) → [Rust 桥](../../bridge/src/lib.rs) | 当前窗口的结果向量 | 高亮、排序、页面、选区有各自的状态，页面带代次 |
+| 给桌面结果表补一个字段 | [Swift Engine](../../Sources/EverythingMacNative/NativeIndex.swift) → [C 声明](../../Sources/CNative/include/everything_mac_native.h) → [Rust 桥](../../bridge/src/lib.rs) | 当前窗口的结果向量 | 高亮、排序、页面、选区有各自的状态，页面带代次 |
 | 写一次性报表 | [wx search](../../bridge/src/cli.rs) | 指定的本地快照或 EFU | 一次命令自行打开数据源，测试要明确排序和输出格式 |
 | 给同一台 Mac 的工具接实时文件名搜索 | [wx live](../../bridge/src/cli.rs) → [Unix 套接字](../../bridge/src/ipc.rs) | 相同配置下的活动引擎 | 每次请求重新求值，窗口里的个人偏好不自动成为协议字段 |
 | 做可重复的排序实验 | [差分运行器](../../Tests/benchmark_replay.py) | 两个独立进程各自打开同一个合成样本 | 避免共用全局取消状态，连续键入序列要完全一致 |
@@ -46,7 +46,7 @@ xcrun vtool -show-build "$app/Contents/Frameworks/libeverything_native.dylib"
 | 返回缓冲区 | Rust `buffer_bytes` 将字节装入独占切片 | 原样传回 `cn_buffer_free` 恰好一次，成功、出错、过期均一样 | 当作以零结尾的字符串读取，或把裸指针交给稍后执行的解码任务 |
 | 字符串入参 | 调用者提供 UTF-8 C 字符串 | 在调用期间保持有效。Swift 在嵌套的 `withCString` 闭包内调用 | 保存内部指针留给另一个线程，或让输入中的零字节造成截断 |
 
-查看 [Engine.swift 的 decode](../../Sources/EverythingMacNative/Engine.swift)。`defer` 覆盖正常返回、JSON 解码失败和业务错误。`Data(bytes:count:)` 按长度复制，接着 `JSONDecoder` 解成 `Reply`。`status == "error"` 转为错误，其他状态由各自调用点决定。Rust 的 `guarded_with` 将普通失败或被捕获的异常转换成错误结果，不能依靠它恢复无效指针，也不能断言发生异常后的引擎仍适合继续写入。
+查看 [NativeIndex.swift 的 decode](../../Sources/EverythingMacNative/NativeIndex.swift)。`defer` 覆盖正常返回、JSON 解码失败和业务错误。`Data(bytes:count:)` 按长度复制，接着 `JSONDecoder` 解成 `Reply`。`status == "error"` 转为错误，其他状态由各自调用点决定。Rust 的 `guarded_with` 将普通失败或被捕获的异常转换成错误结果，不能依靠它恢复无效指针，也不能断言发生异常后的引擎仍适合继续写入。
 
 最小的调用顺序如下。伪代码省略错误分支中的重复释放，实际程序可以参考 [open_memory.c](../../Tests/open_memory.c) 和 [benchmark_replay.py](../../Tests/benchmark_replay.py)。
 
@@ -73,7 +73,7 @@ finally
 
 ## 4. 一次查询究竟发布了什么
 
-[Engine.search](../../Sources/EverythingMacNative/Engine.swift) 创建请求，在串行队列内按需同步隐藏路径、排序状态、执行查询，再为命中读取首个 128 行页面，最后回到主队列。`appliedSort` 和 `appliedOmissions` 是对已写入当前引擎配置的缓存。`handle.didSet` 清空二者，并调用 `cn_ipc_bind` 重新绑定本地查询服务。新引擎即使视觉设置相同，也要重新应用一次这些配置。
+[Engine.search](../../Sources/EverythingMacNative/NativeIndex.swift) 创建请求，在串行队列内按需同步隐藏路径、排序状态、执行查询，再为命中读取首个 128 行页面，最后回到主队列。`appliedSort` 和 `appliedOmissions` 是对已写入当前引擎配置的缓存。`handle.didSet` 清空二者，并调用 `cn_ipc_bind` 重新绑定本地查询服务。新引擎即使视觉设置相同，也要重新应用一次这些配置。
 
 `cn_search_ex` 有八个参数，最后四项特别容易传错。
 
@@ -95,6 +95,10 @@ finally
 
 ### 4.1 从第 128 行翻到第 129 行
 
+[page.rs](../../bridge/src/page.rs) 负责一次限长读取。调用方可以继续使用 `cn_rows` 的 JSON，两个窗口通过 [RowDelivery.swift](../../Sources/EverythingMacNative/RowDelivery.swift) 的 `cn_visit_rows` 同步接收相同的行。Rust 先取得一页数据并释放索引锁，再调用 Swift。指针和 UTF-8 路径仅在单次回调内有效，Swift 复制为自有值后才跨队列发布，状态缓冲仍须交给 `cn_buffer_free`。日期 0 表示缺值，大小用存在位区分未知和零。EFU 超过 Int64 的单个大小在窗口标为未知，原始 JSON 继续保留该无符号数。过期代次不调用访问者。
+
+用 [native_properties.sh](../../Tests/native_properties.sh) 对照两条路径。修改结构体时同时更新 Rust 的 `repr(C)`、C 头文件与 Swift 转换，核实本机和 Windows 路径、目录、空值、末页、越界和旧代次。
+
 设命中 135 条，调用 `cn_rows(handle, g, 0, 128)` 得位置 0 至 127，下一次从 128 开始只剩 7 条。请求从 135 开始时返回空数组。如果一次要 10,000 条，C 桥会裁到 256 行。分页循环应按实际条数推进，收到过期响应要退出当前循环，不能在旧位置无限等待。`start.saturating_add` 与总数上限一起防止超大偏移造成越界。
 
 每行的 `index` 是结果位置，`id` 是节点槽位，`path` 是展开的路径。这三者都不能单独证明某个稍后执行的文件操作仍指向之前那个文件。操作前重新解析保存的选区身份，具体步骤见[工作流](WORKFLOWS.md)。
@@ -102,6 +106,8 @@ finally
 `cn_rows` 展开缓存里的节点。它不会为每条记录同步发起文件系统元数据读取。EFU 有来源记录时，即使 `size` 未提供，`metadata_loaded` 也可以为真。丢失的值、真正为零的值和目录要分别呈现。表格的时间字段和 `wx` 互换记录的 FILETIME 不属于同一线缆格式。照抄数值通常会得到完全错误的日期。
 
 EFU 清单里的 Windows 盘符、反斜杠和相对路径必须原样显示和复制。核对 `cn_rows`、`cn_select`、`cn_selected` 与 `cn_selection_paths` 的返回值时，四者都应采用来源记录的 `filename`。引擎仍用虚拟树定位节点。若离线选区的代次过期，`cn_select` 返回 `stale`，界面要重新取得当前页。不要把清单显示文本当成本机路径来读取图标、预览或发起拖放。
+
+两个窗口把当前页的真实可见范围交给 `Engine.poll`。调用 [cn_watch_visible](../../bridge/src/live.rs) 只登记行范围，不阻塞等待磁盘。代次取自成功显示的结果，不能用仍在排队的查询号。零长度表示撤回提示。即使提示被丢弃，原有目录观察仍会继续。
 
 ### 4.2 取消、过期与错误怎样区分
 

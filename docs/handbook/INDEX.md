@@ -93,7 +93,7 @@
 | `/Volumes/Archive/Users/example/Library/a` | 挂载卷上的用户资源库仍受保护 |
 | `/private/var/folders/…` | 从外层扫描时跳过，显式把根选在这棵临时树中另行判断 |
 
-1.1.3 的默认保留位置按主目录下完整的两层组件判断，包括 `Music/Music`、`Music/iTunes`、`Movies/TV`、`Movies/iMovie Events`、`Movies/iMovie Projects` 及 `Pictures` 下的 `Photo Booth Library`、`iPhoto Library` 和 `Aperture Library`。系统媒体资料库还按后缀识别，例如 `.photoslibrary` 和 `.musiclibrary`。应用包要验证两件事，分别是包名在结果中可见、包内路径未被收录。把包内目录直接设为扫描根、添加包含规则、恢复旧快照和接到深层事件时也要守住边界。
+1.1.4 的默认保留位置按主目录下完整的两层组件判断，包括 `Music/Music`、`Music/iTunes`、`Movies/TV`、`Movies/iMovie Events`、`Movies/iMovie Projects` 及 `Pictures` 下的 `Photo Booth Library`、`iPhoto Library` 和 `Aperture Library`。系统媒体资料库还按后缀识别，例如 `.photoslibrary` 和 `.musiclibrary`。应用包要验证两件事，分别是包名在结果中可见、包内路径未被收录。把包内目录直接设为扫描根、添加包含规则、恢复旧快照和接到深层事件时也要守住边界。
 
 对新路径规则写正反例，至少包括名称大小写变化、同前缀兄弟、挂载卷别名、嵌套同名目录、链接到被排除目录以及旧快照曾经收录该路径。只在搜索结果里隐藏条目无法阻止前面读过属性、图标或子项。
 
@@ -270,6 +270,14 @@ privacy_expanded = pending 非空
 [watch(state)](../../bridge/src/live.rs) 先重新解析活动根，再核对事件历史和 ID。两个历史标识都有值却不一致，或旧库事件 ID 大于这台 Mac 的当前值，都要求重建。旧库缺少历史标识且现在能取得时会补记，并将库标为待保存。随后实际调用 [private_watch::start](../../bridge/src/private_watch.rs)，通过 [EventWatcher::scoped](../../engine/everything-mac-sdk/src/event_stream.rs) 把自定义观察工作交给后台线程。
 
 项目沿用 `FsEvent`、事件标志、历史 ID 和丢失批次处理接口。**正常启动后补齐离线变化依赖重读允许目录并与树比较**。从 `watch` 顺着实际调用可以看到，当前观察器启动时没有收到一份从保存 ID 开始的全盘历史日志。把历史检查通过理解成已经扫完离线变化，容易过早给出“文件不存在”的结论。递归监听整盘还可能在回调送到应用前触碰被排除的位置，事后过滤事件解决不了这件事。
+
+### 为什么文件名未变也要更新大小
+
+覆盖文件时，父目录时间可能保持不变。仅靠目录时间和新增、改名通知，会让用户看着刚保存的文件等上几十秒。[工作区](../../Sources/EverythingMacNative/LiveModel.swift)和[经典窗口](../../Sources/EverythingMacNative/ClassicApplication.swift)共用 [Engine.poll](../../Sources/EverythingMacNative/NativeIndex.swift)，轮询时至多每 750 毫秒向观察线程提交一次最新可见范围。只保留最后一次提示，窗口隐藏或切到索引动态后撤销。没有为每行添加定时器或文件监听器。
+
+[Observer::check_visible](../../bridge/src/private_watch.rs) 每次在锁内取最多 32 条当前记录。超过一批的高窗口逐批轮转，滚动到其他位置或查询变更后从新的首行开始。在锁外核对允许范围内的本地普通文件。沿途禁止跟随符号链接，不读取正文。旧代次、已更换的观察器、节点被重用、路径或属性已更新时，放弃晚到的数据。仅提交变化的属性，不推进文件系统历史游标。名称列表沿用原选区，需要大小过滤或日期排序时才按查询依赖重新计算。离线清单不走这条路径。普通轮转仍负责不可见行，750 毫秒是发送间隔，不是承诺的刷新时间。
+
+复验时用稀疏文件改变逻辑长度，保留父目录修改时间。检查大小、排序和选区，再切到另一页或隐藏窗口，确认不再主动读取旧范围。另看[可见范围测试](../../bridge/src/private_watch/visible_tests.rs)中的挂载点、排除规则、停用监听和路径调包。
 
 ### 目录如何进入观察队列
 

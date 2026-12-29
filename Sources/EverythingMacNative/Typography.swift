@@ -9,6 +9,12 @@ enum BrandFace: String, CaseIterable {
   var postScriptName: String { "SmartisanCompactCNS-" + rawValue }
 }
 
+// In an unattended session SwiftUI can omit its accessibility tree until a
+// client attaches. Window inspections need the same real elements as VoiceOver.
+private let inspectAccessibility = CommandLine.arguments.contains {
+  $0 == "--ui-check" || $0 == "--feature-check"
+}
+
 enum BrandType {
   static func register() {
     for face in BrandFace.allCases {
@@ -64,6 +70,8 @@ enum BrandType {
 extension View {
   func everythingTypography() -> some View {
     font(BrandType.body).tracking(0).lineSpacing(BrandType.bodyLeading)
-
+      .transformEnvironment(\.accessibilityEnabled) { enabled in
+        if inspectAccessibility { enabled = true }
+      }
   }
 }

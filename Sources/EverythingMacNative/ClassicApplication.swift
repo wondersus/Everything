@@ -37,8 +37,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
   private var canReset: Bool { hasCriteria || collection != .all || !criteria.query.isEmpty }
   private let table = ResultsView()
   private let actions = ClassicFileActions()
-  private let icons = FileIcons()
-  private var iconRefreshQueued = false
+  private lazy var renderer = ResultRenderer(table: table) { [weak self] in self?.rowAt($0) }
   private var previewResponder: PreviewResponder?
   private var selectionEpoch: UInt64 = 0
   private var confirmedEpoch: UInt64?
@@ -54,13 +53,6 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     queue.qualityOfService = .utility
     return queue
   }()
-  private let sizes = ByteCountFormatter()
-  private let dates: DateFormatter = {
-    let dates = DateFormatter()
-    dates.timeStyle = .short
-    dates.dateStyle = .short
-    return dates
-  }()
   private let accessReminder = FullDiskAccessReminder()
   private var accessObservation: AnyCancellable?
   private var waitingForGrant = false { didSet { privacy.isEnabled = !busy && !waitingForGrant } }
@@ -69,6 +61,15 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
   private var quitting = false
   private var busy = false { didSet { privacy.isEnabled = !busy && !waitingForGrant } }
   private var scopeUpdating = false
+  private enum IndexWarning: String {
+    case rescan = "索引需要重新扫描"
+    case stopped = "实时更新已停止"
+  }
+  private var indexWarning: IndexWarning?
+  private var needsRescan: Bool { indexWarning == .rescan }
+  private var localSearchAccess: LocalSearchAccess?
+  private var configured = false
+  private var pendingCatalog: String?
   private var polling = false
   private var ready = false
   private var readOnly = false
@@ -79,7 +80,13 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
   private var generation: UInt64 = 0
   private var displayed: UInt64 = 0
   private var total = 0
-  private var pages: [Int: [Row]] = [:]
+  private var refreshing = false
+  private var refreshPending = false
+  private var metadataRefreshPending = false
+  private var visibleRowsStale = false
+  private var lastSearch = 0.0
+  private var pages = ResultPages()
+  private var pageRevision: UInt64 = 0
   private var pending: Set<Int> = []
   private var viewportScheduled = false
   private var searchWork: DispatchWorkItem?
@@ -125,7 +132,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
       status.stringValue = error.localizedDescription
       return
     }
-    criteria = .initial(fuzzy: preferences["defaultFuzzy"] as? Bool == true)
+    // Launch Services can send a search URL before didFinishLaunching.
+    criteria.flags = SearchState.initial(fuzzy: preferences["defaultFuzzy"] as? Bool == true).flags
     updateControls()
     applyDisplayPreferences()
     if canRegisterShortcut {
@@ -139,8 +147,11 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     showWindow()
     let grants = checkOutput == nil ? PersonalFolderAccess.confirmedMask() : 0
     engine.configureLocalSearch(checkOutput == nil && (preferences["localSearchEnabled"] as? Bool ?? true), granted: grants) {
-      [weak self] _ in
+      [weak self] access in
       guard let self, !self.quitting else { return }
+      self.localSearchAccess = access
+      self.configured = true
+      if self.openPendingCatalog() { return }
       if let file = AppProfile.argument("--index") { self.openIndex(file, readOnly: true) }
       else if FileManager.default.fileExists(atPath: AppProfile.index) { self.openIndex(AppProfile.index, readOnly: false) }
       else { self.rescan() }
@@ -153,30 +164,44 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
   }
 
   func application(_ application: NSApplication, open urls: [URL]) {
-    showWindow()
+    if window.contentView === workspace { showWindow() }
+    var searching = false
     for url in urls {
-      if let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-        .first(where: { $0.name == "q" || $0.name == "query" })?.value,
-        url.scheme == "everything" || url.scheme == "wanxun"
-      {
+      if url.isFileURL, url.pathExtension.lowercased() == "efu" {
+        pendingCatalog = url.path
+      } else if url.scheme == "everything" || url.scheme == "wanxun",
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+          .first(where: { $0.name == "q" || $0.name == "query" })?.value {
         setQuery(query)
-        submit()
-      } else if url.isFileURL && url.pathExtension.lowercased() == "efu" && ready {
-        openIndex(url.path, readOnly: true)
+        searching = true
       }
     }
+    guard configured, !openPendingCatalog() else { return }
+    if searching { submit() }
+  }
+
+  @discardableResult private func openPendingCatalog() -> Bool {
+    guard !busy, !quitting, let path = pendingCatalog else { return false }
+    pendingCatalog = nil
+    openIndex(path, readOnly: true)
+    return true
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     quitting = true
-    metadataQueue.cancelAllOperations()
+    cancelPageWork()
     actions.preview.hide()
     timer?.invalidate()
     searchWork?.cancel()
-    engine.close(save: ready && !readOnly) { [weak self] error in
-      if let error {
-        self?.quitting = false
-        self?.status.stringValue = error.localizedDescription
+    engine.close(save: ready && !readOnly && !needsRescan, discardOnFailure: confirmDiscardIndex) { [weak self] error in
+      if let self, let error {
+        self.quitting = false
+        self.showWindow()
+        self.busy = false
+        self.startPolling()
+        if self.current { self.resumeDisplay() }
+        else { self.submit(background: self.refreshing) }
+        self.status.stringValue = error.localizedDescription
       }
       sender.reply(toApplicationShouldTerminate: error == nil)
     }
@@ -200,7 +225,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
       (workspace.input.clear, #selector(clearQuery)), (folders, #selector(folderPressed)),
       (fuzzy, #selector(fuzzyChanged)), (workspace.options, #selector(showOptions(_:))),
       (workspace.title, #selector(showCategories(_:))), (workspace.display, #selector(showDisplay(_:))),
-      (workspace.helpButton, #selector(showHelpWindow)), (workspace.emptyAction, #selector(resetSearch)),
+      (workspace.helpButton, #selector(showHelpWindow)), (workspace.emptyAction, #selector(emptyAction)),
       (accessWarning, #selector(showAccessReminder)), (privacy, #selector(showPrivacy)),
       (retryScan, #selector(rescan)),
     ] {
@@ -277,41 +302,53 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     window.initialFirstResponder = field
   }
 
-  func windowDidBecomeKey(_ notification: Notification) { workspace.input.needsDisplay = true }
+  func windowDidBecomeKey(_ notification: Notification) {
+    workspace.input.needsDisplay = true
+    resumeDisplay()
+  }
+  func windowDidDeminiaturize(_ notification: Notification) { resumeDisplay() }
+  func applicationDidUnhide(_ notification: Notification) { resumeDisplay() }
+  private func resumeDisplay() {
+    guard shown, current, !busy else { return }
+    if refreshPending { submit(background: true) }
+    else if visibleRowsStale { refreshMetadata() }
+    else { scheduleViewport() }
+  }
   func windowDidResignKey(_ notification: Notification) { workspace.input.needsDisplay = true }
 
   private func buildMenu() {
     let menu = NSMenu()
-    func addMenu(_ title: String, _ rows: [(String, Selector, String)]) {
+    func addMenu(_ title: String, target: AnyObject?, _ rows: [(String, Selector, String)]) {
       let header = NSMenuItem()
       header.submenu = NSMenu(title: title)
       menu.addItem(header)
       for (caption, selector, shortcut) in rows {
         let item = header.submenu!.addItem(withTitle: caption, action: selector, keyEquivalent: shortcut)
-        if selector == #selector(toggleFuzzy) { item.keyEquivalentModifierMask = [.command, .option] }
-        if selector == #selector(NSApplication.terminate(_:)) || selector == #selector(NSApplication.hide(_:)) {
-          item.target = NSApp
-        } else if title != "编辑" && title != "窗口" && selector != #selector(NSWindow.performClose(_:)) {
-          item.target = self
+        if [#selector(toggleFuzzy), #selector(copyPath), #selector(rescan)].contains(selector) {
+          item.keyEquivalentModifierMask = [.command, .option]
         }
+        if selector != #selector(NSWindow.performClose(_:)) { item.target = target }
       }
     }
-    addMenu("Everything", [("隐藏 Everything", #selector(NSApplication.hide(_:)), "h"),
+    addMenu("Everything", target: NSApp, [("隐藏 Everything", #selector(NSApplication.hide(_:)), "h"),
       ("退出 Everything", #selector(NSApplication.terminate(_:)), "q")])
-    addMenu("文件", [("打开", #selector(openSelected), "o"), ("在访达中显示", #selector(revealSelected), "r"),
-      ("显示简介", #selector(showInfo), "i"), ("拷贝路径", #selector(copyPath), ""), ("打开索引或 EFU…", #selector(chooseIndex), "O"),
-      ("返回本机索引", #selector(openLocalIndex), ""), ("重新扫描", #selector(rescan), ""),
+    addMenu("文件", target: self, [("打开", #selector(openSelected), "o"), ("在访达中显示", #selector(revealSelected), "r"),
+      ("快速查看", #selector(quickLook), "y"), ("显示简介", #selector(showInfo), "i"),
+      ("拷贝路径", #selector(copyPath), "c"), ("打开索引或 EFU 清单…", #selector(chooseIndex), "O"),
+      ("返回本机索引", #selector(openLocalIndex), ""), ("重新扫描", #selector(rescan), "r"),
       ("关闭窗口", #selector(NSWindow.performClose(_:)), "w")])
-    addMenu("编辑", [("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"),
+    addMenu("编辑", target: nil, [("撤销", NSSelectorFromString("undo:"), "z"),
+      ("重做", NSSelectorFromString("redo:"), "Z"),
+      ("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"),
       ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")])
-    addMenu("搜索", [("定位搜索框", #selector(focusSearch), "f"),
+    addMenu("搜索", target: self, [("定位搜索框", #selector(focusSearch), "f"),
       ("模糊搜索", #selector(toggleFuzzy), "f"), ("默认使用模糊搜索", #selector(toggleDefaultFuzzy), ""),
       ("切换文件夹筛选", #selector(toggleFolders), ""), ("按相关性排序", #selector(toggleRelevance), "")])
-    addMenu("显示", [("显示与搜索设置…", #selector(displaySettings), ","),
+    addMenu("显示", target: self, [("显示与搜索设置…", #selector(displaySettings), ","),
       ("紧凑行距", #selector(toggleDensity), "")])
-    addMenu("窗口", [("最小化", #selector(NSWindow.performMiniaturize(_:)), "m"),
+    addMenu("窗口", target: nil, [("最小化", #selector(NSWindow.performMiniaturize(_:)), "m"),
       ("缩放", #selector(NSWindow.performZoom(_:)), "")])
-    addMenu("帮助", [("搜索语法与示例", #selector(showHelpWindow), "/"),
+    addMenu("帮助", target: self, [("搜索语法与快捷键", #selector(showHelpWindow), "/"),
       ("完全磁盘访问指南…", #selector(showAccessReminder), "")])
     NSApp.mainMenu = menu
   }
@@ -321,7 +358,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
       menuItem.state = column.isHidden ? .off : .on
       return preferencesWritable
     }
-    if menuItem.action == #selector(rescan) { return !busy && checkOutput == nil }
+    if menuItem.action == #selector(rescan) { return !busy && !readOnly && checkOutput == nil }
     if menuItem.action == #selector(chooseIndex) || menuItem.action == #selector(openLocalIndex) { return !busy }
     if menuItem.action == #selector(showPrivacy) { return !busy && !waitingForGrant }
     if menuItem.action == #selector(selectAppearance(_:)) || menuItem.action == #selector(toggleOpaque) {
@@ -339,10 +376,13 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     if menuItem.action == #selector(toggleRelevance) { menuItem.state = relevanceSorting ? .on : .off }
     if menuItem.action == #selector(toggleFolders) { menuItem.state = folders.state }
     if menuItem.action == #selector(contextCommand(_:)), let action = menuItem.representedObject as? String { return allows(action) }
-    if menuItem.action == #selector(openSelected) { return !offlineCatalog && current && total > 0 }
-    if menuItem.action == #selector(revealSelected) { return allows("reveal") }
-    if menuItem.action == #selector(showInfo) { return allows("info") }
-    if menuItem.action == #selector(copyPath) { return allows("paths") }
+    // File shortcuts must not take over editing or act on a background selection.
+    let resultsFocused = window.isKeyWindow && window.firstResponder === table
+    if menuItem.action == #selector(openSelected) { return resultsFocused && allows("open") }
+    if menuItem.action == #selector(revealSelected) { return resultsFocused && allows("reveal") }
+    if menuItem.action == #selector(quickLook) { return actions.preview.active || (resultsFocused && allows("preview")) }
+    if menuItem.action == #selector(showInfo) { return resultsFocused && allows("info") }
+    if menuItem.action == #selector(copyPath) { return resultsFocused && allows("paths") }
     return true
   }
 
@@ -354,17 +394,17 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
   }
 
   private func showWindow() {
-    if window.isMiniaturized { window.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
-    window.makeKeyAndOrderFront(nil)
     focusSearch()
   }
 
   @objc private func focusSearch() {
-    if let editor = field.currentEditor() as? NSTextView {
-      if !editor.hasMarkedText() { editor.selectAll(nil) }
-    } else {
-      window.makeFirstResponder(field)
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+    guard window.attachedSheet == nil else { return }
+    if field.currentEditor() == nil { window.makeFirstResponder(field) }
+    if let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText() {
+      editor.selectAll(nil)
     }
   }
   @MainActor @objc private func showAccessReminder() {
@@ -475,6 +515,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 180, height: 28))
     let choices = PersonalFolder.allCases
     menu.addItems(withTitles: choices.map(\.title))
+    if let folder = requestedFolder, let index = choices.firstIndex(of: folder) {
+      menu.selectItem(at: index)
+    }
     menu.setAccessibilityLabel("选择要加入索引的目录")
     panel.accessoryView = menu
     panel.addButton(withTitle: "授权所选目录…")
@@ -515,24 +558,32 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
 
   private func openIndex(_ path: String, readOnly: Bool, activatingFolder: PersonalFolder? = nil) {
     guard !busy else { return }
-    workspace.showEmpty(false)
+    workspace.showEmpty(nil)
     busy = true
     retryScan.isHidden = true
     if !ready { status.stringValue = "正在打开索引，可先输入文件名或路径…" }
-    engine.open(path, keepCurrent: ready, saveCurrent: ready && !self.readOnly, updatePersonalScope: !readOnly,
+    engine.open(path, keepCurrent: ready, saveCurrent: ready && !self.readOnly && !needsRescan, updatePersonalScope: !readOnly,
       activatingFolder: activatingFolder) { [weak self] result in
       guard let self, !self.quitting else { return }
       self.busy = false
+      defer { self.openPendingCatalog() }
       switch result {
       case .success(let reply):
+        if let folder = activatingFolder, let access = self.localSearchAccess {
+          var folders = access.folders
+          folders[folder.key] = .available
+          self.localSearchAccess = LocalSearchAccess(mode: .available, folders: folders)
+        }
         self.offlineCatalog = (path as NSString).pathExtension.lowercased() == "efu"
         self.accept(reply, readOnly: readOnly)
-        if reply.privacy_expanded == true && !readOnly { self.rescan() }
+        if reply.privacy_expanded == true && !readOnly && self.pendingCatalog == nil { self.rescan() }
       case .failure(let error):
         if activatingFolder != nil, !self.ready, case OpenIndexError.open = error {
           self.rescan()
           return
         }
+        if self.ready, !self.current { self.submit(background: self.refreshing) }
+        self.updateEmpty()
         self.status.stringValue = error.localizedDescription
         self.finishCheck(error: error.localizedDescription)
       }
@@ -541,7 +592,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
 
   @objc private func rescan() {
     guard !busy, checkOutput == nil else { return }
-    workspace.showEmpty(false)
+    workspace.showEmpty(nil)
     busy = true
     retryScan.isHidden = true
     showScanProgress(0)
@@ -551,6 +602,10 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
       [weak self] result in
       guard let self, !self.quitting else { return }
       self.busy = false
+      defer {
+        self.updateEmpty()
+        self.openPendingCatalog()
+      }
       switch result {
       case .success(let reply) where reply.status == "ok":
         self.offlineCatalog = false
@@ -576,8 +631,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     root = reply.root ?? "/"
     updateControls()
     scopeUpdating = reply.scope_updating == true
+    indexWarning = nil
     ready = true
-    timer?.invalidate()
+    startPolling()
     if !readOnly {
       engine.perform({ handle in
         _ = try decode(cn_watch(handle, true, AppProfile.index))
@@ -585,7 +641,6 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
       }) { [weak self] result in
         if case .failure(let error) = result { self?.status.stringValue = error.localizedDescription }
       }
-      timer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { [weak self] _ in self?.poll() }
     }
     if checkOutput != nil {
       setQuery("coding")
@@ -593,44 +648,89 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
       updateControls()
     }
     submit()
-    if scopeUpdating { poll() }
+  }
+
+  private func startPolling() {
+    timer?.invalidate()
+    guard ready, !readOnly else { return }
+    timer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { [weak self] _ in self?.poll() }
+    timer?.tolerance = 0.1
   }
 
   private func poll() {
     guard current, !readOnly, !busy, !polling else { return }
     polling = true
-    engine.perform({ try decode(cn_poll($0, 0, false)) }) { [weak self] result in
+    let viewport = shown && window.occlusionState.contains(.visible) && total > 0
+      ? table.rows(in: table.visibleRect) : nil
+    engine.poll(generation: displayed, visible: viewport) { [weak self] result in
       guard let self else { return }
       self.polling = false
       guard !self.busy, !self.quitting, !self.readOnly else { return }
-      if case .success(let reply) = result {
-        let wasUpdating = self.scopeUpdating
-        self.scopeUpdating = reply.scope_updating == true
-        if reply.needs_rescan == true {
-          if wasUpdating { self.rescan(); return }
-          self.status.stringValue = "索引需要重新扫描"
-        }
-        if self.scopeUpdating {
-          let delay = reply.applying == true ? 5 : 50
-          DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in self?.poll() }
-        }
-        if (reply.changed == true || reply.metadata_changed == true || reply.scope_published == true || (wasUpdating && !self.scopeUpdating)),
-          self.searchWork == nil, self.displayed == self.generation { self.submit(background: true) }
+      switch result {
+      case .failure(let error): self.status.stringValue = error.localizedDescription
+      case .success(let reply): self.applyChanges(reply)
       }
+    }
+  }
+
+  private func applyChanges(_ reply: Reply) {
+    let wasUpdating = scopeUpdating
+    scopeUpdating = reply.scope_updating == true
+    let scopeChanged = reply.scope_published == true || (wasUpdating && !scopeUpdating)
+    // Disconnection is reported once. Keep its recovery action available even
+    // after a later poll or a selection change updates the status text.
+    let previousWarning = indexWarning
+    if reply.needs_rescan == true { indexWarning = .rescan }
+    else if reply.watcher_stopped == true, !needsRescan { indexWarning = .stopped }
+    if needsRescan && wasUpdating { rescan(); return }
+    if indexWarning != previousWarning {
+      updateStatus()
+      updateEmpty()
+    }
+    let walking = reply.walking == true || scopeUpdating
+    if walking {
+      let delay = reply.applying == true ? 5 : 50
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in self?.poll() }
+    } else if !shown {
+      timer?.fireDate = Date(timeIntervalSinceNow: 2)
+    }
+    // A newer foreground request queued behind this poll already sees its changes.
+    guard current else { return }
+    let elapsed = ProcessInfo.processInfo.systemUptime - lastSearch
+    if reply.changed == true || scopeChanged { refreshPending = true }
+    if reply.metadata_changed == true {
+      visibleRowsStale = true
+      if SearchState.dependsOnMetadata(query: criteria.query, directory: criteria.directory,
+        collection: collection, sortKey: sortKey) { metadataRefreshPending = true }
+    }
+    if metadataRefreshPending && SearchState.refreshDue(after: elapsed, backfilling: reply.metadata_indexing == true) {
+      refreshPending = true
+    }
+    guard shown else { return }
+    if refreshPending {
+      if !walking || scopeChanged || SearchState.refreshDue(after: elapsed) { submit(background: true) }
+    } else if visibleRowsStale {
+      refreshMetadata()
     }
   }
 
   func controlTextDidChange(_ notification: Notification) {
     guard !field.isComposing, criteria.query != field.stringValue else { return }
     criteria.query = field.stringValue
-    workspace.showEmpty(false)
+    refreshing = false
+    guard ready, !quitting else { return }
+    let delay = preferences["debounce"] as? Int ?? 0
+    // Creating the new request cancels its predecessor. Only an actual debounce
+    // needs to invalidate the old result before the replacement can be sent.
+    guard [35, 100, 300].contains(delay) else { submit(); return }
+    if actions.preview.requested { actions.preview.hide() }
+    workspace.showEmpty(nil)
     generation &+= 1
     cn_cancel()
     searchWork?.cancel()
     let work = DispatchWorkItem { [weak self] in self?.submit() }
     searchWork = work
-    let delay = preferences["debounce"] as? Int ?? 0
-    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds([35, 100, 300].contains(delay) ? delay : 0), execute: work)
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay), execute: work)
   }
 
   func controlTextDidEndEditing(_ notification: Notification) {
@@ -661,10 +761,17 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     searchWork?.cancel()
     searchWork = nil
     guard ready && !quitting else { return }
+    let preserve = background && (current || refreshing)
+    let visible = table.rows(in: table.visibleRect)
+    let firstRow = preserve && visible.location < total ? ResultPages.start(visible.location) : 0
+    refreshing = preserve
+    refreshPending = false
+    metadataRefreshPending = false
+    visibleRowsStale = false
+    lastSearch = ProcessInfo.processInfo.systemUptime
     generation &+= 1
     let ticket = generation
     let key = sortKey
-    let epoch = selectionEpoch
     let ascending = preferences["sortAscending"] as? Bool != false
     let sortState = "\(key):\(ascending)"
     if indicatedSort != sortState {
@@ -677,60 +784,75 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     }
     let sort = jsonString(["key": key.isEmpty ? "automatic" : key,
       "direction": key == SavedSearchSort.relevance || preferences["sortAscending"] as? Bool == false ? "desc" : "asc"])
-    if !background { workspace.showEmpty(false) }
+    if !preserve {
+      if actions.preview.requested { actions.preview.hide() }
+      workspace.showEmpty(nil)
+    }
     engine.search(query: criteria.query, directory: criteria.directory, sensitive: criteria.sensitive, generation: ticket,
-      sort: sort, flags: flags, category: collection.query, omitted: hidden) { [weak self] result in
+      firstRow: firstRow, sort: sort, flags: flags, category: collection.query, omitted: hidden) { [weak self] result in
       guard let self, !self.quitting, ticket == self.generation else { return }
       switch result {
       case .success(let (reply, rows)) where reply.status == "ok":
-        if background, epoch == self.selectionEpoch, self.confirmedEpoch == epoch,
-          !self.table.selectedRowIndexes.isEmpty
-        {
-          self.engine.perform({ try decode(cn_selected($0, ticket, false)) }) { [weak self] saved in
-            guard let self, ticket == self.generation, !self.quitting else { return }
-            var restored = IndexSet()
-            if self.selectionEpoch == epoch, case .success(let reply) = saved, reply.status == "ok" {
-              for bounds in reply.ranges ?? [] where bounds.count == 2 {
-                restored.insert(integersIn: bounds[0]..<bounds[1])
-              }
-            }
-            self.present(reply, rows: rows, ticket: ticket, background: true, restored: restored)
-          }
-        } else {
-          self.present(reply, rows: rows, ticket: ticket, background: background, restored: [])
-        }
+        self.finishSearch(reply, rows: rows, ticket: ticket)
       case .failure(let error):
+        self.refreshing = false
         self.status.stringValue = error.localizedDescription
         self.finishCheck(error: error.localizedDescription)
-      default: break
+      default: self.refreshing = false
       }
     }
   }
 
-  private func present(_ reply: Reply, rows: [Row], ticket: UInt64, background: Bool, restored: IndexSet) {
-    metadataQueue.cancelAllOperations()
-    fetchingMetadata.removeAll()
+  // A selection made while refreshing belongs to the still-displayed files.
+  // The engine resolves their cached paths before remapping to the new order.
+  private func finishSearch(_ reply: Reply, rows: [Row], ticket: UInt64) {
+    guard refreshing, table.numberOfSelectedRows > 0 else {
+      present(reply, rows: rows, ticket: ticket, selection: nil)
+      return
+    }
+    let epoch = selectionEpoch
+    engine.perform({ try decode(cn_selected($0, ticket, false)) }) { [weak self] result in
+      guard let self, ticket == self.generation, !self.quitting else { return }
+      guard self.selectionEpoch == epoch else {
+        self.finishSearch(reply, rows: rows, ticket: ticket)
+        return
+      }
+      let saved = try? result.get()
+      self.present(reply, rows: rows, ticket: ticket, selection: saved?.status == "ok" ? saved : nil)
+    }
+  }
+
+  private func present(_ reply: Reply, rows: [Row], ticket: UInt64, selection: Reply?) {
+    let background = refreshing
+    refreshing = false
+    cancelPageWork()
     replacingRows = true
     selectionEpoch &+= 1
-    confirmedEpoch = restored.isEmpty ? nil : selectionEpoch
     displayed = ticket
     highlights = reply.highlights ?? []
     displayedSensitive = criteria.sensitive
     fuzzyHighlights = FuzzyHighlights(terms: reply.fuzzy_terms ?? [], fold: flags & 8 != 0)
     lastTime = reply.search_and_sort_ms ?? reply.search_ms
-    pages = [0: rows]
-    pending = []
     total = reply.total ?? 0
-    table.deselectAll(nil)
-    table.reloadData()
-    if !restored.isEmpty { table.selectRowIndexes(restored, byExtendingSelection: false) }
-    replacingRows = false
-    if !background && total > 0 { table.scrollRowToVisible(0) }
-    if actions.preview.isVisible {
-      if restored.isEmpty { actions.preview.hide() } else { updatePreview() }
+    let prior = background ? pages : ResultPages()
+    pages = ResultPages(rows)
+    if background { pages.reuseMetadata(rows, from: prior) }
+    var restored = IndexSet()
+    for pair in selection?.ranges ?? [] where pair.count == 2 && pair[0] >= 0 && pair[0] < pair[1] && pair[1] <= total {
+      restored.insert(integersIn: pair[0]..<pair[1])
     }
+    confirmedEpoch = restored.isEmpty ? nil : selectionEpoch
+    if !background && table.selectedRow >= 0 { table.deselectAll(nil) }
+    let reloaded = table.updateRowCount(total)
+    if !background, total > 0, table.visibleRect.minY > 0 { table.scrollRowToVisible(0) }
+    if restored != table.selectedRowIndexes { table.selectRowIndexes(restored, byExtendingSelection: false) }
+    if !reloaded { refreshCells() }
+    replacingRows = false
+    scheduleViewport()
+    updatePreview(paths: selection?.paths)
     updateStatus()
     updateEmpty()
+    if scopeUpdating { poll() }
     if checkOutput != nil, !checkingWorkspace {
       if #available(macOS 14, *), let directory = AppProfile.argument("--classic-screens") {
         checkingWorkspace = true
@@ -744,14 +866,42 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     }
   }
 
+  private var requestedFolder: PersonalFolder? {
+    guard !readOnly, preferences["localSearchEnabled"] as? Bool != false,
+      let folder = PersonalFolder.addressed(in: criteria.query, directory: criteria.directory),
+      let state = localSearchAccess?.folders[folder.key], state == .permission || state == .unreadable else { return nil }
+    return folder
+  }
+
+  private var emptyState: ClassicWorkspace.EmptyState? {
+    guard current, total == 0, !busy, !scopeUpdating else { return nil }
+    if indexWarning != nil { return .rescan }
+    if let folder = requestedFolder { return .missing(folder) }
+    if !criteria.query.isEmpty || !criteria.directory.isEmpty || collection != .all { return .noMatch }
+    if readOnly { return .snapshot }
+    return preferences["localSearchEnabled"] as? Bool == false ? .rescan : .scope
+  }
+
+  @objc private func emptyAction() {
+    switch emptyState {
+    case .missing, .scope: showPrivacy()
+    case .snapshot: chooseIndex()
+    case .rescan: rescan()
+    case .noMatch: resetSearch()
+    case .none: break
+    }
+  }
+
   private func updateEmpty() {
-    workspace.showEmpty(current && !busy && !scopeUpdating && total == 0, filtered: canReset)
+    if ready { retryScan.isHidden = busy || total == 0 || indexWarning == nil }
+    workspace.showEmpty(emptyState)
   }
 
   private func updateStatus() {
     workspace.timing.stringValue = lastTime.map { $0 < 1 ? "< 1 ms" : "\(Int($0.rounded())) ms" } ?? ""
     let selected = table.numberOfSelectedRows
-    if total == 0 && (busy || scopeUpdating) { status.stringValue = "正在更新索引" }
+    if let warning = indexWarning, !busy { status.stringValue = "\(warning.rawValue) · \(total.formatted()) 个结果" }
+    else if total == 0 && (busy || scopeUpdating) { status.stringValue = "正在更新索引" }
     else { status.stringValue = (selected > 0 ? "已选 \(selected.formatted()) 项 · " : "") + "\(total.formatted()) 个结果" }
   }
 
@@ -759,169 +909,164 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
 
   func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
     guard let column else { return nil }
-    let key = column.identifier.rawValue
     let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? ResultCell
       ?? ResultCell.make(column.identifier)
-    guard let label = cell.textField else { return cell }
-    guard let entry = rowAt(row) else {
-      if key == "Modified" || key == "Created" { cell.setDate(nil, formatter: dates) }
-      label.stringValue = ""
-      label.toolTip = nil
-      cell.awaitingIcon = false
-      cell.imageView?.image = nil
-      scheduleViewport()
-      return cell
+    let item = rowAt(row)
+    // Start a visible miss during layout so decoding overlaps the first paint.
+    // Prepared rows outside the viewport must not occupy the bounded queue.
+    if item == nil, !replacingRows, current, pending.count < ResultPages.maxPending {
+      let start = ResultPages.start(row)
+      if !pending.contains(start), tableView.rect(ofRow: row).intersects(tableView.visibleRect) {
+        loadPage(start)
+      }
     }
-    switch key {
-    case "Name":
-      cell.setText(label, DisplayPath.name(entry.path, offline: offlineCatalog),
-        highlights: highlights, sensitive: displayedSensitive, fuzzy: fuzzyHighlights)
-      label.toolTip = entry.path
-      setIcon(entry, on: cell)
-    case "Path":
-      let parent = DisplayPath.parent(entry.path, offline: offlineCatalog)
-      cell.setText(label, DisplayPath.readable(parent, root: root, offline: offlineCatalog),
-        highlights: highlights, sensitive: displayedSensitive)
-      label.toolTip = parent
-    default:
-      setMetadata(entry, column: key, cell: cell)
-      if !entry.metadata_loaded && !offlineCatalog { fetchMetadata(entry) }
-    }
+    configure(cell, column: column.identifier, item: item)
     return cell
   }
 
-  private func setIcon(_ row: Row, on cell: ResultCell) {
-    let image = icons.image(row, offline: offlineCatalog) { [weak self] in
-      self?.refreshPendingIcons()
-    }
-    cell.awaitingIcon = image == nil
-    cell.imageView?.image = image ?? (row.is_directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
+  private func configure(_ cell: ResultCell, column: NSUserInterfaceItemIdentifier, item: Row?) {
+    renderer.configure(cell, row: item, column: column, highlights: highlights, sensitive: displayedSensitive,
+      fuzzy: fuzzyHighlights, root: root, offline: offlineCatalog)
   }
 
-  // IconServices may finish several types together or after a new query.
-  // Inspect only pending visible cells, with the current page and identity.
-  private func refreshPendingIcons() {
-    guard !iconRefreshQueued else { return }
-    iconRefreshQueued = true
-    DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
-      self.iconRefreshQueued = false
-      guard self.current else { return }
-      let column = self.table.column(withIdentifier: .init("Name"))
-      guard column >= 0 else { return }
-      self.table.enumerateAvailableRowViews { _, index in
-        if let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell,
-          cell.awaitingIcon, let item = self.rowAt(index), cell.representedPath == item.path {
-          self.setIcon(item, on: cell)
-        }
-      }
+  // AppKit may prepare rows beyond the clip view. Update those too, without
+  // creating views for the other rows in a page or disturbing the selection.
+  private func refreshCells(in range: Range<Int>? = nil) {
+    table.enumerateAvailableRowViews { [self] view, index in
+      guard index >= 0, index < total, range?.contains(index) != false else { return }
+      configure(view, item: rowAt(index))
     }
   }
 
-  private func setMetadata(_ entry: Row, column: String, cell: ResultCell) {
-    if column == "Size" {
-      cell.textField?.stringValue = entry.is_directory ? "—" : (entry.size.map(sizes.string(fromByteCount:)) ?? "—")
-    } else {
-      cell.setDate(column == "Created" ? entry.created : entry.modified, formatter: dates)
+  private func configure(_ view: NSTableRowView, item: Row?, metadataOnly: Bool = false) {
+    for offset in 0..<view.numberOfColumns {
+      guard let cell = view.view(atColumn: offset) as? ResultCell, let key = cell.identifier else { continue }
+      if metadataOnly && (key.rawValue == "Name" || key.rawValue == "Path") { continue }
+      configure(cell, column: key, item: item)
+    }
+  }
+
+  private func cancelPageWork() {
+    pageRevision &+= 1
+    pending.removeAll()
+    if !fetchingMetadata.isEmpty {
+      metadataQueue.cancelAllOperations()
+      fetchingMetadata.removeAll()
     }
   }
 
   private func fetchMetadata(_ row: Row) {
-    let index = row.index, ticket = displayed
-    guard fetchingMetadata[index] == nil, current else { return }
-    if fetchingMetadata.count > 64 {
-      let range = table.rows(in: table.visibleRect)
-      for (key, work) in fetchingMetadata where !NSLocationInRange(key, range) {
-        work.cancel()
-        fetchingMetadata.removeValue(forKey: key)
-      }
-    }
+    let index = row.index
+    guard fetchingMetadata[index] == nil else { return }
     let operation = RowMetadataOperation(row: row) { [weak self] work, result in
       guard let self, self.fetchingMetadata[index] === work else { return }
       self.fetchingMetadata.removeValue(forKey: index)
-      guard self.current, self.displayed == ticket, self.rowAt(index)?.path == row.path else { return }
-      self.pages[index / 128 * 128]?[index % 128] = result
-      for key in ["Size", "Modified", "Created"] {
-        let column = self.table.column(withIdentifier: .init(key))
-        if column >= 0, let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell {
-          self.setMetadata(result, column: key, cell: cell)
-        }
+      guard self.current, !work.isCancelled, self.pages[index] == row else { return }
+      self.pages[index] = result
+      if let view = self.table.rowView(atRow: index, makeIfNecessary: false) {
+        self.configure(view, item: result, metadataOnly: result.is_directory == row.is_directory)
       }
     }
     fetchingMetadata[index] = operation
     metadataQueue.addOperation(operation)
   }
 
-  private func rowAt(_ row: Int) -> Row? {
-    guard row >= 0, let page = pages[row / 128 * 128], page.indices.contains(row % 128) else { return nil }
-    return page[row % 128]
-  }
+  private func rowAt(_ row: Int) -> Row? { pages[row] }
 
-  // Resolve the final visible range once per run-loop turn, even when AppKit
-  // requests every column in multiple intermediate viewports during one scroll.
+  // Resolve the latest viewport once per run-loop turn. Only the visible
+  // metadata columns may start filesystem work, never AppKit's lookahead rows.
   @objc private func scheduleViewport() {
-    guard current, total > 128, !viewportScheduled else { return }
+    guard current, total > 0, !viewportScheduled else { return }
     viewportScheduled = true
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
       self.viewportScheduled = false
-      guard self.current else { return }
-      let visible = self.table.rows(in: self.table.visibleRect)
-      guard visible.location != NSNotFound, visible.length > 0 else { return }
-      for start in stride(from: visible.location / 128 * 128, to: min(NSMaxRange(visible), self.total), by: 128)
-        where self.pages[start] == nil {
-        self.loadPage(start)
-      }
+      self.updateViewport()
+    }
+  }
+
+  private var shown: Bool { window.isVisible && !window.isMiniaturized && !NSApp.isHidden }
+
+  private func updateViewport() {
+    guard current, shown else { return }
+    let visible = table.rows(in: table.visibleRect)
+    guard visible.location < total, visible.length > 0 else { return }
+    for start in ResultPages.starts(in: visible, total: total) where !pages.containsPage(start) {
+      // The engine is serial. Don't put a long tail of obsolete scroll positions
+      // in front of new searches. Each completion rechecks the actual viewport.
+      if pending.count >= ResultPages.maxPending { break }
+      loadPage(start)
+    }
+    guard !offlineCatalog else { return }
+    let needsMetadata = table.tableColumns.contains {
+      !$0.isHidden && $0.identifier.rawValue != "Name" && $0.identifier.rawValue != "Path"
+    }
+    for (index, work) in fetchingMetadata where !needsMetadata || !NSLocationInRange(index, visible) {
+      work.cancel()
+      fetchingMetadata.removeValue(forKey: index)
+    }
+    guard needsMetadata else { return }
+    for index in visible.location..<min(NSMaxRange(visible), total) {
+      if let row = pages[index], !row.metadata_loaded { fetchMetadata(row) }
     }
   }
 
   private func loadPage(_ start: Int) {
-    let ticket = displayed
-    guard displayed == generation, pending.insert(start).inserted else { return }
+    let ticket = displayed, revision = pageRevision
+    guard current, pending.insert(start).inserted else { return }
     engine.rows(generation: ticket, start: start) { [weak self] rows in
-      guard let self, self.displayed == ticket, self.generation == ticket else { return }
+      guard let self, self.pageRevision == revision, self.displayed == ticket else { return }
       self.pending.remove(start)
-      guard !rows.isEmpty else { return }
-      self.pages[start] = rows
-      if self.pages.count > 8, let farthest = self.pages.keys.max(by: { abs($0-start) < abs($1-start) }) {
-        self.pages.removeValue(forKey: farthest)
+      guard self.current, !rows.isEmpty else { return }
+      let visible = self.table.rows(in: self.table.visibleRect)
+      let replacing = self.pages.containsPage(start)
+      let previous = replacing ? self.pages : ResultPages()
+      guard self.pages.insert(rows, protecting: visible) else { return }
+      if replacing { self.pages.reuseMetadata(rows, from: previous) }
+      if !replacing || self.pages.page(at: start) != previous.page(at: start) {
+        self.refreshCells(in: start..<(start + rows.count))
       }
-      self.table.reloadData(forRowIndexes: IndexSet(integersIn: start..<(start + rows.count)),
-        columnIndexes: IndexSet(integersIn: 0..<self.table.numberOfColumns))
+      self.scheduleViewport()
     }
+  }
+
+  // The engine keeps its result generation valid for attribute-only changes.
+  // Keep the visible names and selection while invalidating all other pages.
+  private func refreshMetadata() {
+    visibleRowsStale = false
+    cancelPageWork()
+    let visible = table.rows(in: table.visibleRect)
+    guard visible.location < total, visible.length > 0 else { pages.removeAll(); return }
+    let first = ResultPages.start(visible.location)
+    pages.keepOnly(first..<min(NSMaxRange(visible), first + ResultPages.maxPending * ResultPages.length))
+    for start in ResultPages.starts(in: visible, total: total).prefix(ResultPages.maxPending) { loadPage(start) }
   }
 
   private var current: Bool { ready && !quitting && displayed == generation }
 
   private func allows(_ action: String) -> Bool {
-    current && ClassicFileActions.allows(action, count: table.numberOfSelectedRows, offline: offlineCatalog)
+    (current || (refreshing && action == "preview"))
+      && ClassicFileActions.allows(action, count: table.numberOfSelectedRows, offline: offlineCatalog)
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
     guard !replacingRows else { return }
     selectionEpoch &+= 1
     confirmedEpoch = nil
-    guard current else { return }
+    guard current || refreshing else { return }
     updateStatus()
     let indices = table.selectedRowIndexes
+    if indices.isEmpty { actions.preview.hide() }
     let epoch = selectionEpoch, ticket = displayed
-    let ranges = indices.rangeView.map { [$0.lowerBound, $0.upperBound] }
-    let cached = indices.count <= 1024 ? indices.compactMap { rowAt($0)?.path } : []
-    let fallback = cached.count == indices.count ? jsonString(cached) : "null"
-    engine.perform({ try decode(cn_select($0, ticket, jsonString(ranges), fallback)) }) { [weak self] result in
-      guard let self, self.current, self.displayed == ticket, self.selectionEpoch == epoch else { return }
+    engine.select(indices, generation: ticket, in: pages) { [weak self] result in
+      guard let self, !self.quitting, self.displayed == ticket, self.selectionEpoch == epoch else { return }
       guard case .success(let reply) = result, reply.status == "ok", reply.selection_count == indices.count else {
+        self.actions.preview.hide()
         self.status.stringValue = "索引已更新，请重新选择文件。"
         return
       }
       self.confirmedEpoch = epoch
-      if self.actions.preview.isVisible {
-        if !self.offlineCatalog, let paths = reply.paths, paths.count == indices.count {
-          self.actions.preview.update(paths)
-        } else {
-          self.updatePreview()
-        }
-      }
+      self.updatePreview(paths: reply.paths)
     }
   }
 
@@ -938,6 +1083,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
         reply.status == "ok", let paths = reply.paths, !paths.isEmpty,
         top || paths.count == (limit > 0 ? min(limit, count) : count)
       else {
+        self.actions.preview.hide()
         self.status.stringValue = "无法定位全部选中项目，请重新选择。"
         return
       }
@@ -945,21 +1091,36 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     }
   }
 
-  private func updatePreview() {
-    if !allows("preview") { actions.preview.hide(); return }
-    resolve(limit: PreviewController.limit) { [weak self] in self?.actions.preview.update($0) }
+  // Space may arrive before the selected files resolve. Keep one intent, not
+  // one task per key press. A new selection owns the request and Space cancels it.
+  private func updatePreview(paths: [String]? = nil) {
+    guard actions.preview.active else { return }
+    guard allows("preview") else { actions.preview.hide(); return }
+    guard current, confirmedEpoch == selectionEpoch else { return }
+    guard let paths, paths.count == min(table.numberOfSelectedRows, PreviewController.limit) else {
+      resolve(limit: PreviewController.limit) { [weak self] in self?.updatePreview(paths: $0) }
+      return
+    }
+    guard paths.allSatisfy({ $0.hasPrefix("/") }) else { actions.preview.hide(); return }
+    actions.preview.followSelection(paths)
   }
 
   private func perform(_ action: String) {
-    if action == "preview", actions.preview.isVisible { actions.preview.hide(); return }
+    if action == "preview" {
+      if actions.preview.active { actions.preview.hide(); return }
+      guard allows(action) else { return }
+      actions.preview.requestSelection()
+      updatePreview()
+      return
+    }
     guard allows(action) else { return }
-    if table.numberOfSelectedRows > 4096 && action != "preview" {
+    if table.numberOfSelectedRows > 4096 {
       status.stringValue = "一次可处理 4,096 个项目，请分批操作。"
       return
     }
     let epoch = selectionEpoch
     let top = ["copyTo", "moveTo", "trash"].contains(action)
-    resolve(limit: action == "preview" ? PreviewController.limit : 0, top: top) { [weak self] paths in
+    resolve(top: top) { [weak self] paths in
       guard let self else { return }
       let terminal = (self.preferences["terminal"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
       self.actions.perform(action, paths: paths, offline: self.offlineCatalog, terminal: terminal) { [weak self] commit in
@@ -980,6 +1141,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     if table.selectedRow < 0 { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     perform("open")
   }
+  @objc private func quickLook() { perform("preview") }
   @objc private func revealSelected() { perform("reveal") }
   @objc private func copyPath() { perform("paths") }
   @objc private func showInfo() { perform("info") }
@@ -991,13 +1153,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
     // AppKit never silently drops the rows that are no longer on screen.
     guard let event = NSApp.currentEvent, indices == table.selectedRowIndexes else { return false }
     resolve { [weak self] paths in
-      guard let self, NSEvent.pressedMouseButtons & 1 != 0 else { return }
-      let items = paths.map { path -> NSDraggingItem in
-        let item = NSDraggingItem(pasteboardWriter: fileURL(path) as NSURL)
-        item.setDraggingFrame(NSRect(origin: origin, size: NSSize(width: 24, height: 24)),
-          contents: FileIcons.filePlaceholder)
-        return item
-      }
+      guard let self, NSEvent.pressedMouseButtons & 1 != 0, self.table.selectedRowIndexes == indices else { return }
+      let items = self.renderer.dragItems(paths: paths, indices: indices, origin: origin)
+      guard !items.isEmpty else { return }
       self.table.beginDraggingSession(with: items, event: event, source: self)
     }
     return false
@@ -1352,6 +1510,7 @@ extension ClassicApplication {
     }
     let height: CGFloat = preferences["compactRows"] as? Bool == true ? 23 : 32
     if table.rowHeight != height { table.rowHeight = height }
+    scheduleViewport()
   }
 
   private func changeDisplay(_ key: String, _ value: Any) {
@@ -1380,7 +1539,8 @@ extension ClassicApplication {
       let entries = SearchHelp.entries.filter { $0.example != nil } + [
         SearchHelpEntry("⌘F · ↓ · ↑", "定位搜索框，向下进入结果。在第一项按 ↑ 返回搜索框。"),
         SearchHelpEntry("⌥⌘F · 模糊搜索", "按顺序匹配文件名中的字符，例如「海记」可以找到「海岸笔记」。"),
-        SearchHelpEntry("空格 · ⌘R · 回车", "快速查看、在访达中显示或打开选中的本机文件。"),
+        SearchHelpEntry("空格或 ⌘Y · ⌘R · 回车", "快速查看、在访达中显示或打开选中的本机文件。"),
+        SearchHelpEntry("⌥⌘C · 拷贝路径", "选中多个文件时，每个路径占一行。"),
       ]
       panel.contentView = NSHostingView(rootView: SyntaxGuide(entries: entries) { [weak self] example in
         guard let self else { return }

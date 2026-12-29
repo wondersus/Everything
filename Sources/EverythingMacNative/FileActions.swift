@@ -9,6 +9,20 @@ final class PreviewController: NSObject, QLPreviewPanelDataSource, QLPreviewPane
   static let limit = 1_000
   private(set) var urls: [URL] = []
   private(set) var followsSelection = true
+  private(set) var requested = false
+  var active: Bool { requested || isVisible }
+
+  // Space toggles intent immediately, even while the engine is resolving a click.
+  // A stale selection reply must never reopen a dismissed panel.
+  func requestSelection() {
+    requested = true
+    followsSelection = true
+  }
+  func followSelection(_ paths: [String]) {
+    guard followsSelection, active else { return }
+    guard !paths.isEmpty else { hide(); return }
+    if requested { show(paths) } else { update(paths) }
+  }
   var navigate: ((String) -> Void)?
   weak var table: ResultsView?
   private var placementFallback: DispatchWorkItem?
@@ -20,6 +34,7 @@ final class PreviewController: NSObject, QLPreviewPanelDataSource, QLPreviewPane
   }
 
   func show(_ paths: [String], followsSelection: Bool = true) {
+    requested = false
     guard !paths.isEmpty, let panel = QLPreviewPanel.shared() else { return }
     self.followsSelection = followsSelection
     if panel.isVisible {
@@ -67,6 +82,7 @@ final class PreviewController: NSObject, QLPreviewPanelDataSource, QLPreviewPane
     QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared()?.isVisible == true
   }
   func hide() {
+    requested = false
     placementFallback?.cancel()
     if isVisible { QLPreviewPanel.shared()?.orderOut(nil) }
   }
@@ -176,12 +192,14 @@ final class FileActions {
       return
     }
     if model.error == "Selection is loading; try again." { model.error = nil }
-    // Closing an already-visible Quick Look panel needs no path resolution.
-    if action == "preview", explicitPaths == nil, preview.isVisible {
-      preview.hide()
+    if action == "preview", explicitPaths == nil {
+      if preview.active { preview.hide(); return }
+      guard model.selectionLoading || model.selectionCount > 0 else { return }
+      preview.requestSelection()
+      if !model.selectionLoading { model.refreshPreview(revalidate: true) }
       return
     }
-    // Every action (double-click, Space, F2, F8, F9, copy) waits for a click's
+    // Every file action (double-click, F2, F8, F9, copy) waits for a click's
     // queued selection instead of failing while the engine is busy.
     if explicitPaths == nil, model.selectionLoading {
       let selection = model.selectionEpoch
@@ -248,12 +266,7 @@ final class FileActions {
         }
         return
       }
-      let limit: Int
-      switch action {
-      case "commander": limit = 1
-      case "preview": limit = PreviewController.limit
-      default: limit = 0
-      }
+      let limit = action == "commander" ? 1 : 0
       model.resolveSelection(limit: limit, topLevel: ["copyTo", "moveTo"].contains(action)) { [weak self] paths in
         self?.perform(action, paths: paths, confirmed: false)
       }
