@@ -20,7 +20,7 @@ Apple 中国 Mac 网页的正文样式采用 17 px，中文正文和导航的字
 
 ## 角色图标
 
-启动台、Dock、访达和关于窗口使用白瓷底的 `Resources/AppIcon.icns`。图标提供从 16 至 512 pt 的标准尺寸及各自的 2× 图像。SwiftUI 侧栏使用 36 pt 的透明角色，macOS 12–13 的经典窗口使用 32 pt。HTTP 页面与窗口共用 `Resources/Brand-64.png`。侧栏保持原有名称起点、权限按钮位置和导航行起点。 [Apple 的 macOS 图标说明](https://developer.apple.com/videos/play/wwdc2025/220/?time=140)
+启动台、Dock、访达和关于窗口使用白瓷底的 `Resources/AppIcon.icns`。图标提供从 16 至 512 pt 的标准尺寸及各自的 2× 图像。SwiftUI 侧栏使用 42 pt 的透明角色，macOS 12–13 的经典窗口使用 36 pt。HTTP 页面与窗口共用 `Resources/Brand-64.png`。侧栏图标与名称相距 5 pt。名称尾部始终预留 32 pt，权限按钮占 25 pt，居中于文字旁。按钮隐藏时不保留辅助功能节点。经典窗口保留权限按钮的布局空间，搜索框不会左右移动。 [Apple 的 macOS 图标说明](https://developer.apple.com/videos/play/wwdc2025/220/?time=140)
 
 从用户提供的图标成品包提取 ICNS 和独立角色图层。将角色图层的 1024 px 画布居中裁至 896 px，再缩放为 64 px，以保留透明留白。更新后同步校验 `Tests/release_contract.py` 中两个资源的 SHA-256。
 

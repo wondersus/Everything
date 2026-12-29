@@ -233,13 +233,24 @@ struct SearchLibraryView: View {
   @ViewState private var pane = 0
   @ViewState private var stateToSave: SearchState?
   @ViewState private var error: String?
+  @FocusState private var editingName: Bool
   var body: some View {
     VStack(spacing: 12) {
-      Picker("资料库", selection: $pane) {
-        Text("搜索与书签").tag(0); Text("运行记录").tag(1); Text("隐藏结果").tag(2)
-      }.pickerStyle(.segmented).labelsHidden()
+      EverythingSegments("资料库", selection: $pane,
+        options: [(0, "搜索与书签"), (1, "运行记录"), (2, "隐藏结果")])
+        .frame(maxWidth: .infinity)
       if pane == 0 { searches } else { LibraryActivityView(model: model, pane: pane) }
-    }.everythingButtonStyle().padding(16).frame(width: 460, height: 412)
+    }.padding(16).frame(width: 460, height: 412)
+  }
+  private var canSaveBookmark: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  private func saveBookmark() {
+    guard canSaveBookmark else { return }
+    do {
+      try library.save(
+        name: name, state: stateToSave ?? model.currentSearchState, id: editID, alias: alias)
+      editing = false
+      error = nil
+    } catch { self.error = error.localizedDescription }
   }
   private var searches: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -251,31 +262,30 @@ struct SearchLibraryView: View {
           name = ""
           alias = ""
           stateToSave = model.currentSearchState
+          error = nil
           editing = true
-        }
+        }.everythingButtonStyle().disabled(editing)
       }
       TextField("筛选书签或搜索记录", text: $filter)
+        .everythingFieldStyle().accessibilityLabel("筛选书签或搜索记录")
       if editing {
-        HStack {
+        HStack(spacing: 8) {
           TextField("书签名称", text: $name)
-          TextField("宏名称（可选）", text: $alias).frame(width: 105)
-          Button("保存") {
-            do {
-              try library.save(
-                name: name, state: stateToSave ?? model.currentSearchState, id: editID, alias: alias)
-              editing = false
-              error = nil
-            } catch { self.error = error.localizedDescription }
-          }
+            .focused($editingName).everythingFieldStyle().accessibilityLabel("书签名称")
+            .onAppear { editingName = true }
+          TextField("宏名称（可选）", text: $alias)
+            .everythingFieldStyle().frame(width: 126).accessibilityLabel("宏名称（可选）")
           Button("取消") {
             editing = false
             error = nil
-          }
-        }
+          }.everythingButtonStyle().keyboardShortcut(.cancelAction)
+          Button("保存", action: saveBookmark)
+            .everythingButtonStyle(prominent: true).disabled(!canSaveBookmark)
+        }.onSubmit { saveBookmark() }
       }
       if let error = error ?? library.error { Text(error).font(BrandType.caption).foregroundColor(.red) }
       ScrollView {
-        VStack(alignment: .leading, spacing: 8) {
+        LazyVStack(alignment: .leading, spacing: 8) {
           Text("收藏的搜索").font(BrandType.heading)
           if library.saved.isEmpty {
             Text("可将常用的查询与目录范围保存到这里。").foregroundColor(.secondary)
@@ -294,6 +304,7 @@ struct SearchLibraryView: View {
                   alias = item.alias ?? ""
                   name = item.name
                   stateToSave = item.state
+                  error = nil
                   editing = true
                 }
                 Button("用当前搜索更新") {
@@ -301,17 +312,19 @@ struct SearchLibraryView: View {
                     try library.save(name: item.name, state: model.currentSearchState, id: item.id)
                   } catch { self.error = error.localizedDescription }
                 }
-                Button("删除") { library.deleteSaved(item.id) }
+                Button("删除", role: .destructive) { library.deleteSaved(item.id) }
               } label: {
-                Image(systemName: "ellipsis")
-              }.frame(width: 35)
+                Image(systemName: "ellipsis").frame(width: 18, height: 18)
+              }.menuStyle(.button).menuIndicator(.hidden).everythingButtonStyle(shape: .circle).controlSize(.small).disabled(editing)
+                .accessibilityLabel("管理书签「\(item.name)」").help("管理书签")
             }
           }
           Divider()
           HStack {
             Text("最近搜索").font(BrandType.heading)
             Spacer()
-            Button("清空历史") { library.clearHistory() }
+            Button("清空历史", role: .destructive) { library.clearHistory() }
+              .everythingButtonStyle().controlSize(.small).disabled(library.recent.isEmpty)
           }
           ForEach(
             library.recent.filter {
@@ -325,13 +338,14 @@ struct SearchLibraryView: View {
               Button {
                 library.deleteRecent(item.id)
               } label: {
-                Image(systemName: "xmark")
-              }.help("从历史中移除")
+                Image(systemName: "xmark").font(.caption).frame(width: 18, height: 18)
+              }.everythingButtonStyle(shape: .circle).controlSize(.small)
+                .help("从历史中移除").accessibilityLabel("从历史中移除「\(item.state.detail)」")
             }
           }
-        }
+        }.padding(.vertical, 4).padding(.trailing, 6)
       }
-    }.frame(maxHeight: .infinity, alignment: .top).everythingButtonStyle()
+    }.frame(maxHeight: .infinity, alignment: .top)
   }
   private func entry(_ title: String, state: SearchState) -> some View {
     Button {
@@ -340,7 +354,7 @@ struct SearchLibraryView: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(title).lineLimit(1)
         Text(state.detail).font(BrandType.caption).foregroundColor(.secondary).lineLimit(2)
-      }.frame(maxWidth: .infinity, alignment: .leading)
+      }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }.buttonStyle(.plain).help(state.detail)
   }
 }

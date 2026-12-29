@@ -79,13 +79,17 @@ final class ClassicFileActions {
     case "rename":
       let alert = NSAlert()
       let field = NSTextField(string: (first as NSString).lastPathComponent)
-      field.frame = NSRect(x: 0, y: 0, width: 340, height: 24)
+      field.controlSize = .large
       field.font = BrandType.native(14)
+      field.maximumNumberOfLines = 1
+      field.cell?.usesSingleLineMode = true
+      field.setAccessibilityLabel("新文件名")
+      field.frame = NSRect(x: 0, y: 0, width: 340, height: max(28, field.intrinsicContentSize.height))
       alert.messageText = "重命名"
       alert.informativeText = first
       alert.accessoryView = field
       alert.addButton(withTitle: "重命名")
-      alert.addButton(withTitle: "取消")
+      alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
       alert.window.initialFirstResponder = field
       guard alert.runModal() == .alertFirstButtonReturn else { return }
       let name = field.stringValue
@@ -102,7 +106,7 @@ final class ClassicFileActions {
       revalidate { self.run { try FileBatch.transfer(paths, to: directory, move: move) } }
     case "trash":
       let title = paths.count == 1 ? "将「\((first as NSString).lastPathComponent)」移到废纸篓？" : "将这 \(paths.count) 项移到废纸篓？"
-      guard confirm(title, detail: "可在访达的废纸篓中恢复。", button: "移到废纸篓") else { return }
+      guard confirm(title, detail: "可在访达的废纸篓中恢复。", button: "移到废纸篓", destructive: true) else { return }
       revalidate {
         self.run {
           for path in paths {
@@ -120,12 +124,12 @@ final class ClassicFileActions {
     }
   }
 
-  private func confirm(_ title: String, detail: String, button: String) -> Bool {
+  private func confirm(_ title: String, detail: String, button: String, destructive: Bool = false) -> Bool {
     let alert = NSAlert()
     alert.messageText = title
     alert.informativeText = detail
-    alert.addButton(withTitle: button)
-    alert.addButton(withTitle: "取消")
+    alert.addButton(withTitle: button).hasDestructiveAction = destructive
+    alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
     return alert.runModal() == .alertFirstButtonReturn
   }
 

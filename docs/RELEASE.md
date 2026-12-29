@@ -1,6 +1,20 @@
-# Everything 1.1.0
+# Everything 1.1.1
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.1.1 控件与响应速度（构建 57）
+
+- **权限提示不再挤动标题。** 左上角的角色图标更大。感叹号紧跟应用名称，出现和消失时名称保持原位。经典窗口的搜索框也停在原处。
+- **共享设置更清楚。** 协议、地址和下载目录靠同一条右边线。macOS 27 可拖动分段选择器切换协议。点「选取…」打开目录面板，点「开始共享」才会发布。运行时显示实际协议和目录，停止后可以重新编辑。
+- **统一交互。** macOS 26 起使用系统玻璃按钮、编辑区和分段控件。macOS 14–15 保留原生标准控件。macOS 12–13 加强选中行文字、搜索命中高亮、文件夹与模糊开关，并可按 ↓ 从搜索框进入结果。
+- **少做重复工作。** 将菜单和慢查询提示的变化限制在相应视图，合并分页刷新，宽窗滑动侧栏时交给系统调整末列。批量重命名在后台计算预览，过期结果不能提交。缩减图标缓存，开发资料和历史截图随源码归档交付。
+- 适用于 Apple Silicon、macOS 12 起。界面为简体中文。升级沿用现有索引、书签和偏好。公开包为 ad-hoc 签名，未经 Apple 公证。若系统要求，请复核原有授权。
+
+[下载 Apple Silicon 安装盘](https://github.com/wondersus/Everything/releases/download/v1.1.1/Everything-1.1.1-arm64.dmg) · [安装与校验](RELEASE.md#安装字体和升级) · [使用手册](USER_GUIDE.md) · [实测数据与边界](VALIDATION.md#111-控件与响应速度)
+
+**English summary**
+
+The permission badge no longer moves the title or the classic search field. Sharing settings show the active protocol and folder, with draggable tabs on macOS 27. The app does less work during search and sidebar resizing. Development guides and reference screenshots remain in the source archive. The Apple Silicon build supports macOS 12 and later. It is ad-hoc signed and has not been notarized.
 
 ## 1.1.0 模糊搜索与快速查看（构建 56）
 

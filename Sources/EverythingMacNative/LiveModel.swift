@@ -515,7 +515,7 @@ extension Model {
       else { return }
       if case .success(let reply) = result, reply.status == "ok" {
         self.applyRestoredSelection(reply)
-        self.revision &+= 1
+        self.invalidateTable()
         self.refreshPreview()
       }
     }

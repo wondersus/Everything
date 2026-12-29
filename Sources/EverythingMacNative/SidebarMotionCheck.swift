@@ -146,7 +146,26 @@ struct SidebarProbeAnchor: NSViewRepresentable {
 
       // Match the real toolbar path; the native split view owns its animation.
       let sidebarAction = #selector(NSSplitViewController.toggleSidebar(_:))
-      let toggle = window.toolbar?.items.first { $0.itemIdentifier == .toggleSidebar || $0.action == sidebarAction }
+      func pressSidebarButton() -> Bool {
+        guard let toggle = window.toolbar?.items.first(where: {
+          $0.itemIdentifier == .toggleSidebar || $0.action == sidebarAction
+            || $0.itemIdentifier.rawValue.hasSuffix(".toggleSidebar")
+        }) else { return false }
+        // A SwiftUI-hosted toolbar item has no AppKit action. Exercise the
+        // actual hit target, resolving its new position after every transition.
+        guard let view = toggle.view, view.window === window, !view.visibleRect.isEmpty else {
+          return NSApp.sendAction(toggle.action ?? sidebarAction, to: toggle.target, from: toggle)
+        }
+        let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+          guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+          else { return false }
+          NSApp.postEvent(event, atStart: false)
+        }
+        return true
+      }
       nativeSidebarRow = anchor(content, FileCollection.all.title)
       nativeResultsScroll = descendant(ResultsView.self, in: content)?.enclosingScrollView
       intervals.removeAll()
@@ -158,7 +177,7 @@ struct SidebarProbeAnchor: NSViewRepresentable {
         let visible = !i.isMultiple(of: 2)
         detailFrames.removeAll(keepingCapacity: true)
         sidebarRowWidths.removeAll(keepingCapacity: true)
-        guard NSApp.sendAction(toggle?.action ?? sidebarAction, to: toggle?.target, from: toggle) else {
+        guard pressSidebarButton() else {
           throw messageError("侧栏工具栏按钮未能切换")
         }
         try await Task.sleep(for: .milliseconds(500))

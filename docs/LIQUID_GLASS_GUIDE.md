@@ -19,6 +19,24 @@
 
 普通命令采用系统 `.buttonStyle(.glass)`。表单确认使用 `.glassProminent`，仅给当前主操作着色。开关使用系统 Toggle 与 `.toggleStyle(.switch)`。工具栏通过 placement、Label 和 help 提供语义。用系统提供的窗口、菜单、弹出层、选取面板、辅助功能及默认按钮行为。
 
+### 控件如何复用
+
+在 [NativeStyles.swift](../Sources/EverythingMacNative/NativeStyles.swift) 处理版本差异。文字按钮默认用胶囊，只有纯图标使用圆形。用 `ControlGlassGroup` 组织同一组字段，组内玻璃间距为 6 pt。标签、结果行和长篇说明保持普通文本。不要给系统工具栏、菜单、开关或警告框再加一层模糊。
+
+| 元素 | 实现与验收 |
+| --- | --- |
+| 协议和资料库 | `EverythingSegments` 使用单选的 `NSSegmentedControl`。macOS 27 由 `.tabs` 管理滑块，26 只加一个胶囊底材，14–15 保留标准分段。标题等宽，只有目标值改变才写回。不要在上方放透明拖动层。 |
+| 设置行 | `SettingsPane` 给四页相同的可滚动空间，`SettingsRowStyle` 对齐右缘。用实际辅助功能边界检查协议、监听地址及选目录按钮。检查已发布、准备中和未发布的文案与可用状态。 |
+| 输入和焦点 | 普通输入、密码、数字和多行编辑保留原编辑器。焦点环只改变描边，失焦窗口不保留高亮。增加对比度或降低透明度时使用实色底，取消动效时不等待动画结束。 |
+| 侧栏标识 | 42 pt 角色与标题间隔 5 pt，标题末端固定预留 32 pt。只在需要时插入 25 pt 的提示按钮。分别在 184、209、255 pt 测量按钮与标题间距、中心线和标题前后边界。经典窗口用 `NSStackView.detachesHiddenViews = false` 稳定搜索框。 |
+| 性能 | 搜索进度提示只更新自己的视图。宽度足够时，末列由系统填满。手拖列宽、切换隐藏列和进入窄窗都必须使宽度判断重新生效。列表的图标按类型共享，缓存目标上限为 160 种，系统可提前回收。 |
+
+`--feature-check` 生成 `brand-attention`、`brand-granted`、`sharing`、`sharing-etp` 等实窗截图。核对两种权限状态时保持同一窗口和同一字体。用当前进程的合成窗口截图看玻璃和文字，再用辅助功能树检查真实可点击范围。只取视图位图可能漏掉系统合成层。旧系统截图只能佐证实际运行的那台机器，单纯改版本判断不能证明早期 AppKit 的渲染方式。
+
+[AppKit 控件与分组](https://developer.apple.com/videos/play/wwdc2025/310/) · [分段标签角色](https://developer.apple.com/documentation/appkit/nssegmentedcontrol/role-swift.enum/tabs)
+
+### 搜索和窗口
+
 macOS 26 的搜索栏通过 AppKit 的 `NSGlassEffectView.contentView` 承载原生编辑器。macOS 27 起使用 SwiftUI 的 `.glassEffect(.regular, in: .capsule)`。先确定真实编辑区域、内边距和最终尺寸，最后给整个控件施加材质。SwiftUI 容器间距为 6 pt，搜索框与筛选按钮之间留 10 pt，使二者静止时有独立轮廓。装饰视图使用 `.allowsHitTesting(false)` 和 `.accessibilityHidden(true)`。[Apple 自定义玻璃](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
 
 macOS 26 起，主窗口和设置默认用 `containerBackground` 设置系统 `regularMaterial`。透明的 AppKit 表格和滚动容器与详情、标题共用窗口底材。侧栏选区和主按钮跟随系统强调色。开启「关闭透明效果」时，只将主窗口容器改用系统窗口底色并移除半透明衬色。保留原来的视图身份，不向子视图注入全局降低透明度选项。设置页使用稳定的系统窗口衬色，避免亮色壁纸降低说明文字对比度。增强对比度或降低透明度时，两个窗口都切换到系统实色。验收时在浅色、深色、失焦和不同背景上检查列头、路径和次要操作的可读性。[SwiftUI 窗口材质](https://developer.apple.com/videos/play/wwdc2024/10148/) · [Apple 材质指南](https://developer.apple.com/design/human-interface-guidelines/materials)

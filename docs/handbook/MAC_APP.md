@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.0 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
+给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.1 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
 
 | 用户看到的现象 | 先找到这两个位置 | 最有用的证据 |
 | --- | --- | --- |
@@ -154,7 +154,7 @@
 | `metadataRevision` | 分页、尺寸、时间等补充信息 | 同一结果集内的文件属性是否已经失效 |
 | `selectionEpoch` | 点击、后台选区恢复、延迟动作 | 用户是否已改选，旧动作还能否继续 |
 
-`revision` 另外驱动结果表增量刷新。它会随单页或元数据补齐而变化，不能代替查询票号。`@ObservationIgnored` 的行缓存也不会自行触发所有界面刷新。新增一种异步字段时写明捕获了哪些标识、何时丢弃回复、如何让对应行重绘。
+`revision` 另外驱动结果表增量刷新。所有变更走 `Model.invalidateTable(immediate:)`。新结果立即绘制一次，分页和元数据按主队列轮次合并。该值不能代替查询票号。`@ObservationIgnored` 的行缓存也不会自行触发所有界面刷新。新增一种异步字段时写明捕获了哪些标识、何时丢弃回复、如何让对应行重绘。
 
 ### 一次前台搜索
 
@@ -203,7 +203,7 @@ macOS 26 起，非全屏打开时先让响应链接管空面板，再在同一�
 
 ## 第七步　设置窗口使用一次会话和两种保存时机
 
-[Preferences.swift](../../Sources/EverythingMacNative/Preferences.swift) 的 `PreferencesView` 用一个 `TabView` 承载通用、索引、共享、隐私四页。宽度 560 pt，高度按主屏可见高度减 130 pt 后限制在 340 至 620 pt。不同页共用视口，内容自行滚动。修复顶栏跳动时检查外层尺寸和滚动容器身份，避免按当前文字高度重建整扇窗口。
+[Preferences.swift](../../Sources/EverythingMacNative/Preferences.swift) 的 `PreferencesView` 用一个 `TabView` 承载通用、索引、共享、隐私四页。宽度 560 pt，高度按主屏可见高度减 130 pt 后限制在 340 至 620 pt。四页使用等大的滚动视口。`SettingsSection` 负责标题、说明和操作行，`SettingsRowStyle` 对齐末端控件。修复顶栏跳动时检查外层尺寸和滚动容器身份，避免按当前文字高度重建整扇窗口。
 
 - **一次打开只建立一次会话。** `SettingsContent` 通过 `WindowReader` 识别 `EverythingMacSettings`，只处理自己的窗口通知。`presented` 保护 `beginPresentation`，`.id(session)` 用于重开时读取新的偏好。关闭时清理快捷键录制状态。切页、打开目录面板再返回、临时切换前台应用时不要重新生成会话 ID。
 - **通用项即时保存。** 沿用 `Preferences.update` 和已有错误展示，写入失败应恢复旧值。全局快捷键还要看 [ActivationShortcut.swift](../../Sources/EverythingMacNative/ActivationShortcut.swift) 与 `applyShortcut`，留意系统注册冲突及录制期间触发旧快捷键。登录项用 `SMAppService.mainApp`，开关对应系统状态。测试普通界面无需实际修改登录项。

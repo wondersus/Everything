@@ -592,10 +592,10 @@ enum WorkspaceCheck {
     }
     throw messageError("UI condition timed out")
   }
-  private static func capture(_ window: NSWindow, _ folder: URL, _ name: String) async throws {
+  static func capture(_ window: NSWindow, _ folder: URL, _ name: String, settleMS: Int = 460) async throws {
     window.contentView?.layoutSubtreeIfNeeded()
     window.displayIfNeeded()
-    try await Task.sleep(for: .milliseconds(460))
+    try await Task.sleep(for: .milliseconds(settleMS))
     let output = folder.appendingPathComponent(name + ".png")
     guard #available(macOS 14.4, *) else {
       guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)

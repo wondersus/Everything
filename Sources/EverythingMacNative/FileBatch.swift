@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import SwiftUI
 
-struct RenameItem: Identifiable {
+struct RenameItem: Identifiable, Sendable {
   let source: URL
   let destination: URL
   var id: String { source.path }
@@ -27,13 +27,16 @@ enum FileBatch {
     -> [RenameItem]
   {
     guard !find.isEmpty else { return [] }
+    try Task.checkCancellation()
     let pattern = regex ? find : NSRegularExpression.escapedPattern(for: find)
     let expression = try NSRegularExpression(pattern: pattern)
     let template = regex ? replacement : NSRegularExpression.escapedTemplate(for: replacement)
     var destinations = Set<String>()
     let parents = Set(paths)
     return try paths.compactMap { path in
-      let url = fileURL(path)
+      try Task.checkCancellation()
+      // Planning only needs the path components. Don't probe the disk for each keystroke.
+      let url = URL(fileURLWithPath: path, isDirectory: false)
       let old = url.lastPathComponent
       let name = expression.stringByReplacingMatches(
         in: old, range: NSRange(old.startIndex..., in: old), withTemplate: template)
@@ -47,7 +50,7 @@ enum FileBatch {
         if parents.contains(parent.path) { throw messageError("请分别重命名文件夹和其中的项目") }
         parent.deleteLastPathComponent()
       }
-      let destination = url.deletingLastPathComponent().appendingPathComponent(name)
+      let destination = url.deletingLastPathComponent().appendingPathComponent(name, isDirectory: false)
       guard destinations.insert(destination.path).inserted else {
         throw messageError("多个项目会改为「\(name)」")
       }
@@ -107,50 +110,86 @@ enum FileBatch {
 
 @available(macOS 14, *)
 struct BatchRenameView: View {
+  private struct Draft: Equatable, Sendable {
+    let paths: [String]
+    let find: String
+    let replacement: String
+    let regex: Bool
+  }
   let model: Model
   @ViewState private var find = ""
   @ViewState private var replacement = ""
   @ViewState private var regex = false
+  @ViewState private var preview: (draft: Draft, result: Result<[RenameItem], Error>)?
   @Environment(\.dismiss) private var dismiss
+  private var draft: Draft {
+    Draft(paths: model.batchPaths, find: find, replacement: replacement, regex: regex)
+  }
   var body: some View {
-    let result = Result {
-      try FileBatch.plan(model.batchPaths, find: find, replacement: replacement, regex: regex)
-    }
-    let plan = (try? result.get()) ?? []
+    let input = draft
+    let result = preview?.draft == input ? preview?.result : nil
+    let plan = (try? result?.get()) ?? []
     VStack(alignment: .leading, spacing: 16) {
       Text("批量重命名").font(BrandType.panel)
-      Grid(alignment: .leading) {
-        GridRow {
-          Text("查找")
-          TextField("原文件名中的文字", text: $find)
+      ControlGlassGroup {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 9) {
+          GridRow {
+            Text("查找")
+            TextField("原文件名中的文字", text: $find)
+              .everythingFieldStyle().accessibilityLabel("查找")
+          }
+          GridRow {
+            Text("替换为")
+            TextField("新的文字", text: $replacement)
+              .everythingFieldStyle().accessibilityLabel("替换为")
+          }
         }
-        GridRow {
-          Text("替换为")
-          TextField("新的文字", text: $replacement)
-        }
-      }.textFieldStyle(.roundedBorder)
-      Toggle("使用正则表达式", isOn: $regex).toggleStyle(.switch)
-      if case .failure(let error) = result {
-        Text(error.localizedDescription).foregroundStyle(.red)
       }
-      Text("预览 · \(plan.count) 项").font(BrandType.heading)
+      HStack {
+        Text("预览 · \(plan.count) 项").font(BrandType.heading)
+        if plan.count > 80 { Text("仅显示前 80 项").font(BrandType.caption).foregroundStyle(.secondary) }
+        Spacer()
+        Toggle("使用正则表达式", isOn: $regex).toggleStyle(.switch)
+      }
       List(plan.prefix(80)) { item in
         HStack {
           Text(item.source.lastPathComponent).foregroundStyle(.secondary)
+            .help(item.source.path)
           Image(systemName: "arrow.right").font(BrandType.caption).accessibilityHidden(true)
-          Text(item.destination.lastPathComponent)
+          Text(item.destination.lastPathComponent).help(item.destination.path)
+        }.lineLimit(1).truncationMode(.middle)
+      }.scrollContentBackground(.hidden)
+      .overlay {
+        if case .failure(let error)? = result {
+          Text(error.localizedDescription).foregroundStyle(.red).lineLimit(4)
+            .help(error.localizedDescription).padding()
+        } else if plan.isEmpty {
+          Text(find.isEmpty ? "输入查找与替换内容，即可预览新名称。" : (result == nil ? "正在准备预览…" : "没有需要更改的文件名"))
+            .foregroundStyle(.secondary)
         }
       }
       HStack {
         Spacer()
         Button("取消") { dismiss() }.everythingButtonStyle().keyboardShortcut(.cancelAction)
         Button("应用重命名") {
+          guard !plan.isEmpty, input == draft else { return }
           dismiss()
           model.actions.run { try FileBatch.apply(plan) }
         }.everythingButtonStyle(prominent: true).keyboardShortcut(.defaultAction)
           .disabled(plan.isEmpty)
       }
     }.padding(24).frame(minWidth: 530, minHeight: 430)
+    .task(id: input) {
+      guard !input.find.isEmpty else { preview = nil; return }
+      let work = Task.detached(priority: .userInitiated) {
+        try FileBatch.plan(input.paths, find: input.find, replacement: input.replacement, regex: input.regex)
+      }
+      let outcome = await withTaskCancellationHandler {
+        await work.result
+      } onCancel: { work.cancel() }
+      guard !Task.isCancelled, input == draft else { return }
+      preview = (input, outcome)
+    }
   }
 }
 

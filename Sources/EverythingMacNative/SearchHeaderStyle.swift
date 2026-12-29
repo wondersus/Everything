@@ -48,7 +48,7 @@ struct ActiveCriteria: View {
         Text(text).lineLimit(1)
         Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
       }
-    }.font(BrandType.caption).everythingButtonStyle().buttonBorderShape(.capsule).controlSize(.small)
+    }.font(BrandType.caption).everythingButtonStyle().controlSize(.small)
       .help("移除条件")
   }
 }

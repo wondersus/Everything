@@ -9,10 +9,13 @@ final class FileIcons {
   private let queue = DispatchQueue(label: "everything.mac.icons", qos: .utility)
   private var pending = Set<String>()
 
-  init() { cache.countLimit = 512 }
+  // Keys represent file types, not individual paths. Two scales of 19 pt
+  // RGBA pixels cost about 7 KiB per type, before bitmap alignment.
+  init() { cache.countLimit = 160 }
 
   func image(_ row: Row, offline: Bool, completion: @escaping () -> Void) -> NSImage? {
-    let ext = (DisplayPath.name(row.path, offline: offline) as NSString).pathExtension.lowercased()
+    let name = offline ? DisplayPath.name(row.path, offline: true) : row.path
+    let ext = (name as NSString).pathExtension.lowercased()
     // Avoid asking IconServices to resolve any package contents or cloud badges.
     let pathIcon = !offline && row.path == "/"
     let app = row.is_directory && ext == "app"

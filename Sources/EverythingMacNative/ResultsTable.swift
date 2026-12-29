@@ -81,6 +81,8 @@ final class ResultCell: NSTableCellView {
   func setDate(_ value: UInt32?, formatter: DateFormatter) {
     date = value.map { Date(timeIntervalSince1970: Double($0)) }
     let full = date.map(formatter.string(from:)) ?? "—"
+    // Files written seconds apart often have the same displayed minute.
+    guard textField?.toolTip != full else { return }
     textField?.toolTip = full
     textField?.setAccessibilityValue(full)
     dateIsCompact = false
@@ -97,6 +99,12 @@ final class ResultCell: NSTableCellView {
   /// Builds attributed text only when a highlighted term occurs in the value.
   func setText(_ label: NSTextField, _ string: String, highlights: [String], sensitive: Bool,
     fuzzy: FuzzyHighlights = FuzzyHighlights()) {
+    func plain() {
+      if label.stringValue != string || label.objectValue is NSAttributedString {
+        label.stringValue = string
+      }
+    }
+    guard !highlights.isEmpty || !fuzzy.terms.isEmpty else { return plain() }
     let text = string as NSString
     var ranges = fuzzy.ranges(in: text, sensitive: sensitive)
     let options: NSString.CompareOptions = sensitive ? [] : [.caseInsensitive]
@@ -111,12 +119,7 @@ final class ResultCell: NSTableCellView {
         start = NSMaxRange(found)
       }
     }
-    guard !ranges.isEmpty else {
-      if label.stringValue != string || label.objectValue is NSAttributedString {
-        label.stringValue = string
-      }
-      return
-    }
+    guard !ranges.isEmpty else { return plain() }
     let value = NSMutableAttributedString(
       string: string,
       attributes: [
@@ -404,6 +407,7 @@ struct ResultsTable: NSViewRepresentable {
     var scrollObserver: NSObjectProtocol?
     var resizeObserver: NSObjectProtocol?
     private var lastWidth: CGFloat = 0
+    private var uncompressedWidth: CGFloat?
     private var adjustingWidths = false
 
     // While there is room only the trailing column stretches. Below that
@@ -412,9 +416,12 @@ struct ResultsTable: NSViewRepresentable {
       guard !adjustingWidths, let table, let clip = table.enclosingScrollView?.contentView else { return }
       let width = floor(clip.bounds.width)
       guard width > 0, width != lastWidth || reset else { return }
+      lastWidth = width
+      // AppKit already tracks the trailing fill column above this threshold.
+      // Do not run a second six-column fit on every frame of a sidebar slide.
+      if !reset, let uncompressedWidth, width >= uncompressedWidth { return }
       let columns = table.tableColumns.filter { !$0.isHidden }
       guard let last = columns.last else { return }
-      lastWidth = width
       adjustingWidths = true
       defer { adjustingWidths = false }
       var available = width - CGFloat(columns.count) * table.intercellSpacing.width - 20
@@ -429,13 +436,14 @@ struct ResultsTable: NSViewRepresentable {
         return (column, floor, desired)
       }
       let scale = min(1, max(0, available / max(1, flexible)))
+      uncompressedWidth = scale == 1 ? width - available + flexible : nil
       for (column, minimum, desired) in targets where column !== last {
         let target = scale == 1 ? desired : floor(minimum + (desired - minimum) * scale)
         if column.width != target { column.width = target }
       }
       table.sizeLastColumnToFit()
     }
-    var displayedSort: String?
+    private var displayedSort: (key: String, ascending: Bool)?
     var columnSave: DispatchWorkItem?
     init(_ model: Model) {
       self.model = model
@@ -455,7 +463,7 @@ struct ResultsTable: NSViewRepresentable {
       revision = model.revision
       suppressSelection = true
       defer { suppressSelection = false }
-      if replaced && !model.backgroundResult { table.deselectAll(nil) }
+      if replaced && !model.backgroundResult && table.selectedRow >= 0 { table.deselectAll(nil) }
       let oldCount = table.numberOfRows
       var redrawTable = !model.backgroundResult || oldCount != model.total
       var reloaded = false
@@ -478,7 +486,9 @@ struct ResultsTable: NSViewRepresentable {
           }
         }
       }
-      if replaced && !model.backgroundResult && model.total > 0 { table.scrollRowToVisible(0) }
+      if replaced && !model.backgroundResult && model.total > 0 && table.visibleRect.minY > 0 {
+        table.scrollRowToVisible(0)
+      }
       if let restored = model.restoredSelection {
         let selection = restored.intersection(IndexSet(integersIn: 0..<model.total))
         if selection != table.selectedRowIndexes {
@@ -526,9 +536,10 @@ struct ResultsTable: NSViewRepresentable {
       // Check prefetched cells too: AppKit can scroll them into view without
       // asking its delegate for a new view.
       var damage = NSRect.null
+      let columns = table.tableColumns
       table.enumerateAvailableRowViews { rowView, row in
         guard row < model.total, replaced || dirty.contains(row) else { return }
-        for (column, descriptor) in table.tableColumns.enumerated() {
+        for (column, descriptor) in columns.enumerated() {
           guard let cell = rowView.view(atColumn: column) as? ResultCell else { continue }
           let changed = configure(cell, column: descriptor.identifier, row: row)
           if trackDamage && changed && visible.contains(row) {
@@ -658,9 +669,8 @@ struct ResultsTable: NSViewRepresentable {
     }
     func updateSortIndicator() {
       guard let table = table else { return }
-      let state = "\(model.sortKey):\(model.sortAscending)"
-      guard displayedSort != state else { return }
-      displayedSort = state
+      guard displayedSort?.key != model.sortKey || displayedSort?.ascending != model.sortAscending else { return }
+      displayedSort = (model.sortKey, model.sortAscending)
       var sortedColumn: NSTableColumn?
       for column in table.tableColumns {
         let selected = Preferences.sortColumns[column.identifier.rawValue] == model.sortKey
@@ -671,6 +681,9 @@ struct ResultsTable: NSViewRepresentable {
       }
       table.highlightedTableColumn = sortedColumn
     }
+    func tableViewColumnDidMove(_ notification: Notification) {
+      uncompressedWidth = nil
+    }
     func tableViewColumnDidResize(_ notification: Notification) {
       // As the sidebar slides, AppKit continually resizes the trailing fill column.
       // Only edits made through the header should become saved column widths.
@@ -679,6 +692,7 @@ struct ResultsTable: NSViewRepresentable {
       else { return }
       let column = table.tableColumns[index]
       guard model.prefs.tableColumns[column.identifier.rawValue] != column.width else { return }
+      uncompressedWidth = nil
       model.prefs.tableColumns[column.identifier.rawValue] = column.width
       saveTablePreferences()
     }

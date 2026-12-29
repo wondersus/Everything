@@ -108,16 +108,19 @@ struct ShortcutRecorder: View {
       HStack {
         Text("全局唤起").help("显示或隐藏 Everything")
         Spacer(minLength: 8)
-        ShortcutRecordButton(title: recording ? "按下快捷键，Esc 取消" : shortcut?.label ?? "已关闭", tap: start)
-          .fixedSize()
+        ShortcutRecordButton(title: recording ? "按下快捷键，Esc 取消" : shortcut?.label ?? "已关闭",
+          recording: recording, tap: recording ? stop : start)
+          .fixedSize().controlSize(.regular)
         Button("清除") {
           stop()
           shortcut = nil
-        }.disabled(shortcut == nil && !recording)
+        }.everythingButtonStyle().disabled(shortcut == nil && !recording)
+          .accessibilityLabel("清除全局唤起快捷键")
         Button("恢复默认值") {
           stop()
           shortcut = .standard
-        }.disabled(shortcut == .standard && !recording)
+        }.everythingButtonStyle().disabled(shortcut == .standard && !recording)
+          .accessibilityLabel("恢复默认全局唤起快捷键")
       }
       if let error = error { Text(error).font(BrandType.caption).foregroundColor(.red) }
     }.onDisappear { stop() }
@@ -125,7 +128,6 @@ struct ShortcutRecorder: View {
   private func start() {
     stop()
     recording = true
-    error = nil
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
       // Closing Settings ends recording, and keys typed in other windows are theirs.
       guard recording else {
@@ -151,12 +153,14 @@ struct ShortcutRecorder: View {
     if let monitor = monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
     recording = false
+    error = nil
   }
 }
 
 @available(macOS 14, *)
 private struct ShortcutRecordButton: NSViewRepresentable {
   let title: String
+  let recording: Bool
   let tap: () -> Void
   final class Coordinator: NSObject {
     var tap: () -> Void
@@ -166,15 +170,19 @@ private struct ShortcutRecordButton: NSViewRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator(tap) }
   func makeNSView(context: Context) -> NSButton {
     let button = NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.press(_:)))
-    if #available(macOS 26, *) { button.bezelStyle = .glass }
-    else { button.bezelStyle = .rounded }
+    if #available(macOS 26, *) {
+      button.bezelStyle = .glass
+      button.borderShape = .capsule
+    } else { button.bezelStyle = .rounded }
     button.font = BrandType.native(14, .medium)
     button.identifier = .init("EverythingShortcutRecorder")
-    button.setAccessibilityLabel("录制全局唤起快捷键")
     return button
   }
   func updateNSView(_ button: NSButton, context: Context) {
     context.coordinator.tap = tap
+    button.setAccessibilityLabel(recording ? "取消录制快捷键" : "录制全局唤起快捷键")
+    button.setAccessibilityValue(title)
+    button.isEnabled = context.environment.isEnabled
     if button.title != title { button.title = title; button.invalidateIntrinsicContentSize() }
   }
 }

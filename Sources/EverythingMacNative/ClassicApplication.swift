@@ -16,12 +16,14 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private let table = ResultsView()
   private let actions = ClassicFileActions()
   private let icons = FileIcons()
+  private var iconRefreshQueued = false
   private var previewResponder: PreviewResponder?
   private var selectionEpoch: UInt64 = 0
   private var confirmedEpoch: UInt64?
   private var contextEpoch: UInt64?
   private var replacingRows = false
   private var indicatedSort: String?
+  private var highlights: [String] = []
   private var fuzzyHighlights = FuzzyHighlights()
   private var fetchingMetadata: [Int: RowMetadataOperation] = [:]
   private let metadataQueue: OperationQueue = {
@@ -39,16 +41,17 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }()
   private let status = NSTextField(labelWithString: "正在准备搜索…")
   private let retryScan = NSButton(title: "重新扫描", target: nil, action: nil)
-  private let folders = NSButton(checkboxWithTitle: "仅显示文件夹", target: nil, action: nil)
-  private let fuzzy = NSButton(checkboxWithTitle: "模糊搜索", target: nil, action: nil)
+  private let privacy = NSButton(title: "搜索范围…", target: nil, action: nil)
+  private let folders = NSButton(title: "文件夹", target: nil, action: nil)
+  private let fuzzy = NSButton(title: "模糊搜索", target: nil, action: nil)
   private let accessReminder = FullDiskAccessReminder()
   private let accessWarning = NSButton()
   private var accessObservation: AnyCancellable?
-  private var waitingForGrant = false
+  private var waitingForGrant = false { didSet { privacy.isEnabled = !busy && !waitingForGrant } }
   private var timer: Timer?
   private var lock: Int32 = -1
   private var quitting = false
-  private var busy = false
+  private var busy = false { didSet { privacy.isEnabled = !busy && !waitingForGrant } }
   private var scopeUpdating = false
   private var polling = false
   private var ready = false
@@ -160,14 +163,27 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     window.title = "Everything"
     window.minSize = NSSize(width: 480, height: 320)
     window.isReleasedWhenClosed = false
-    field.font = BrandType.native(15)
     field.controlSize = .large
+    field.font = BrandType.native(15)
     field.delegate = self
     field.sendsWholeSearchString = true
-    folders.target = self
+    field.setAccessibilityLabel("搜索文件")
+    field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    field.widthAnchor.constraint(greaterThanOrEqualToConstant: 116).isActive = true
+    for (button, symbol) in [(folders, "folder"), (fuzzy, "text.magnifyingglass")] {
+      button.setButtonType(.pushOnPushOff)
+      button.controlSize = .large
+      button.bezelStyle = .rounded
+      button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+      button.imagePosition = .imageLeading
+      button.target = self
+    }
     folders.action = #selector(searchNow)
-    fuzzy.target = self
+    folders.toolTip = "仅显示文件夹"
+    folders.setAccessibilityLabel("仅显示文件夹")
     fuzzy.action = #selector(fuzzyChanged)
+    fuzzy.setAccessibilityLabel("模糊搜索")
     fuzzy.toolTip = "按顺序匹配文件名，例如「海记」可找到「海岸笔记」（⌥⌘F）"
     let brand = NSImageView()
     brand.image = Bundle.main.image(forResource: "Brand-64") ?? NSApp.applicationIconImage
@@ -183,18 +199,35 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     accessWarning.target = self
     accessWarning.action = #selector(showAccessReminder)
     let brandGroup = NSStackView(views: [brand, accessWarning])
-    brandGroup.spacing = 2
+    brandGroup.alignment = .centerY
+    brandGroup.spacing = 0
+    brandGroup.detachesHiddenViews = false
     NSLayoutConstraint.activate([
-      brand.widthAnchor.constraint(equalToConstant: 32), brand.heightAnchor.constraint(equalToConstant: 32),
-      accessWarning.widthAnchor.constraint(equalToConstant: 26), accessWarning.heightAnchor.constraint(equalToConstant: 26)
+      brand.widthAnchor.constraint(equalToConstant: 36), brand.heightAnchor.constraint(equalToConstant: 36),
+      accessWarning.widthAnchor.constraint(equalToConstant: 22), accessWarning.heightAnchor.constraint(equalToConstant: 26)
     ])
     accessObservation = accessReminder.$needsAttention.sink { [weak self] needed in
       self?.accessWarning.isHidden = !needed
     }
     let toolbar = NSStackView(views: [brandGroup, field, folders, fuzzy])
-    toolbar.spacing = 12
-    for (key, title, minimum, width) in [("Name", "名称", 120.0, 245.0), ("Path", "位置", 150, 257),
-      ("Size", "大小", 72, 88), ("Modified", "修改日期", 112, 145)]
+    toolbar.alignment = .centerY
+    toolbar.distribution = .fill
+    toolbar.spacing = 10
+    toolbar.setCustomSpacing(6, after: folders)
+    let header = NSVisualEffectView()
+    header.material = .headerView
+    header.blendingMode = .behindWindow
+    header.state = .followsWindowActiveState
+    toolbar.translatesAutoresizingMaskIntoConstraints = false
+    header.addSubview(toolbar)
+    NSLayoutConstraint.activate([
+      toolbar.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 14),
+      toolbar.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -14),
+      toolbar.topAnchor.constraint(equalTo: header.topAnchor, constant: 11),
+      toolbar.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -11)
+    ])
+    for (key, title, minimum, width) in [("Name", "名称", 124.0, 245.0), ("Path", "位置", 104, 257),
+      ("Size", "大小", 64, 88), ("Modified", "修改日期", 88, 145)]
     {
       let column = NSTableColumn(identifier: .init(key))
       column.title = title
@@ -204,10 +237,11 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       table.addTableColumn(column)
     }
     table.style = .inset
+    table.intercellSpacing.width = 10
     table.rowHeight = 30
     table.usesAutomaticRowHeights = false
     table.allowsMultipleSelection = true
-    table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+    table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
     table.setAccessibilityLabel("搜索结果")
     table.dataSource = self
     table.delegate = self
@@ -246,27 +280,35 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     scroll.documentView = table
     scroll.hasVerticalScroller = true
     scroll.hasHorizontalScroller = true
-    let privacy = NSButton(title: "搜索范围…", target: self, action: #selector(showPrivacy))
+    privacy.target = self
+    privacy.action = #selector(showPrivacy)
     privacy.bezelStyle = .rounded
+    privacy.toolTip = "选择要加入本机索引的目录"
     status.lineBreakMode = .byTruncatingTail
     status.textColor = .secondaryLabelColor
+    status.setAccessibilityLabel("搜索状态")
     retryScan.target = self
     retryScan.action = #selector(rescan)
     retryScan.isHidden = true
     let footer = NSStackView(views: [status, retryScan, privacy])
     footer.distribution = .fill
+    footer.alignment = .centerY
+    footer.edgeInsets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 14)
     status.setContentHuggingPriority(.defaultLow, for: .horizontal)
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    let content = NSStackView(views: [toolbar, scroll, footer])
+    let separator = NSBox()
+    separator.boxType = .separator
+    let content = NSStackView(views: [header, scroll, separator, footer])
     content.orientation = .vertical
     content.alignment = .leading
-    content.spacing = 9
-    content.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 12, right: 14)
-    for view in [toolbar, scroll, footer] {
-      view.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -28).isActive = true
+    content.distribution = .fill
+    content.spacing = 0
+    for view in [header, scroll, separator, footer] {
+      view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
     }
     scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
     window.contentView = content
+    window.initialFirstResponder = field
     if checkOutput == nil { window.setFrameAutosaveName("EverythingClassicWindow") }
   }
 
@@ -279,23 +321,33 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       for (caption, selector, shortcut) in rows {
         let item = header.submenu!.addItem(withTitle: caption, action: selector, keyEquivalent: shortcut)
         if selector == #selector(toggleFuzzy) { item.keyEquivalentModifierMask = [.command, .option] }
-        if title != "编辑" { item.target = selector == #selector(NSApplication.terminate(_:)) ? NSApp : self }
+        if selector == #selector(NSApplication.terminate(_:)) || selector == #selector(NSApplication.hide(_:)) {
+          item.target = NSApp
+        } else if title != "编辑" && title != "窗口" && selector != #selector(NSWindow.performClose(_:)) {
+          item.target = self
+        }
       }
     }
-    addMenu("Everything", [("退出 Everything", #selector(NSApplication.terminate(_:)), "q")])
+    addMenu("Everything", [("隐藏 Everything", #selector(NSApplication.hide(_:)), "h"),
+      ("退出 Everything", #selector(NSApplication.terminate(_:)), "q")])
     addMenu("文件", [("打开", #selector(openSelected), "o"), ("在访达中显示", #selector(revealSelected), "r"),
       ("显示简介", #selector(showInfo), "i"), ("拷贝路径", #selector(copyPath), ""), ("打开索引或 EFU…", #selector(chooseIndex), "O"),
-      ("返回本机索引", #selector(openLocalIndex), ""), ("重新扫描", #selector(rescan), "")])
+      ("返回本机索引", #selector(openLocalIndex), ""), ("重新扫描", #selector(rescan), ""),
+      ("关闭窗口", #selector(NSWindow.performClose(_:)), "w")])
     addMenu("编辑", [("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"),
       ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")])
     addMenu("搜索", [("定位搜索框", #selector(focusSearch), "f"),
       ("模糊搜索", #selector(toggleFuzzy), "f"), ("默认使用模糊搜索", #selector(toggleDefaultFuzzy), ""),
       ("切换文件夹筛选", #selector(toggleFolders), ""), ("按相关性排序", #selector(toggleRelevance), "")])
+    addMenu("窗口", [("最小化", #selector(NSWindow.performMiniaturize(_:)), "m"),
+      ("缩放", #selector(NSWindow.performZoom(_:)), "")])
     addMenu("帮助", [("完全磁盘访问指南…", #selector(showAccessReminder), "")])
     NSApp.mainMenu = menu
   }
 
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    if menuItem.action == #selector(rescan) { return !busy && checkOutput == nil }
+    if menuItem.action == #selector(chooseIndex) || menuItem.action == #selector(openLocalIndex) { return !busy }
     if menuItem.action == #selector(toggleFuzzy) { menuItem.state = fuzzy.state }
     if menuItem.action == #selector(toggleDefaultFuzzy) {
       menuItem.state = preferences["defaultFuzzy"] as? Bool == true ? .on : .off
@@ -319,12 +371,19 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   private func showWindow() {
+    if window.isMiniaturized { window.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
     focusSearch()
   }
 
-  @objc private func focusSearch() { window.makeFirstResponder(field) }
+  @objc private func focusSearch() {
+    if let editor = field.currentEditor() as? NSTextView {
+      if !editor.hasMarkedText() { editor.selectAll(nil) }
+    } else {
+      window.makeFirstResponder(field)
+    }
+  }
   @MainActor @objc private func showAccessReminder() {
     if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
@@ -391,9 +450,10 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 180, height: 28))
     let choices = PersonalFolder.allCases
     menu.addItems(withTitles: choices.map(\.title))
+    menu.setAccessibilityLabel("选择要加入索引的目录")
     panel.accessoryView = menu
     panel.addButton(withTitle: "授权所选目录…")
-    panel.addButton(withTitle: "关闭")
+    panel.addButton(withTitle: "关闭").keyEquivalent = "\u{1b}"
     panel.beginSheetModal(for: window) { [weak self] result in
       guard let self, result == .alertFirstButtonReturn, choices.indices.contains(menu.indexOfSelectedItem) else { return }
       let folder = choices[menu.indexOfSelectedItem]
@@ -548,6 +608,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
     guard selector == #selector(NSResponder.moveDown(_:)), current, total > 0 else { return false }
     table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    table.scrollRowToVisible(0)
     window.makeFirstResponder(table)
     return true
   }
@@ -609,6 +670,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     selectionEpoch &+= 1
     confirmedEpoch = restored.isEmpty ? nil : selectionEpoch
     displayed = ticket
+    highlights = reply.highlights ?? []
     fuzzyHighlights = FuzzyHighlights(terms: reply.fuzzy_terms ?? [])
     pages = [0: rows]
     pending = []
@@ -643,6 +705,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       if key == "Modified" { cell.setDate(nil, formatter: dates) }
       label.stringValue = ""
       label.toolTip = nil
+      cell.awaitingIcon = false
       cell.imageView?.image = nil
       loadPage(row / 128 * 128)
       return cell
@@ -650,12 +713,13 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     switch key {
     case "Name":
       cell.setText(label, DisplayPath.name(entry.path, offline: offlineCatalog),
-        highlights: [], sensitive: false, fuzzy: fuzzyHighlights)
+        highlights: highlights, sensitive: false, fuzzy: fuzzyHighlights)
       label.toolTip = entry.path
       setIcon(entry, on: cell)
     case "Path":
       let parent = DisplayPath.parent(entry.path, offline: offlineCatalog)
-      label.stringValue = DisplayPath.readable(parent, root: "/", offline: offlineCatalog)
+      cell.setText(label, DisplayPath.readable(parent, root: "/", offline: offlineCatalog),
+        highlights: highlights, sensitive: false)
       label.toolTip = parent
     default:
       setMetadata(entry, column: key, cell: cell)
@@ -688,19 +752,31 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   private func setIcon(_ row: Row, on cell: ResultCell) {
-    let ticket = displayed
     let image = icons.image(row, offline: offlineCatalog) { [weak self] in
-      guard let self, self.displayed == ticket, self.current else { return }
-      let column = self.table.column(withIdentifier: .init("Name"))
-      guard column >= 0 else { return }
-      self.table.enumerateAvailableRowViews { _, index in
-        if let item = self.rowAt(index),
-          let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell,
-          cell.awaitingIcon { self.setIcon(item, on: cell) }
-      }
+      self?.refreshPendingIcons()
     }
     cell.awaitingIcon = image == nil
     cell.imageView?.image = image ?? (row.is_directory ? FileIcons.folderPlaceholder : FileIcons.filePlaceholder)
+  }
+
+  // IconServices may finish several types together or after a new query.
+  // Inspect only pending visible cells, with the current page and identity.
+  private func refreshPendingIcons() {
+    guard !iconRefreshQueued else { return }
+    iconRefreshQueued = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.iconRefreshQueued = false
+      guard self.current else { return }
+      let column = self.table.column(withIdentifier: .init("Name"))
+      guard column >= 0 else { return }
+      self.table.enumerateAvailableRowViews { _, index in
+        if let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell,
+          cell.awaitingIcon, let item = self.rowAt(index), cell.representedPath == item.path {
+          self.setIcon(item, on: cell)
+        }
+      }
+    }
   }
 
   private func setMetadata(_ entry: Row, column: String, cell: ResultCell) {
@@ -878,11 +954,52 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     return URL(fileURLWithPath: item.path, isDirectory: item.is_directory) as NSURL
   }
 
+  private func checkCompactControls() -> Bool {
+    guard let content = window.contentView else {
+      finishCheck(error: "Missing AppKit content view")
+      return false
+    }
+    // Exercise the widest header at the minimum window width without probing permissions.
+    accessWarning.isHidden = false
+    window.setContentSize(NSSize(width: window.minSize.width, height: 320))
+    content.layoutSubtreeIfNeeded()
+    func rect(_ view: NSView) -> NSRect {
+      let frame = view.alignmentRect(forFrame: view.frame)
+      return content.convert(frame, from: view.superview)
+    }
+    let warning = rect(accessWarning), search = rect(field), folder = rect(folders), match = rect(fuzzy)
+    guard content.bounds.width <= window.minSize.width + 1,
+      [warning, search, folder, match].allSatisfy({ content.bounds.contains($0) }),
+      search.width >= 116, search.height >= 20, folder.width >= 44, match.width >= 54,
+      !warning.intersects(search), !search.intersects(folder), !folder.intersects(match),
+      abs(folder.midY - search.midY) <= 1, abs(match.midY - search.midY) <= 1,
+      folders.state == .on, fuzzy.state == .off, privacy.isEnabled else {
+      finishCheck(error: "Compact controls: \(content.bounds), \(warning), \(search), \(folder), \(match)")
+      return false
+    }
+    accessWarning.isHidden = true
+    content.layoutSubtreeIfNeeded()
+    guard rect(field) == search else {
+      finishCheck(error: "Removing the permission badge displaced the search field")
+      return false
+    }
+    accessWarning.isHidden = false
+    content.layoutSubtreeIfNeeded()
+    guard let editor = field.currentEditor() as? NSTextView,
+      control(field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:))),
+      window.firstResponder === table, table.selectedRow == 0 else {
+      finishCheck(error: "Search field did not hand keyboard focus to the first result")
+      return false
+    }
+    return true
+  }
+
   private func checkTable() {
     guard relevanceSorting, let first = rowAt(0), first.is_directory,
       DisplayPath.name(first.path, offline: offlineCatalog) == "Coding" else {
       finishCheck(error: "Incorrect initial folder order"); return
     }
+    guard checkCompactControls() else { return }
     let indices = IndexSet(integersIn: 0..<min(2, total))
     table.selectRowIndexes(indices, byExtendingSelection: false)
     window.contentView?.layoutSubtreeIfNeeded()

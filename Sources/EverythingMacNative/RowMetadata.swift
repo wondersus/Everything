@@ -35,6 +35,7 @@ final class RowMetadataOperation: Operation, @unchecked Sendable {
 @available(macOS 14, *)
 extension Model {
   func cancelMetadata() {
+    guard !pendingMetadata.isEmpty else { return }
     metadataQueue.cancelAllOperations()
     pendingMetadata.removeAll()
   }
@@ -45,6 +46,7 @@ extension Model {
       operation.cancel()
       pendingMetadata.removeValue(forKey: index)
     }
+    guard range.location < total else { return }
     let ticket = displayedGeneration
     let metaRev = metadataRevision
     for index in range.location..<min(NSMaxRange(range), total) {
@@ -56,7 +58,7 @@ extension Model {
           self.metadataRevision == metaRev, self.rows[index]?.path == loaded.path else { return }
         self.rows[index] = loaded
         self.dirtyRows.insert(index)
-        self.revision &+= 1
+        self.invalidateTable()
       }
       pendingMetadata[index] = operation
       metadataQueue.addOperation(operation)
