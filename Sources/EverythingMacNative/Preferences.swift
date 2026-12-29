@@ -405,23 +405,18 @@ struct PreferencesView: View {
         ShortcutRecorder(shortcut: shortcut, recording: $model.recordingShortcut)
         Divider()
         LabeledContent("搜索延迟") {
-          Picker("搜索延迟", selection: setting(\.debounce)) {
-            Text("即时").tag(0)
-            Text("35 ms").tag(35)
-            Text("100 ms").tag(100)
-            Text("300 ms").tag(300)
-          }.labelsHidden().everythingPickerStyle()
+          EverythingPicker(label: "搜索延迟", selection: setting(\.debounce),
+            options: [(0, "即时"), (35, "35 ms"), (100, "100 ms"), (300, "300 ms")])
+            .frame(width: FieldMetrics.settingsPickerWidth)
         }
         option("默认使用模糊搜索", detail: "启动和新建标签页时生效。按 ⌥⌘F 切换当前标签页。",
           isOn: setting(\.defaultFuzzy))
       }
       SettingsSection("外观与启动") {
         LabeledContent("外观") {
-          Picker("外观", selection: setting(\.theme)) {
-            Text("跟随系统").tag("system")
-            Text("浅色").tag("light")
-            Text("深色").tag("dark")
-          }.labelsHidden().everythingPickerStyle()
+          EverythingPicker(label: "外观", selection: setting(\.theme),
+            options: [("system", "跟随系统"), ("light", "浅色"), ("dark", "深色")])
+            .frame(width: FieldMetrics.settingsPickerWidth)
         }
         if #available(macOS 26, *) {
           option("关闭透明效果", detail: "仅让主窗口背景不透明，保留搜索框和按钮的玻璃效果。",
@@ -444,14 +439,14 @@ struct PreferencesView: View {
             Text(FileManager.default.displayName(atPath: prefs.terminalApplication))
               .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
               .help(prefs.terminalApplication)
-            Button("选择…") {
+            FieldAction(title: "选择…") {
               chooseSettingsPath(application: true, initial: "/Applications") { path in
                 update { $0.terminal = path }
               }
             }
-            .everythingButtonStyle().controlSize(.large).accessibilityLabel("选择 F9 使用的终端")
-            Button("重置") { update { $0.terminal = "" } }
-              .everythingButtonStyle().controlSize(.large).disabled(prefs.terminal.isEmpty)
+            .accessibilityLabel("选择 F9 使用的终端")
+            FieldAction(title: "重置") { update { $0.terminal = "" } }
+              .disabled(prefs.terminal.isEmpty)
               .accessibilityLabel("恢复默认终端")
           }
         }
@@ -481,10 +476,10 @@ struct PreferencesView: View {
               HStack {
                 TextField("索引根目录", text: $draft.root, prompt: Text("索引根目录的绝对路径"))
                   .labelsHidden().everythingFieldStyle()
-                Button("选择…") {
+                FieldAction(title: "选择…") {
                   chooseSettingsPath(initial: Preferences.expand(draft.root)) { draft.root = $0 }
                 }
-                .everythingButtonStyle().controlSize(.large).accessibilityLabel("选择索引根目录")
+                .accessibilityLabel("选择索引根目录")
               }
             }
             GridRow {
@@ -519,26 +514,25 @@ struct PreferencesView: View {
       }
       Divider()
       HStack {
-        Button("恢复默认值") {
+        FieldAction(title: "恢复默认值") {
           draft.root = "/"
           draft.ignores = ""
           draft.includes = ""
           draft.patterns = ""
-        }.everythingButtonStyle()
+        }
         Spacer()
         if model.scanning {
           Text("请先完成或取消当前扫描。").font(BrandType.caption).foregroundStyle(.secondary)
         } else if !scopeChanged && model.savedScopeNotApplied {
           Text("这些目录仍待扫描。").font(BrandType.caption).foregroundStyle(.secondary)
         }
-        Button("还原") { draft.apply(prefs.values) }.everythingButtonStyle().disabled(!scopeChanged)
-        Button(model.snapshotOnly ? "应用" : "应用并重建") {
+        FieldAction(title: "还原") { draft.apply(prefs.values) }.disabled(!scopeChanged)
+        FieldAction(title: model.snapshotOnly ? "应用" : "应用并重建", prominent: true) {
           do {
             try model.savePreferences(draft)
             error = nil
           } catch { self.error = error.localizedDescription }
         }
-        .everythingButtonStyle(prominent: true)
         .keyboardShortcut(.defaultAction)
         .disabled(model.scanning || !model.scopeNeedsApply(draft))
       }
@@ -554,9 +548,9 @@ struct PreferencesView: View {
           Text(localSearchStatus)
           Spacer()
           if prefs.localSearchEnabled {
-            Button(guide.requiresRowClick ? "打开隐私与安全…" : "打开完全磁盘访问设置…") {
+            FieldAction(title: guide.requiresRowClick ? "打开隐私与安全…" : "打开完全磁盘访问设置…") {
               guide.openSystemSettings()
-            }.everythingButtonStyle()
+            }
           }
         }
         if prefs.localSearchEnabled && guide.requiresRowClick {
@@ -572,14 +566,14 @@ struct PreferencesView: View {
               HStack(spacing: 8) {
                 Text(folderStatus(access.folders[folder.key])).foregroundStyle(.secondary)
                 if prefs.localSearchEnabled && model.folderNeedsAccess(folder) {
-                  Button("授权\(folder.title)…") { model.requestFolderAccess(folder) }
-                    .everythingButtonStyle().disabled(!model.canRequestFolderAccess)
+                  FieldAction(title: "授权\(folder.title)…") { model.requestFolderAccess(folder) }
+                    .disabled(!model.canRequestFolderAccess)
                 }
               }
             } label: {
               Label(folder.title, systemImage: folder.symbol)
             }
-            .frame(minHeight: 26)
+            .frame(minHeight: FieldMetrics.height)
           }
         }
         if let failure = model.folderAccessError {

@@ -275,12 +275,11 @@ struct SearchLibraryView: View {
             .onAppear { editingName = true }
           TextField("宏名称（可选）", text: $alias)
             .everythingFieldStyle().frame(width: 126).accessibilityLabel("宏名称（可选）")
-          Button("取消") {
+          FieldAction(title: "取消") {
             editing = false
             error = nil
-          }.everythingButtonStyle().keyboardShortcut(.cancelAction)
-          Button("保存", action: saveBookmark)
-            .everythingButtonStyle(prominent: true).disabled(!canSaveBookmark)
+          }.keyboardShortcut(.cancelAction)
+          FieldAction(title: "保存", prominent: true, action: saveBookmark).disabled(!canSaveBookmark)
         }.onSubmit { saveBookmark() }
       }
       if let error = error ?? library.error { Text(error).font(BrandType.caption).foregroundColor(.red) }
@@ -315,7 +314,7 @@ struct SearchLibraryView: View {
                 Button("删除", role: .destructive) { library.deleteSaved(item.id) }
               } label: {
                 Image(systemName: "ellipsis").frame(width: 18, height: 18)
-              }.menuStyle(.button).menuIndicator(.hidden).everythingButtonStyle(shape: .circle).controlSize(.small).disabled(editing)
+              }.everythingIconMenuStyle().disabled(editing)
                 .accessibilityLabel("管理书签「\(item.name)」").help("管理书签")
             }
           }

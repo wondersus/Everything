@@ -25,6 +25,8 @@
 
 | 元素 | 实现与验收 |
 | --- | --- |
+| 菜单选择器 | 在高级搜索与通用设置复用 `EverythingPicker`。在 macOS 27.3 实测，单独给菜单式 Picker 或弹出按钮设置玻璃按钮样式仍会画出平面底板。14 起用无边框的 `NSPopUpButton` 承担菜单、键盘和读屏语义。26 起外层提供一层系统玻璃，14–15 使用系统文本底色。导出附件在 AppKit 中由 `NSGlassEffectView` 承载。不要用两层按钮互相覆盖。 |
+| 输入框旁的操作 | `FieldMetrics` 定义 30 pt 常规行高。高级搜索和匹配选项复用 `FolderField`，文件夹按钮与输入框间隔 8 pt。圆按钮的标签留出系统按钮内边距。并排文字操作复用 `FieldAction`。量外轮廓和可点击边界，单独比较图片尺寸或 SwiftUI frame 不足以判断等高。 |
 | 协议和资料库 | `EverythingSegments` 使用单选的 `NSSegmentedControl`。macOS 27 由 `.tabs` 管理滑块，26 只加一个胶囊底材，14–15 保留标准分段。标题等宽，只有目标值改变才写回。不要在上方放透明拖动层。 |
 | 设置行 | `SettingsPane` 给四页相同的可滚动空间，`SettingsRowStyle` 对齐右缘。用实际辅助功能边界检查协议、监听地址及选目录按钮。检查已发布、准备中和未发布的文案与可用状态。 |
 | 输入和焦点 | 普通输入、密码、数字和多行编辑保留原编辑器。焦点环只改变描边，失焦窗口不保留高亮。增加对比度或降低透明度时使用实色底，取消动效时不等待动画结束。 |
@@ -137,4 +139,4 @@ CotEditor 的 Command Bar 分别处理键盘焦点和辅助焦点，用形状与
 
 ## 视觉样本
 
-同一套合成目录在[浅色主窗口](images/light.png)、[深色详情](images/dark.png)、[窄窗无结果](images/compact.png)和[高级搜索表单](images/advanced.png)中的实际呈现，可用于逐窗核对。PNG 经过等比缩小以便阅读，测量读取原尺寸截图。
+同一套合成目录在[浅色主窗口](images/light.png)、[深色详情](images/dark.png)、[窄窗无结果](images/compact.png)和[高级搜索表单](images/advanced.png)中的实际呈现，可用于逐窗核对。高级搜索图为独立面板的原尺寸截图，其余历史示意图经过等比缩小。测量读取原尺寸截图。

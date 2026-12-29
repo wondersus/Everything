@@ -1,6 +1,18 @@
-# Everything 1.1.1
+# Everything 1.1.2
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.1.2 表单与菜单（构建 58）
+
+- **高级搜索。** 按 ⇧⌘F 打开。文件夹按钮和路径框等高。「重复项」和其他输入框左右对齐。选中「相同内容（SHA-256）」时，菜单仍保持原宽。
+- **统一控件。** macOS 26 起，重复项、搜索延迟、外观及导出格式的原生弹出菜单使用单层系统玻璃。匹配选项复用文件夹控件。设置、书签、远程清单与批量重命名的同类操作沿用相同尺寸。
+- **升级。** 适用于 Apple Silicon，macOS 12 起。高级搜索适用于 macOS 14 及以上版本，早期系统保留原生标准控件。沿用现有索引和偏好。公开构建使用 ad-hoc 签名，未经 Apple 公证。系统若要求重新确认，请复核原有授权。
+
+[下载 Apple Silicon 安装盘](https://github.com/wondersus/Everything/releases/download/v1.1.2/Everything-1.1.2-arm64.dmg) · [安装与校验](RELEASE.md#安装字体和升级) · [使用手册](USER_GUIDE.md) · [界面验收](VALIDATION.md#112-表单与菜单)
+
+**English summary**
+
+Advanced Search now aligns the folder button with its path field. The duplicate selector keeps a stable width for all four options. On macOS 26 and later, the pop-up buttons use one glass surface with native menu tracking. The Apple Silicon build runs on macOS 12 and later. Advanced Search requires macOS 14. The app is ad-hoc signed and has not been notarized.
 
 ## 1.1.1 控件与响应速度（构建 57）
 

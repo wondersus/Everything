@@ -170,12 +170,12 @@ struct BatchRenameView: View {
       }
       HStack {
         Spacer()
-        Button("取消") { dismiss() }.everythingButtonStyle().keyboardShortcut(.cancelAction)
-        Button("应用重命名") {
+        FieldAction(title: "取消") { dismiss() }.keyboardShortcut(.cancelAction)
+        FieldAction(title: "应用重命名", prominent: true) {
           guard !plan.isEmpty, input == draft else { return }
           dismiss()
           model.actions.run { try FileBatch.apply(plan) }
-        }.everythingButtonStyle(prominent: true).keyboardShortcut(.defaultAction)
+        }.keyboardShortcut(.defaultAction)
           .disabled(plan.isEmpty)
       }
     }.padding(24).frame(minWidth: 530, minHeight: 430)

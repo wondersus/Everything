@@ -22,11 +22,12 @@ extension View {
     scrollContentBackground(.hidden).modifier(EditorSurface(multiline: true))
   }
 
-  @ViewBuilder func everythingPickerStyle() -> some View {
+  @ViewBuilder func everythingIconMenuStyle() -> some View {
     if #available(macOS 26, *) {
-      pickerStyle(.menu).menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.capsule)
+      menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.small)
+        .frame(width: 24, height: 24).glassEffect(.regular.interactive(), in: .circle)
     } else {
-      pickerStyle(.menu).menuStyle(.borderedButton)
+      menuStyle(.button).menuIndicator(.hidden).everythingButtonStyle(shape: .circle).controlSize(.small)
     }
   }
 
@@ -40,6 +41,124 @@ extension View {
     } else {
       self.background(.regularMaterial, in: Capsule())
         .overlay { Capsule().strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1).allowsHitTesting(false) }
+    }
+  }
+}
+
+@available(macOS 14, *)
+enum FieldMetrics {
+  static let height: CGFloat = 30
+  static let settingsPickerWidth: CGFloat = 112
+  // Regular glass buttons add four points on both sides of their label.
+  static let labelHeight = height - 8
+}
+
+@available(macOS 14, *)
+struct FieldAction: View {
+  let title: String
+  var prominent = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Text(title).fixedSize().frame(minHeight: FieldMetrics.labelHeight)
+    }
+    .everythingButtonStyle(prominent: prominent).controlSize(.regular)
+  }
+}
+
+// Keep native menu tracking and keyboard handling, including the entire hit
+// rectangle. Only the painted label and arrows need extra capsule padding.
+@available(macOS 14, *)
+private final class PopupCell: NSPopUpButtonCell {
+  override func draw(withFrame frame: NSRect, in view: NSView) {
+    let rect = view.alignmentRect(forFrame: frame)
+    super.draw(withFrame: rect.insetBy(dx: 4, dy: 0), in: view)
+  }
+}
+
+@available(macOS 14, *)
+extension NSPopUpButton {
+  // Configure before adding titles. Replacing a cell also replaces its menu.
+  func prepareForPanel() {
+    cell = PopupCell(textCell: "", pullsDown: false)
+    isBordered = false
+    autoenablesItems = false
+    font = BrandType.native(14)
+  }
+}
+
+@available(macOS 14, *)
+struct EverythingPicker<Value: Hashable>: View {
+  let label: String
+  @Binding var selection: Value
+  let options: [(Value, String)]
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  private var solid: Bool {
+    if #available(macOS 26, *) { return reduceTransparency || contrast == .increased }
+    return true
+  }
+
+  var body: some View {
+    // A menu-style Picker retains its flat bezel even with .buttonStyle(.glass).
+    // Let the native control own the menu and SwiftUI own a single surface.
+    let menu = Popup(group: self)
+      .frame(maxWidth: .infinity).frame(height: FieldMetrics.height)
+      .background(solid ? Color(nsColor: .textBackgroundColor) : .clear, in: Capsule())
+    Group {
+      if #available(macOS 26, *) {
+        menu.glassEffect(solid ? .identity : .regular.interactive(), in: .capsule)
+      } else {
+        menu
+      }
+    }
+    .overlay {
+      if solid {
+        Capsule().strokeBorder(Color(nsColor: .separatorColor)).allowsHitTesting(false)
+      }
+    }
+  }
+
+  private struct Popup: NSViewRepresentable {
+    let group: EverythingPicker
+    func makeCoordinator() -> Target { Target(group) }
+    func makeNSView(context: Context) -> NSPopUpButton {
+      let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+      popup.prepareForPanel()
+      popup.action = #selector(Target.choose(_:))
+      popup.target = context.coordinator
+      popup.setContentHuggingPriority(.defaultLow, for: .horizontal)
+      return popup
+    }
+    func updateNSView(_ popup: NSPopUpButton, context: Context) {
+      context.coordinator.group = group
+      if popup.accessibilityLabel() != group.label {
+        popup.setAccessibilityLabel(group.label)
+        popup.cell?.setAccessibilityLabel(group.label)
+      }
+      let titles = group.options.map(\.1)
+      if popup.itemTitles != titles {
+        popup.removeAllItems()
+        popup.addItems(withTitles: titles)
+      }
+      let index = group.options.firstIndex { $0.0 == group.selection } ?? -1
+      if popup.indexOfSelectedItem != index { popup.selectItem(at: index) }
+      if popup.isEnabled != context.environment.isEnabled { popup.isEnabled = context.environment.isEnabled }
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
+      CGSize(width: proposal.width ?? nsView.intrinsicContentSize.width + 8, height: FieldMetrics.height)
+    }
+    final class Target: NSObject {
+      var group: EverythingPicker
+      init(_ group: EverythingPicker) { self.group = group }
+      @objc func choose(_ popup: NSPopUpButton) {
+        let i = popup.indexOfSelectedItem
+        guard popup.isEnabled, group.options.indices.contains(i), group.selection != group.options[i].0
+        else { return }
+        group.selection = group.options[i].0
+      }
     }
   }
 }
@@ -62,7 +181,7 @@ private struct EditorSurface: ViewModifier {
     let edge = Color(nsColor: showsFocus ? .keyboardFocusIndicatorColor : .separatorColor)
     let field = content.focused($focused)
       .padding(.horizontal, multiline ? 6 : 11).padding(.vertical, multiline ? 6 : 3)
-      .frame(minHeight: size == .small ? 26 : 30)
+      .frame(minHeight: size == .small ? 26 : FieldMetrics.height)
     Group {
       if #available(macOS 26, *) {
         field.background(opaque ? Color(nsColor: .textBackgroundColor) : .clear, in: shape)

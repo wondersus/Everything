@@ -372,6 +372,27 @@ enum WorkspaceCheck {
         model.advancedOpen = true
         try await wait { window.attachedSheet != nil }
         try await capture(window, output, "advanced")
+        guard let sheet = window.attachedSheet else { throw messageError("高级搜索面板提前关闭") }
+        try await capture(sheet, output, "advanced-light", settleMS: 100)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        try await capture(sheet, output, "advanced-dark", settleMS: 260)
+        if #available(macOS 26, *) {
+          try checkFolderRow(in: sheet, field: "所在文件夹", action: "选择文件夹")
+        }
+        guard let picker = popup("重复项", in: sheet.contentView),
+          let row = frame(.popUpButton, "重复项", in: sheet),
+          let reference = frame(.textField, "文件内容", in: sheet),
+          abs(row.minX - reference.minX) <= 1, abs(row.maxX - reference.maxX) <= 1,
+          abs(row.height - reference.height) <= 1,
+          picker.itemTitles == ["全部", "相同名称", "相同大小", "相同内容（SHA-256）"],
+          picker.indexOfSelectedItem == 0
+        else { throw messageError("重复项的名称、默认值或边界与表单不符") }
+        try select(picker, index: 3)
+        try await capture(sheet, output, "advanced-content", settleMS: 200)
+        guard picker.indexOfSelectedItem == 3, frame(.popUpButton, "重复项", in: sheet) == row
+        else { throw messageError("切换最长选项后重复项选择器移动") }
+        checked.append("Folder action and duplicate picker align with the form, including the longest option")
+        NSApp.appearance = NSAppearance(named: .aqua)
         model.advancedOpen = false
         checked.append("Advanced search sheet")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -579,6 +600,37 @@ enum WorkspaceCheck {
       try await wait { model.searching && showsEmpty(false, count: false) }
     }
     try await wait { !model.searching && showsEmpty(true, count: true) }
+  }
+
+  static func frame(_ role: NSAccessibility.Role, _ label: String, in value: Any) -> CGRect? {
+    let element = value as AnyObject
+    if element.accessibilityRole?() == role, element.accessibilityLabel?() == label {
+      return element.accessibilityFrame?()
+    }
+    for child in element.accessibilityChildren?() ?? [] {
+      if let found = frame(role, label, in: child) { return found }
+    }
+    return nil
+  }
+
+  static func checkFolderRow(in window: NSWindow, field: String, action: String) throws {
+    guard let input = frame(.textField, field, in: window), let button = frame(.button, action, in: window),
+      abs(input.midY - button.midY) <= 1, abs(input.height - button.height) <= 1,
+      abs(button.width - button.height) <= 1, button.height >= 28,
+      (7...9).contains(button.minX - input.maxX)
+    else { throw messageError("\(field)输入框和选择按钮未等高对齐") }
+  }
+
+  static func popup(_ label: String, in view: NSView?) -> NSPopUpButton? {
+    if let popup = view as? NSPopUpButton, popup.accessibilityLabel() == label { return popup }
+    return view?.subviews.lazy.compactMap { popup(label, in: $0) }.first
+  }
+
+  static func select(_ popup: NSPopUpButton, index: Int) throws {
+    guard !popup.isBordered, popup.isEnabled, popup.itemArray.indices.contains(index),
+      let action = popup.action else { throw messageError("选择器不可用或仍有独立底板") }
+    popup.selectItem(at: index)
+    guard popup.sendAction(action, to: popup.target) else { throw messageError("选择器未发送动作") }
   }
 
   private static func requestTermination() {
