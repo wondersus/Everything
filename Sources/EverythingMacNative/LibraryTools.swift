@@ -108,14 +108,15 @@ struct LibraryActivityView: View {
             HStack {
               Text(path).lineLimit(2).truncationMode(.middle).help(path)
               Spacer()
-              Button("恢复") {
+              InlineTextAction(title: "恢复") {
                 model.library.unomit(path)
                 model.submit()
-              }.everythingButtonStyle().fixedSize().accessibilityHint("在搜索结果中重新显示此项")
+              }.accessibilityLabel("恢复「\(path)」")
+                .accessibilityHint("在搜索结果中重新显示此项")
             }
           }.scrollContentBackground(.hidden)
         }
       }
-    }.controlSize(.small)
+    }
   }
 }

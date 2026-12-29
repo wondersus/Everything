@@ -17,14 +17,17 @@
 
 ## 2. 选择材质和控件
 
-普通命令采用系统 `.buttonStyle(.glass)`。表单确认使用 `.glassProminent`，仅给当前主操作着色。开关使用系统 Toggle 与 `.toggleStyle(.switch)`。工具栏通过 placement、Label 和 help 提供语义。用系统提供的窗口、菜单、弹出层、选取面板、辅助功能及默认按钮行为。
+先看父级已有的材质和动作层级。悬浮在内容上的独立命令可用系统 `.buttonStyle(.glass)`。表单确认使用 `.glassProminent`，仅给当前主操作着色。开关使用系统 Toggle 与 `.toggleStyle(.switch)`。工具栏通过 placement、Label 和 help 提供语义。侧栏导航、状态栏动作沿用所在区域的底色。
 
 ### 控件如何复用
 
-在 [NativeStyles.swift](../Sources/EverythingMacNative/NativeStyles.swift) 处理版本差异。文字按钮默认用胶囊，只有纯图标使用圆形。用 `ControlGlassGroup` 组织同一组字段，组内玻璃间距为 6 pt。标签、结果行和长篇说明保持普通文本。不要给系统工具栏、菜单、开关或警告框再加一层模糊。
+在 [NativeStyles.swift](../Sources/EverythingMacNative/NativeStyles.swift) 处理版本差异。需要独立轮廓时，文字按钮用胶囊，纯图标可用圆形。用 `ControlGlassGroup` 组织同一组字段，组内玻璃间距为 6 pt。标签、结果行和长篇说明保持普通文本。不要给系统工具栏、菜单、开关或警告框再加一层模糊。
 
 | 元素 | 实现与验收 |
 | --- | --- |
+| 侧栏与状态栏 | [WorkspaceView.swift](../Sources/EverythingMacNative/WorkspaceView.swift) 的索引设置保留整行点击、两行文字和方向箭头，跟随上方导航列对齐。重新扫描与范围入口用无边框按钮，保留 24 pt 高的命中区。只读快照隐藏这两个动作。用 `--feature-check` 的 `footer-missing`、`footer` 两张合成状态图检查长短标签，再在临时实时目录点击行尾、刷新和范围入口，分别确认索引页、重扫完成和隐私页。 |
+| 轻量操作 | `InlineIconButton` 统一侧栏加号、提醒、行尾关闭和底栏刷新。图标和点击区域分别定大小，常规命中区为 24 × 24 pt。书签保留原生 `Menu` 和书签名，同列历史的移除键与其等宽、居中。在帮助页和隐藏结果中用 `InlineTextAction` 表示单行操作，采用系统链接色，保留按钮语义。保存、清空和全部恢复属于整组操作，保留独立轮廓。 |
+| 标签和条件 | [搜索标签](../Sources/EverythingMacNative/SearchTabs.swift) 仅在当前项绘制带色底板和勾选符号。相邻非活动项用短竖线分隔。切换选项和窗口缩窄都要保证当前标签可见。模糊、目录和匹配条件复用 [CriterionButton](../Sources/EverythingMacNative/SearchHeaderStyle.swift)，整枚可以点按移除，增强对比度时加轮廓。 |
 | 菜单选择器 | 在高级搜索与通用设置复用 `EverythingPicker`。在 macOS 27.3 实测，单独给菜单式 Picker 或弹出按钮设置玻璃按钮样式仍会画出平面底板。14 起用无边框的 `NSPopUpButton` 承担菜单、键盘和读屏语义。26 起外层提供一层系统玻璃，14–15 使用系统文本底色。导出附件在 AppKit 中由 `NSGlassEffectView` 承载。不要用两层按钮互相覆盖。 |
 | 输入框旁的操作 | `FieldMetrics` 定义 30 pt 常规行高。高级搜索和匹配选项复用 `FolderField`，文件夹按钮与输入框间隔 8 pt。圆按钮的标签留出系统按钮内边距。并排文字操作复用 `FieldAction`。量外轮廓和可点击边界，单独比较图片尺寸或 SwiftUI frame 不足以判断等高。 |
 | 协议和资料库 | `EverythingSegments` 使用单选的 `NSSegmentedControl`。macOS 27 由 `.tabs` 管理滑块，26 只加一个胶囊底材，14–15 保留标准分段。标题等宽，只有目标值改变才写回。不要在上方放透明拖动层。 |
@@ -36,6 +39,14 @@
 `--feature-check` 生成 `brand-attention`、`brand-granted`、`sharing`、`sharing-etp` 等实窗截图。核对两种权限状态时保持同一窗口和同一字体。用当前进程的合成窗口截图看玻璃和文字，再用辅助功能树检查真实可点击范围。只取视图位图可能漏掉系统合成层。旧系统截图只能佐证实际运行的那台机器，单纯改版本判断不能证明早期 AppKit 的渲染方式。
 
 [AppKit 控件与分组](https://developer.apple.com/videos/play/wwdc2025/310/) · [分段标签角色](https://developer.apple.com/documentation/appkit/nssegmentedcontrol/role-swift.enum/tabs)
+
+### 旧系统的控件与实窗
+
+macOS 12–13 保留 AppKit 原生侧栏、系统色、键盘焦点和语义按钮。搜索框高 40 pt，右侧三个圆形按钮为 38 × 38 pt。480 pt 窗口宽度下，扣除左右各 17 pt、三个按钮与三处 8 pt 间距，搜索框应剩 308 pt。标题承担分类切换，底栏的磁盘和「搜索范围」应处在同一按钮内。切换到 850 pt 后检查侧栏、编辑内容和多选。检查无权限和已授权两种情况。
+
+macOS 14–15 用标准材质与系统文本底色。检查圆形按钮实际轮廓，避免只把图标置于正方形框内，外层系统按钮仍呈椭圆。高级搜索的选目录键与所在行输入框均高 30 pt。测试辅助功能时同时看键盘焦点、增加对比度和降低透明度。
+
+台前调度会把未激活窗口变成倾斜的小图。测量字形、边缘或背景亮度前，核对窗口尺寸与截屏比例、是否前台、实际主题。`WorkspaceCheck.fullSizeFilter` 等待完整窗口。拿不到时报告环境错误，保留原有判定阈值。
 
 ### 搜索和窗口
 

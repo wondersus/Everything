@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.2 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
+给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.3 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
 
 | 用户看到的现象 | 先找到这两个位置 | 最有用的证据 |
 | --- | --- | --- |
@@ -42,9 +42,9 @@
 
 ### 经典窗口自己管理生命周期
 
-[ClassicApplication.swift](../../Sources/EverythingMacNative/ClassicApplication.swift) 从 `NSApplication.shared` 和 `application.run()` 开始。`buildWindow()` 构造 `NSSearchField`、文件夹开关、`NSTableView` 与底部状态栏。`window.isReleasedWhenClosed = false` 保留实例，经典分支自行处理窗口居中和 `EverythingClassicWindow` 的帧保存。`showWindow` 将焦点交给 `field`。不要把这个分支的 `center()` 复制到现代窗口。
+[ClassicApplication.swift](../../Sources/EverythingMacNative/ClassicApplication.swift) 负责生命周期、菜单、查询与文件动作。[ClassicWorkspace.swift](../../Sources/EverythingMacNative/ClassicWorkspace.swift) 负责标题、分类侧栏、共享的 `QueryInputView`、`NSTableView` 和底栏。小于 738 pt 时收起侧栏，标题菜单仍可切换同一组分类。宽窄变化只改布局，保留编辑器、表格和选区。`showWindow` 将焦点交给 `field`，普通窗口沿用 `EverythingClassicWindow` 的位置。`scheduleViewport` 根据可见行加载数据，每页 128 项，最多缓存 8 页。检查快速滚动时，同时核对行的路径与图标。
 
-经典分支正常启动先显示窗口，再获取配置锁。锁成功后即调用 `accessReminder.start(in:)`，然后才迁移和启动 IPC。接口启动失败会记日志，依然可以继续准备本地搜索。读取偏好和隐藏项后，`configureLocalSearch` 决定范围，`openIndex` 或 `rescan` 完成后由 `accept` 接管结果和实时更新。`--classic-check` 检查经典列表、文件夹排序和离线行为，会绕过首开说明，不能用来判断真实首次体验。
+经典分支正常启动先获取配置锁。锁成功后即调用 `accessReminder.start(in:)`，然后才迁移和启动 IPC。接口启动失败会记日志，依然可以继续准备本地搜索。读取偏好和隐藏项后，先应用布局、外观和快捷键，再显示窗口。`configureLocalSearch` 决定范围，`openIndex` 或 `rescan` 完成后由 `accept` 接管结果和实时更新。`--classic-check` 检查经典列表、文件夹排序和离线行为，会绕过首开说明，不能用来判断真实首次体验。
 
 经典窗口启动时对显式 `--index` 传入 `readOnly: true`。普通启动仍会使用配置目录，手动验收时保留 `--profile`。
 

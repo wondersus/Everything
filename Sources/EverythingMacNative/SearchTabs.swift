@@ -61,36 +61,40 @@ struct QueryTabBar: View {
   }
   var body: some View {
     let active = model.tabs[model.tabIndex].id
+    let beforeActive = model.tabIndex > 0 ? model.tabs[model.tabIndex - 1].id : nil
     HStack(spacing: 8) {
       ScrollViewReader { proxy in
         ScrollView(.horizontal) {
-          ControlGlassGroup {
-            LazyHStack(spacing: 8) {
-              ForEach(model.tabs) { tab in
-                tabButton(tab.id, state: tab.id == active ? model.currentSearchState : tab.state,
-                  selected: tab.id == active)
-              }
-            }.padding(.horizontal, 3)
-          }
+          LazyHStack(spacing: 8) {
+            ForEach(model.tabs) { tab in
+              tabButton(tab.id, state: tab.id == active ? model.currentSearchState : tab.state,
+                selected: tab.id == active)
+                .overlay(alignment: .trailing) {
+                  if tab.id != active && tab.id != beforeActive && tab.id != model.tabs.last?.id {
+                    Color(nsColor: .separatorColor).frame(width: 1, height: 14)
+                      .offset(x: 4).allowsHitTesting(false).accessibilityHidden(true)
+                  }
+                }
+            }
+          }.padding(.horizontal, 3)
         }.frame(height: 38).scrollIndicators(.hidden)
-          .onChange(of: active, initial: true) { _, id in
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
+            proxy.scrollTo(active)
+          }
+          .onChange(of: active) { _, id in
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { proxy.scrollTo(id) }
           }
       }
-      Button {
-        model.newQueryTab()
-      } label: {
-        Image(systemName: "plus").frame(width: FieldMetrics.labelHeight, height: FieldMetrics.labelHeight)
-      }
-      .everythingButtonStyle(shape: .circle).controlSize(.regular)
-      .accessibilityLabel("新建搜索标签页").help("新建搜索标签页（⌘T）")
+      InlineIconButton(symbol: "plus", size: 30) { model.newQueryTab() }
+        .font(.system(size: 13, weight: .medium))
+        .accessibilityLabel("新建搜索标签页").help("新建搜索标签页（⌘T）")
     }.font(BrandType.body).padding(.horizontal, 14).padding(.vertical, 2)
   }
 
   @ViewBuilder private func tabButton(_ id: UUID, state: SearchState, selected: Bool) -> some View {
     let title = state.query.isEmpty
       ? (FileCollection(rawValue: state.collectionID ?? "")?.title ?? "全部文件") : state.query
-    let tint = selected ? Color.accentColor.opacity(0.22) : nil
+    let tint = Color.accentColor.opacity(0.22)
     let controls = HStack(spacing: 0) {
       Button {
         if let i = model.tabs.firstIndex(where: { $0.id == id }) { model.selectQueryTab(i) }
@@ -102,26 +106,21 @@ struct QueryTabBar: View {
         }.padding(.leading, 11).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
           .contentShape(Rectangle())
       }.buttonStyle(.plain).help(title).accessibilityAddTraits(selected ? .isSelected : [])
-      Button {
+      InlineIconButton(symbol: "xmark", size: 26) {
         if let i = model.tabs.firstIndex(where: { $0.id == id }) { model.closeQueryTab(i) }
-      } label: {
-        Image(systemName: "xmark").font(.system(size: 10, weight: .medium))
-          .frame(width: 26, height: 26).contentShape(Rectangle())
-      }.buttonStyle(.borderless).buttonBorderShape(.circle)
+      }.font(.system(size: 10, weight: .medium))
         .accessibilityLabel("关闭「\(title)」").help("关闭「\(title)」")
     }.padding(.trailing, 3).frame(width: 158)
       .background {
-        if !useGlass {
+        if selected && !useGlass {
           Capsule().fill(Color(nsColor: .controlBackgroundColor))
-            .overlay { Capsule().fill(tint ?? .clear) }
-            .overlay {
-              Capsule().strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor),
-                lineWidth: selected ? 2 : 1)
-            }.allowsHitTesting(false)
+            .overlay { Capsule().fill(tint) }
+            .overlay { Capsule().strokeBorder(Color.accentColor, lineWidth: 2) }
+            .allowsHitTesting(false)
         }
       }
     if #available(macOS 26, *) {
-      controls.glassEffect(useGlass ? .regular.tint(tint).interactive() : .identity, in: .capsule)
+      controls.glassEffect(selected && useGlass ? .regular.tint(tint).interactive() : .identity, in: .capsule)
     } else {
       controls
     }

@@ -82,17 +82,11 @@ struct SidebarBrand: View {
     .padding(.trailing, 32)
     .overlay(alignment: .trailing) {
       if reminder.needsAttention {
-        Button(action: reminder.present) {
-          Image(systemName: "exclamationmark")
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(BrandType.accent)
-            .frame(width: 18, height: 18)
-        }
-        .everythingButtonStyle(shape: .circle).controlSize(.small)
-        .accessibilityLabel("完全磁盘访问权限提醒")
-        .accessibilityIdentifier("full-disk-access-reminder")
-        .help("查看完全磁盘访问权限说明")
-        .frame(width: 25, height: 25)
+        InlineIconButton(symbol: "exclamationmark.circle", size: 25, action: reminder.present)
+          .font(.system(size: 15, weight: .semibold)).foregroundStyle(BrandType.accent)
+          .accessibilityLabel("完全磁盘访问权限提醒")
+          .accessibilityIdentifier("full-disk-access-reminder")
+          .help("查看完全磁盘访问权限说明")
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,14 +132,9 @@ private struct SidebarRows: View {
         HStack {
           section("已存搜索")
           Spacer()
-          Button {
-            model.libraryOpen = true
-          } label: {
-            Image(systemName: "plus").font(.system(size: 12, weight: .medium))
-              .frame(width: 16, height: 16)
-          }
-          .everythingButtonStyle(shape: .circle).controlSize(.small)
-          .help("管理已存搜索").accessibilityLabel("管理已存搜索")
+          InlineIconButton(symbol: "plus") { model.libraryOpen = true }
+            .font(.system(size: 12, weight: .medium))
+            .help("管理已存搜索").accessibilityLabel("管理已存搜索")
         }.padding(.top, 14).padding(.trailing, 5)
         if model.library.saved.isEmpty {
           nav("保存当前搜索", "bookmark", active: false) { model.libraryOpen = true }
@@ -164,8 +153,8 @@ private struct SidebarRows: View {
             reduceMotion: reduceMotion)
         }.allowsHitTesting(false).accessibilityHidden(true)
       }
-      .padding(.horizontal, 11).padding(.bottom, 12)
-    }.scrollIndicators(.automatic)
+      .padding(.horizontal, 11).padding(.bottom, 6)
+    }.scrollIndicators(.automatic).padding(.bottom, 6)
   }
   private func section(_ text: String) -> some View {
     Text(text).font(BrandType.captionStrong).foregroundStyle(.secondary).padding(.horizontal, 11)
@@ -202,19 +191,19 @@ private struct SidebarIndexButton: View {
       model.settingsTab = "index"
       openSettings()
     } label: {
-      HStack(spacing: 8) {
+      HStack(spacing: 11) {
         Image(systemName: model.offlineCatalog ? "externaldrive" : "internaldrive")
-          .font(.system(size: 17)).foregroundStyle(.secondary)
+          .font(.system(size: 16)).frame(width: 19).foregroundStyle(.secondary)
         VStack(alignment: .leading, spacing: 3) {
-          Text(model.offlineCatalog ? "离线文件清单" : "索引设置").font(.callout.weight(.medium))
+          Text(model.offlineCatalog ? "离线文件清单" : "索引设置").font(.callout.weight(.medium)).lineLimit(1)
           Text("\(model.indexedCount.formatted()) 项").font(BrandType.caption).monospacedDigit()
             .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
         }
         Spacer(minLength: 0)
-        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-      }.padding(.vertical, 4).contentShape(Rectangle())
+        Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.tertiary)
+      }.padding(.horizontal, 11).padding(.vertical, 8).contentShape(Rectangle())
     }
-    .everythingButtonStyle(shape: .roundedRectangle(radius: 15))
+    .buttonStyle(.plain)
     .accessibilityLabel("索引设置").accessibilityValue("\(model.indexedCount.formatted()) 项")
     .help("调整索引目录和排除规则")
     .padding(.horizontal, 11).padding(.vertical, 9)
@@ -253,15 +242,9 @@ private struct WorkspaceHeader: View {
       Spacer()
       if isFiles {
         if model.fuzzySearch {
-          Button { model.fuzzySearch = false } label: {
-            HStack(spacing: 5) {
-              Text("模糊").font(BrandType.captionStrong)
-              Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
-            }.lineLimit(1).fixedSize().frame(minHeight: 18).contentShape(Rectangle())
-          }
-          .everythingButtonStyle().controlSize(.regular)
-          .accessibilityLabel("关闭模糊搜索")
-          .help("关闭模糊搜索（⌥⌘F）")
+          CriterionButton(text: "模糊") { model.fuzzySearch = false }
+            .fixedSize().accessibilityLabel("关闭模糊搜索")
+            .help("关闭模糊搜索（⌥⌘F）")
         }
         Button {
           model.advancedOpen = true
@@ -485,8 +468,8 @@ struct ContentView: View {
       Image(systemName: symbol).foregroundStyle(.orange)
       Text(text).font(BrandType.body).textSelection(.enabled)
       Spacer()
-      Button(action: dismiss) { Image(systemName: "xmark").frame(width: 16, height: 16) }
-        .everythingButtonStyle(shape: .circle).controlSize(.small)
+      InlineIconButton(symbol: "xmark", action: dismiss)
+        .font(.system(size: 11, weight: .medium))
         .accessibilityLabel("关闭提示").help("关闭提示")
     }.padding(.horizontal, 24).padding(.bottom, 8)
   }
@@ -662,23 +645,23 @@ private struct WorkspaceStatus: View {
       }
       Text(indexState)
       if !model.snapshotOnly {
-        Button {
+        InlineIconButton(symbol: model.scanning ? "xmark.circle" : "arrow.clockwise") {
           if model.scanning { cn_cancel_scan() } else { model.rescan() }
-        } label: {
-          Image(systemName: model.scanning ? "xmark" : "arrow.clockwise")
-            .font(.system(size: 12, weight: .medium)).frame(width: 16, height: 16)
         }
-        .everythingButtonStyle(shape: .circle).controlSize(.small)
+        .font(.system(size: 12, weight: .medium))
         .accessibilityLabel(model.scanning ? "取消扫描" : "重新扫描").help(
           model.scanning ? "取消扫描" : "重新扫描"
         ).disabled(model.loading)
-      }
-      if !model.snapshotOnly {
-        Button(model.localSearchAccess?.folders["Desktop"] == .permission ? "桌面未加入索引" : "搜索范围") {
+        Button {
           model.settingsTab = "privacy"
           openSettings()
-        }.everythingButtonStyle().controlSize(.small)
-          .foregroundStyle(.primary).help("查看本地文件的索引范围")
+        } label: {
+          HStack(spacing: 4) {
+            Text(model.localSearchAccess?.folders["Desktop"] == .permission ? "桌面未加入索引" : "搜索范围")
+            Image(systemName: "chevron.forward").font(.system(size: 9, weight: .medium))
+              .accessibilityHidden(true)
+          }.padding(.horizontal, 3).frame(minWidth: 64, minHeight: 24).contentShape(Rectangle())
+        }.buttonStyle(.borderless).help("查看本地文件的索引范围")
       }
       Spacer()
       if model.selectionCount > 0 && isFiles {

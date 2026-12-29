@@ -55,9 +55,17 @@ enum SearchHelp {
 struct SearchHelpView: View {
   var prefs: Preferences
   let useExample: (String) -> Void
+  var body: some View {
+    SyntaxGuide(entries: SearchHelp.entries + SearchHelp.shortcuts(prefs.shortcut?.label ?? "已关闭"),
+      useExample: useExample)
+  }
+}
+
+struct SyntaxGuide: View {
+  let entries: [SearchHelpEntry]
+  let useExample: (String) -> Void
   @ViewState private var filter = ""
   private var matches: [SearchHelpEntry] {
-    let entries = SearchHelp.entries + SearchHelp.shortcuts(prefs.shortcut?.label ?? "已关闭")
     if filter.isEmpty { return entries }
     return entries.filter {
       ($0.title + " " + $0.detail + " " + ($0.example ?? "")).localizedCaseInsensitiveContains(filter)
@@ -66,9 +74,9 @@ struct SearchHelpView: View {
   var body: some View {
     let results = matches
     VStack(alignment: .leading, spacing: 12) {
-      Text("搜索语法与快捷键").font(BrandType.panel)
-      TextField("查找语法、快捷键或示例", text: $filter)
-        .everythingFieldStyle().accessibilityLabel("查找语法、快捷键或示例")
+      let field = TextField("查找语法、快捷键或示例", text: $filter).accessibilityLabel("查找语法、快捷键或示例")
+      if #available(macOS 14, *) { field.everythingFieldStyle() }
+      else { field.textFieldStyle(.roundedBorder).controlSize(.large) }
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
           ForEach(results) { entry in
@@ -80,15 +88,13 @@ struct SearchHelpView: View {
                 HStack {
                   Text(example).font(BrandType.body).textSelection(.enabled)
                   Spacer()
-                  Button("拷贝") {
+                  InlineTextAction(title: "拷贝") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(example, forType: .string)
-                  }.everythingButtonStyle().fixedSize()
-                    .accessibilityLabel("拷贝「\(entry.title)」示例")
-                  Button("使用示例") { useExample(example) }
-                    .everythingButtonStyle().fixedSize()
+                  }.accessibilityLabel("拷贝「\(entry.title)」示例")
+                  InlineTextAction(title: "使用示例") { useExample(example) }
                     .accessibilityLabel("使用「\(entry.title)」示例")
-                }.controlSize(.small)
+                }
               }
             }
             Divider()
@@ -96,7 +102,11 @@ struct SearchHelpView: View {
         }.padding(.trailing, 8).padding(.vertical, 4)
       }.overlay {
         if results.isEmpty {
-          ContentUnavailableView("没有匹配的语法或快捷键", systemImage: "magnifyingglass")
+          if #available(macOS 14, *) {
+            ContentUnavailableView("没有匹配的语法或快捷键", systemImage: "magnifyingglass")
+          } else {
+            Label("没有匹配的语法或快捷键", systemImage: "magnifyingglass").foregroundStyle(.secondary)
+          }
         }
       }
     }.padding(20).frame(minWidth: 580, minHeight: 430)

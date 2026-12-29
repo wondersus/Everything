@@ -1,6 +1,5 @@
 import AppKit
 import CNative
-import Carbon
 import Darwin
 import SwiftUI
 
@@ -25,7 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var liveCheck: LiveCheck?
   var helpWindow: NSWindow?
   let shortcutManager = ActivationShortcutManager()
-  var handler: EventHandlerRef?
   var monitor: Any?
   var instanceLock: Int32 = -1
   override init() {
@@ -208,17 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.showWindow()
         self.model.restoreSearch(SearchState(query: example, directory: "", sensitive: self.model.sensitive))
       }.everythingTypography())
-      if #available(macOS 26, *) {
-        let backdrop = NSVisualEffectView()
-        backdrop.material = .popover
-        backdrop.blendingMode = .behindWindow
-        panel.contentView = backdrop
-        content.frame = backdrop.bounds
-        content.autoresizingMask = [.width, .height]
-        backdrop.addSubview(content)
-      } else {
-        panel.contentView = content
-      }
+      panel.contentView = content
       panel.center(); helpWindow = panel
     }
     helpWindow?.makeKeyAndOrderFront(nil)
@@ -236,18 +224,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if window.isVisible && NSApp.isActive { window.orderOut(nil) } else { showWindow() }
   }
   func registerShortcut() {
-    var type = EventTypeSpec(
-      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
-    InstallEventHandler(
-      GetApplicationEventTarget(),
-      { _, _, context in
-        guard let context = context else { return OSStatus(eventNotHandledErr) }
-        let delegate = Unmanaged<AppDelegate>.fromOpaque(context).takeUnretainedValue()
-        DispatchQueue.main.async {
-          if !delegate.model.recordingShortcut { delegate.toggleWindow() }
-        }
-        return noErr
-      }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
+    shortcutManager.listen { [weak self] in
+      guard let self, !self.model.recordingShortcut else { return }
+      self.toggleWindow()
+    }
     do { try shortcutManager.apply(model.prefs.shortcut) }
     catch { model.shortcutMessage = error.localizedDescription }
   }
@@ -310,7 +290,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillTerminate(_ notification: Notification) {
     if let monitor = monitor { NSEvent.removeMonitor(monitor) }
     try? shortcutManager.apply(nil)
-    if let handler = handler { RemoveEventHandler(handler) }
     if instanceLock >= 0 { Darwin.close(instanceLock) }
   }
 }

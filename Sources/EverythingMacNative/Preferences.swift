@@ -108,16 +108,7 @@ enum SavedSearchSort {
     ignores = v["ignores"] as? String ?? ignores
     includes = v["includes"] as? String ?? includes
     patterns = v["patterns"] as? String ?? patterns
-    if let enabled = v["shortcutEnabled"] as? Bool {
-      if enabled, let key = v["shortcutKey"] as? NSNumber,
-        let modifiers = v["shortcutModifiers"] as? NSNumber
-      {
-        let candidate = ActivationShortcut(key: key.uint32Value, modifiers: modifiers.uint32Value)
-        shortcut = candidate.isValid ? candidate : .standard
-      } else {
-        shortcut = enabled ? .standard : nil
-      }
-    }
+    if v["shortcutEnabled"] is Bool { shortcut = ActivationShortcut.configured(in: v) }
     theme = v["theme"] as? String ?? theme
     opaqueWorkspace = v["opaqueWorkspace"] as? Bool ?? false
     defaultFuzzy = v["defaultFuzzy"] as? Bool ?? false

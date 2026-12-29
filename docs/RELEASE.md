@@ -1,6 +1,23 @@
-# Everything 1.1.2
+# Everything 1.1.3
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.1.3 更轻的工作区（构建 59）
+
+- **在 macOS 12–13 上快速筛选。** 宽窗用侧栏，窄窗点标题。缩放窗口时保留查询、文件类型和多选。搜索框右侧可以筛选文件夹、切换模糊搜索或调整匹配条件。中文组字时让出占位提示，确认文字后再搜索。
+- **按自己的习惯使用经典窗口。** 按 ⌘, 调整外观、透明度、行距、结果列与全局唤起。按 ⌘/ 查看语法。大列表按可见范围取回数据，快速滚动后仍按文件身份操作。[宽窗](https://github.com/wondersus/Everything/blob/v1.1.3/docs/images/classic.png) · [窄窗](https://github.com/wondersus/Everything/blob/v1.1.3/docs/images/classic-compact.png)
+- **macOS 14–15 的控件。** 搜索栏圆形按钮保持等宽等高，高级搜索的文件夹按钮与输入框等高。
+
+- **在窄窗口里切换搜索。** 按 ⌘T 打开多个查询。收窄窗口时，当前标签和关闭键仍然可见。只有选中项保留高亮和勾选标记。
+- **把注意力留给文件。** 侧栏的「索引设置」、底部的刷新和搜索范围入口收起了常驻底板。整行仍可点，刷新和范围入口的点击高度一致。
+- **只处理选中的那一项。** 点条件标签移除一个筛选条件。书签右侧用「…」管理，历史记录右侧用「×」移除单条。按 ⌘/ 打开语法帮助，可直接拷贝或使用示例。
+- **升级。** 适用于 Apple Silicon 和 macOS 12 及以上版本。标签页、书签和历史面板属于 macOS 14 起的完整工作区，macOS 26 起使用原生 Liquid Glass。沿用现有索引、偏好和字体设置。公开版采用 ad-hoc 签名，未经 Apple 公证。若系统提示，请重新确认原有文件访问权限。
+
+[下载 Apple Silicon 安装盘](https://github.com/wondersus/Everything/releases/download/v1.1.3/Everything-1.1.3-arm64.dmg) · [安装与校验](RELEASE.md#安装字体和升级) · [使用手册](USER_GUIDE.md) · [实窗验收](VALIDATION.md#113-控件层级和窄窗)
+
+**English summary**
+
+On macOS 12–13, a new sidebar collapses into the title menu, keeping your search and selection. Toggle fuzzy matching with ⌥⌘F, open examples with ⌘/ and adjust appearance, columns and the global shortcut with ⌘,. On macOS 14 and later, the active search tab and its close button stay visible in narrow windows. Sidebar and status controls keep their click targets with less visual weight. Manage a bookmark, remove a single history entry or use an example from ⌘/ without losing your place. The app runs on Apple Silicon with macOS 12 or later. This build is ad-hoc signed and has not been notarized by Apple.
 
 ## 1.1.2 表单与菜单（构建 58）
 

@@ -9,8 +9,8 @@ struct SearchChrome: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   func body(content: Content) -> some View {
     content
-      .background { Capsule().fill(solid ? Color(nsColor: .textBackgroundColor) : .clear) }
-      .everythingSearchMaterial(opaque: solid)
+      .background { Capsule().fill(solid || contrast == .increased ? Color(nsColor: .textBackgroundColor) : .clear) }
+      .everythingSearchMaterial(opaque: solid || contrast == .increased)
       .overlay {
         ZStack {
           if solid || contrast == .increased {
@@ -22,6 +22,31 @@ struct SearchChrome: ViewModifier {
             .animation(reduceMotion || contrast == .increased ? nil : .easeOut(duration: 0.10), value: focused)
         }.allowsHitTesting(false).accessibilityHidden(true)
       }
+  }
+}
+
+@available(macOS 14, *)
+struct CriterionButton: View {
+  let text: String
+  let clear: () -> Void
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  var body: some View {
+    Button(action: clear) {
+      HStack(spacing: 6) {
+        Text(text).font(BrandType.caption).lineLimit(1)
+        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+          .accessibilityHidden(true)
+      }
+      .padding(.horizontal, 9).frame(minHeight: 24)
+      .background(.quaternary, in: Capsule())
+      .overlay {
+        if contrast == .increased {
+          Capsule().strokeBorder(.secondary, lineWidth: 1).allowsHitTesting(false)
+        }
+      }
+      .contentShape(Rectangle())
+    }.buttonStyle(.plain)
   }
 }
 
@@ -41,14 +66,8 @@ struct ActiveCriteria: View {
     }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
   }
   private func chip(_ text: String, clear: @escaping () -> Void) -> some View {
-    Button {
+    CriterionButton(text: text) {
       withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14), clear)
-    } label: {
-      HStack(spacing: 6) {
-        Text(text).lineLimit(1)
-        Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
-      }
-    }.font(BrandType.caption).everythingButtonStyle().controlSize(.small)
-      .help("移除条件")
+    }.accessibilityLabel("移除条件「\(text)」").help("移除条件")
   }
 }

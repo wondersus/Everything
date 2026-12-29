@@ -57,6 +57,8 @@ h2 { font-size: clamp(29px, 3.6vw, 52px); line-height: 1.15; letter-spacing: -.0
 .section-copy p { margin: 16px 0; }
 video { aspect-ratio: 1440 / 910; background: #292929; border-radius: 12px; }
 .details { padding: clamp(48px, 6vw, 88px) 0; border-bottom: 1px solid var(--rule); }
+.details > p { margin-top: 18px; }
+.details > p a { font-weight: 600; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: clamp(24px, 4vw, 60px); margin-top: 32px; }
 .pair img { aspect-ratio: 1016 / 458; border-radius: 10px; border: 1px solid var(--rule); }
 h3 { font-size: clamp(19px, 2vw, 28px); line-height: 1.32; letter-spacing: -.035em; }

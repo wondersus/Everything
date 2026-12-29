@@ -134,6 +134,28 @@ final class ResultCell: NSTableCellView {
     if !label.attributedStringValue.isEqual(to: value) { label.attributedStringValue = value }
   }
 
+  static func make(_ identifier: NSUserInterfaceItemIdentifier) -> ResultCell {
+    let cell = ResultCell()
+    cell.identifier = identifier
+    let label = NSTextField(labelWithString: "")
+    label.lineBreakMode = .byTruncatingMiddle
+    if identifier.rawValue != "Name" { label.textColor = .secondaryLabelColor }
+    if identifier.rawValue != "Name" && identifier.rawValue != "Path" {
+      // Numbers and dates align on their right edge, as in Finder.
+      label.alignment = .right
+    }
+    cell.addSubview(label)
+    cell.textField = label
+    cell.setLabelFont(BrandType.native(identifier.rawValue == "Name" ? 14 : 13))
+    if identifier.rawValue == "Name" {
+      let image = NSImageView()
+      image.setAccessibilityElement(false)
+      cell.addSubview(image)
+      cell.imageView = image
+    }
+    return cell
+  }
+
   func setLabelFont(_ font: NSFont) {
     guard let label = textField else { return }
     label.font = font
@@ -557,7 +579,7 @@ struct ResultsTable: NSViewRepresentable {
       let column = tableColumn!.identifier
       let cell =
         (tableView.makeView(withIdentifier: column, owner: self) as? ResultCell)
-        ?? makeCell(column)
+        ?? ResultCell.make(column)
       configure(cell, column: column, row: row)
       return cell
     }
@@ -611,27 +633,6 @@ struct ResultsTable: NSViewRepresentable {
       formatter.timeStyle = .short
       return formatter
     }()
-    private func makeCell(_ identifier: NSUserInterfaceItemIdentifier) -> ResultCell {
-      let cell = ResultCell()
-      cell.identifier = identifier
-      let label = NSTextField(labelWithString: "")
-      label.lineBreakMode = .byTruncatingMiddle
-      if identifier.rawValue != "Name" { label.textColor = .secondaryLabelColor }
-      if identifier.rawValue != "Name" && identifier.rawValue != "Path" {
-        // Numbers and dates align on their right edge, as in Finder.
-        label.alignment = .right
-      }
-      cell.addSubview(label)
-      cell.textField = label
-      cell.setLabelFont(BrandType.native(identifier.rawValue == "Name" ? 14 : 13))
-      if identifier.rawValue == "Name" {
-        let image = NSImageView()
-        image.setAccessibilityElement(false)
-        cell.addSubview(image)
-        cell.imageView = image
-      }
-      return cell
-    }
     private func icon(_ row: Row, cell: ResultCell) {
       let ready = icons.image(row, offline: model.offlineCatalog) { [weak self] in self?.iconLoaded() }
       cell.awaitingIcon = ready == nil

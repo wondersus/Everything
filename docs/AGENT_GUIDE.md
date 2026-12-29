@@ -1,6 +1,6 @@
 # Everything AI 开发指南
 
-面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.1.2` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.1.2 正式版](https://github.com/wondersus/Everything/releases/tag/v1.1.2)
+面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.1.3` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.1.3 正式版](https://github.com/wondersus/Everything/releases/tag/v1.1.3)
 
 第一次接手按本页构建。需要追踪算法、权限、窗口、跨语言接口、文件动作、优化依据或发行流程，打开[七章开发手册](handbook/README.md)。[任务索引](handbook/routes.json) 可按标识直接读取源码和验收入口。[十行示例](handbook/example.efu) 支持离线复现路径、排序与缺值问题。
 
@@ -87,6 +87,10 @@ PY
 
 要诊断正常启动、保存、退出或本机套接字，优先使用 `python3 Tests/live_profile.py "$app"`。它创建独立配置和扫描根，跑完自动退出。做手动试验前给测试配置写明合成目录的 `root`，再用 `open -n "$app" --args --profile <配置目录>` 启动。查询该实例时使用同一目录作为 `EVERYTHING_PROFILE`，然后运行 `"$wx" live <查询>`。空白生产配置的默认扫描根是 `/`，所以只换配置目录还不足以约束扫描范围。
 
+### 验证经典窗口
+
+先用 `--classic-ui --profile "$lab/classic-profile" --index "$lab/folders.db"` 检查真实交互，使用合成索引。隔离配置不会抢占日常的全局快捷键。自动检查可沿用 `scripts/verify.sh` 的 `--classic-check` 入口。若需复核缩放、空状态、组字与远距离翻页，在 macOS 14 及以上传入 `--classic-check "$lab/classic.json" --classic-screens "$lab/classic-shots"`，同时指定 `--index`。用包含 `Coding`、`coding-draft`、`older-coding` 三个文件夹、`海岸田野笔记.md` 和超过 1,024 项的本地文件夹快照。检查目录中的明暗、组字、空态、窄窗、还原、模糊与帮助图，并确认 JSON 的 `error` 为空。使用台前调度时让测试窗口保持前台。兼容分支实窗验证和目标系统实机验证需分别报告。
+
 ### 只有 Linux 环境时
 
 先装好 `rust-toolchain.toml` 指定的工具链，再运行仓库 CI 的可移植检查。把原生构建、窗口、TCC 权限与打包结果报告为待在 macOS 上验证。
@@ -102,7 +106,7 @@ Swift 文件短名均位于 [Sources/EverythingMacNative](../Sources/EverythingM
 
 | 要改什么 | 先看哪里 | 从哪里验收 |
 | --- | --- | --- |
-| 冷启动、打开即输入、窗口重开、全局快捷键 | `App.swift`、`AppWindows.swift`、`ActivationShortcut.swift`、`SystemIntegration.swift`、`ClassicApplication.swift` | Finder 或 `open` 冷启动，直接键入，关闭窗口后重新打开，检查设置窗口和快捷键 |
+| 冷启动、打开即输入、窗口重开、全局快捷键 | `App.swift`、`AppWindows.swift`、`ActivationShortcut.swift`、`SystemIntegration.swift`、`ClassicApplication.swift`、`ClassicWorkspace.swift` | Finder 或 `open` 冷启动，直接键入，关闭窗口后重新打开，检查设置窗口和快捷键 |
 | 搜索框、中文输入、材质、侧栏、详情、设置 | `SearchField.swift`、`SearchHeaderStyle.swift`、`NativeStyles.swift`、`WorkspaceView.swift`、`SidebarSelection.swift`、`Preferences.swift`、`Typography.swift` | `WorkspaceCheck.swift`、`SearchInkCheck.swift`、`SidebarMotionCheck.swift` 和下文界面验收 |
 | 搜索语法、相关性、目录查询、范围与高亮 | [语法 crate](../engine/everything-mac-syntax)、[`cache.rs`](../engine/search-cache/src/cache.rs)、[`query.rs`](../engine/search-cache/src/query.rs)、[`sort_index.rs`](../engine/search-cache/src/sort_index.rs)、[`sort.rs`](../bridge/src/sort.rs)、`SearchTools.swift` | 先用 `wx search` 对照同一快照或 EFU 的数量、全路径、顺序和缺值，再复测所涉及的入口 |
 | 分页、排序、元数据、选区、结果区状态 | `Engine.swift`、`LiveModel.swift`、`RowMetadata.swift`、`ResultsTable.swift`、`DisplayPath.swift` | 快速输入和退格、查询切换时滚动、上下键、同名项实时改名后操作原选区 |

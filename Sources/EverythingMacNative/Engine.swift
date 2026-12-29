@@ -286,9 +286,7 @@ struct Sample: Codable {
     set { setMatchFlag(SearchState.fuzzy, enabled: newValue) }
   }
   func setMatchFlag(_ bit: UInt8, enabled: Bool) {
-    let exclusive: UInt8 = 1 | 2 | 4 // whole path, whole word, regex
-    let remove = bit == SearchState.fuzzy ? exclusive : (bit & exclusive != 0 ? SearchState.fuzzy : 0)
-    matchFlags = enabled ? (matchFlags & ~remove) | bit : matchFlags & ~bit
+    matchFlags = SearchState.setting(bit, enabled: enabled, in: matchFlags)
   }
   var hasCriteria: Bool {
     sensitive || matchFlags & ~SearchState.fuzzy != 0 || !directory.isEmpty

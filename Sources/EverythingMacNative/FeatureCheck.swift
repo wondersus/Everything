@@ -802,9 +802,22 @@ final class FeatureCheck {
     try model.library.save(name: "Report preset", state: state)
     window.setContentSize(NSSize(width: 800, height: 600))
     try await render(window, suffix: "results")
+    try await checkIndexControls(in: temp)
+    let recent = SearchState(query: "report", directory: "", sensitive: false)
+    model.library.record(recent)
     model.libraryOpen = true
-    try await Task.sleep(nanoseconds: 300_000_000)
-    if let popover = window.childWindows?.first { try await render(popover, suffix: "library") }
+    let remove = "从历史中移除「\(recent.detail)」"
+    try await waitFor {
+      self.window.childWindows?.contains { WorkspaceCheck.frame(.button, remove, in: $0) != nil } == true
+    }
+    guard let popover = window.childWindows?.first(where: { WorkspaceCheck.frame(.button, remove, in: $0) != nil }),
+      let saved = model.library.saved.last else { throw messageError("未显示书签和搜索记录") }
+    try await render(popover, suffix: "library")
+    guard let menu = frames("bookmark-menu-\(saved.id)", in: popover).first,
+      let deletion = WorkspaceCheck.frame(.button, remove, in: popover)
+    else { throw messageError("书签或历史记录缺少行内操作") }
+    try check([menu, deletion].allSatisfy { $0.width >= 24 && $0.height >= 24 && popover.frame.contains($0) }
+      && abs(menu.midX - deletion.midX) <= 1, "Bookmark menus and history removal share a visible hit column")
     model.libraryOpen = false
     model.matchOptionsOpen = true
     try await waitFor { self.window.childWindows?.contains(where: {
@@ -878,7 +891,14 @@ final class FeatureCheck {
     delegate.showSearchHelp()
     try await Task.sleep(nanoseconds: 300_000_000)
     try check(delegate.helpWindow?.isVisible == true, "Search help opens in a native window")
-    if let help = delegate.helpWindow { try await render(help, suffix: "help") }
+    if let help = delegate.helpWindow {
+      try await render(help, suffix: "help")
+      guard let copy = WorkspaceCheck.frame(.button, "拷贝「按名称查找」示例", in: help),
+        let use = WorkspaceCheck.frame(.button, "使用「按名称查找」示例", in: help)
+      else { throw messageError("帮助示例缺少行内操作") }
+      try check(copy.height >= 24 && abs(copy.height - use.height) <= 1 && abs(copy.midY - use.midY) <= 1
+        && use.minX - copy.maxX >= 6, "Copy and use example retain separate aligned click targets")
+    }
     delegate.helpWindow?.orderOut(nil)
     delegate.showWindow()
     window.performClose(nil)
@@ -888,6 +908,7 @@ final class FeatureCheck {
     window.miniaturize(nil)
     delegate.showWindow()
     try check(!window.isMiniaturized && window.isVisible, "Activation restores a minimized search window")
+    try await waitFor { NSApp.isActive && self.window.isKeyWindow }
     delegate.toggleWindow()
     try check(!window.isVisible, "Activation shortcut hides the visible search window")
     delegate.toggleWindow()
@@ -971,6 +992,43 @@ final class FeatureCheck {
       }
     }
     try check(settings.isVisible, "Native Settings toolbar switches all four panes at a stable window size")
+  }
+
+  private func checkIndexControls(in directory: URL) async throws {
+    // Snapshot mode omits both status actions. Keep the live layout on the disposable fixture.
+    let root = model.prefs.root, checkpoint = model.checkpointPath
+    let access = model.localSearchAccess, count = model.indexedCount
+    let snapshot = model.snapshotOnly, live = model.live
+    let sidebar = model.sidebarVisibility
+    defer {
+      model.sidebarVisibility = sidebar
+      model.snapshotOnly = snapshot
+      model.live = live
+      model.prefs.root = root
+      model.checkpointPath = checkpoint
+      model.localSearchAccess = access
+      model.indexedCount = count
+    }
+    model.prefs.root = model.root
+    model.checkpointPath = directory.appendingPathComponent("footer.db").path
+    model.sidebarVisibility = .all
+    model.snapshotOnly = false
+    model.live = true
+    model.indexedCount = 1_234_567
+    for missing in [true, false] {
+      let title = missing ? "桌面未加入索引" : "搜索范围"
+      model.localSearchAccess = .init(mode: .available, folders: ["Desktop": missing ? .permission : .available])
+      try await waitFor { WorkspaceCheck.frame(.button, title, in: self.window) != nil }
+      try await render(window, suffix: missing ? "footer-missing" : "footer")
+      guard let row = WorkspaceCheck.frame(.button, "索引设置", in: window),
+        let refresh = WorkspaceCheck.frame(.button, "重新扫描", in: window),
+        let scope = WorkspaceCheck.frame(.button, title, in: window)
+      else { throw messageError("未找到索引设置或状态栏按钮") }
+      try check(row.width >= 140 && row.height >= 40 && refresh.width >= 24 && refresh.height >= 24
+        && scope.width >= 64 && scope.height >= 24 && refresh.maxX < scope.minX
+        && abs(refresh.midY - scope.midY) <= 1,
+        "Index row and inline status actions retain separate hit areas with \(title)")
+    }
   }
 
   private func frames(_ id: String, in value: Any) -> [CGRect] {

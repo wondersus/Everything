@@ -4,6 +4,16 @@ import SwiftUI
 
 struct SearchState: Codable, Equatable, Hashable {
   static let fuzzy = UInt8(CN_MATCH_FUZZY)
+  static func quoted(_ s: String) -> String {
+    "\""
+      + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+      + "\""
+  }
+  static func setting(_ bit: UInt8, enabled: Bool, in flags: UInt8) -> UInt8 {
+    let exclusive: UInt8 = 1 | 2 | 4 // whole path, whole word, regex
+    let remove = bit == fuzzy ? exclusive : (bit & exclusive != 0 ? fuzzy : 0)
+    return enabled ? (flags & ~remove) | bit : flags & ~bit
+  }
   static func initial(fuzzy enabled: Bool) -> Self {
     Self(query: "", directory: "", sensitive: false, flags: enabled ? fuzzy : nil)
   }
@@ -297,7 +307,7 @@ struct SearchLibraryView: View {
           ) { item in
             HStack {
               entry(item.alias.map { item.name + " · " + $0 + ":" } ?? item.name, state: item.state)
-              Menu {
+              Menu("管理书签「\(item.name)」", systemImage: "ellipsis") {
                 Button("重命名…") {
                   editID = item.id
                   alias = item.alias ?? ""
@@ -312,10 +322,10 @@ struct SearchLibraryView: View {
                   } catch { self.error = error.localizedDescription }
                 }
                 Button("删除", role: .destructive) { library.deleteSaved(item.id) }
-              } label: {
-                Image(systemName: "ellipsis").frame(width: 18, height: 18)
-              }.everythingIconMenuStyle().disabled(editing)
-                .accessibilityLabel("管理书签「\(item.name)」").help("管理书签")
+              }.labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .frame(width: 24, height: 24).contentShape(Rectangle())
+                .accessibilityIdentifier("bookmark-menu-\(item.id)")
+                .disabled(editing).help("管理书签「\(item.name)」")
             }
           }
           Divider()
@@ -323,7 +333,7 @@ struct SearchLibraryView: View {
             Text("最近搜索").font(BrandType.heading)
             Spacer()
             Button("清空历史", role: .destructive) { library.clearHistory() }
-              .everythingButtonStyle().controlSize(.small).disabled(library.recent.isEmpty)
+              .everythingButtonStyle().disabled(library.recent.isEmpty)
           }
           ForEach(
             library.recent.filter {
@@ -334,11 +344,8 @@ struct SearchLibraryView: View {
               entry(
                 item.state.query.isEmpty ? item.state.directory : item.state.query,
                 state: item.state)
-              Button {
-                library.deleteRecent(item.id)
-              } label: {
-                Image(systemName: "xmark").font(.caption).frame(width: 18, height: 18)
-              }.everythingButtonStyle(shape: .circle).controlSize(.small)
+              InlineIconButton(symbol: "xmark") { library.deleteRecent(item.id) }
+                .font(.system(size: 11, weight: .medium))
                 .help("从历史中移除").accessibilityLabel("从历史中移除「\(item.state.detail)」")
             }
           }
@@ -352,8 +359,10 @@ struct SearchLibraryView: View {
     } label: {
       VStack(alignment: .leading, spacing: 2) {
         Text(title).lineLimit(1)
-        Text(state.detail).font(BrandType.caption).foregroundColor(.secondary).lineLimit(2)
-      }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        if state.detail != title {
+          Text(state.detail).font(BrandType.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+      }.frame(maxWidth: .infinity, minHeight: 26, alignment: .leading).contentShape(Rectangle())
     }.buttonStyle(.plain).help(state.detail)
   }
 }
