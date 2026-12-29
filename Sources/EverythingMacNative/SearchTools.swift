@@ -89,11 +89,7 @@ extension Model {
       directory = Self.quoted(url.path)
     }
   }
-  static func quoted(_ s: String) -> String {
-    "\""
-      + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-      + "\""
-  }
+  static func quoted(_ s: String) -> String { SearchState.quoted(s) }
 }
 
 @available(macOS 14, *)

@@ -56,6 +56,21 @@ final class QueryTextField: NSTextField {
 
 /// One coordinate space owns the icon, native editor and trailing action in every input state.
 final class QueryInputView: NSView {
+  static let height: CGFloat = 40
+  var drawSearchBackground = false
+  override func draw(_ dirtyRect: NSRect) {
+    guard drawSearchBackground else { return }
+    let focused = window?.isKeyWindow == true && editor.currentEditor() != nil
+    let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    let width: CGFloat = focused ? (contrast ? 3 : 2) : 1
+    let path = NSBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2),
+      xRadius: bounds.height / 2, yRadius: bounds.height / 2)
+    NSColor.textBackgroundColor.setFill()
+    path.fill()
+    path.lineWidth = width
+    (focused ? NSColor.keyboardFocusIndicatorColor : (contrast ? .labelColor : .separatorColor)).setStroke()
+    path.stroke()
+  }
   let icon = NSImageView()
   let editor = QueryTextField()
   let prompt = NSTextField(labelWithString: "")
@@ -148,7 +163,7 @@ final class QueryInputView: NSView {
 
 @available(macOS 14, *)
 struct SearchField: NSViewRepresentable {
-  static let height: CGFloat = 40
+  static let height = QueryInputView.height
 
   @Binding var text: String
   let placeholder: String

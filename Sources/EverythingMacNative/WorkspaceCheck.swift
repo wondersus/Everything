@@ -209,17 +209,17 @@ enum WorkspaceCheck {
         table.layoutSubtreeIfNeeded()
         let both = IndexSet(integersIn: 0..<2)
         let point = table.convert(NSPoint(x: table.bounds.midX, y: table.rect(ofRow: 1).midY), to: nil)
-        guard let click = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+        guard let contextClick = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
           context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
-          let menu = table.menu(for: click),
+          let menu = table.menu(for: contextClick),
           table.selectedRowIndexes == IndexSet(integer: 1),
           menu.items.contains(where: { $0.representedObject as? String == "copy" }) else {
           throw messageError("右键未定位到所点结果")
         }
         table.selectRowIndexes(both, byExtendingSelection: false)
         try await wait { model.selectionCount == 2 && !model.selectionLoading }
-        guard table.menu(for: click) != nil, table.selectedRowIndexes == both,
+        guard table.menu(for: contextClick) != nil, table.selectedRowIndexes == both,
           table.canDragRows(with: both, at: table.convert(point, from: nil)),
           both.allSatisfy({ index in
             let item = table.dataSource?.tableView?(table, pasteboardWriterForRow: index) as? NSURL
@@ -452,6 +452,20 @@ enum WorkspaceCheck {
         model.travel(backward: false)
         try await wait { model.query == "海岸" && model.total == 1 }
         checked.append("Independent query tabs, close, back and forward")
+        for query in ["pic:", "ext:swift", "report"] {
+          model.newQueryTab()
+          input(query)
+        }
+        try await wait { !model.searching && frame(.button, "关闭「report」", in: window) != nil }
+        window.setContentSize(.init(width: 760, height: 560))
+        try await capture(window, output, "tabs-compact")
+        guard let close = frame(.button, "关闭「report」", in: window),
+          let plus = frame(.button, "新建搜索标签页", in: window),
+          window.frame.contains(close), close.maxX <= plus.minX, close.width >= 24, close.height >= 24
+        else { throw messageError("收窄窗口后末个标签页的关闭按钮被遮挡") }
+        try click(at: window.convertPoint(fromScreen: CGPoint(x: close.midX, y: close.midY)))
+        try await wait { model.tabs.count == 3 && model.query == "ext:swift" }
+        checked.append("The active tab remains visible and closes independently after narrowing the window")
         let probe = SelectionLayerView(frame: NSRect(x: 0, y: 0, width: 100, height: 80))
         window.contentView?.addSubview(probe)
         let start = CGRect(x: 0.25, y: 0.25, width: 90.5, height: 30)
@@ -637,12 +651,26 @@ enum WorkspaceCheck {
     // AppKit may run a nested loop while the Swift engine closes. End the actor task first.
     Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in NSApp.terminate(nil) }
   }
-  private static func wait(_ test: () -> Bool) async throws {
+  static func wait(_ test: () -> Bool) async throws {
     for _ in 0..<250 {
       if test() { return }
       try await Task.sleep(for: .milliseconds(40))
     }
     throw messageError("UI condition timed out")
+  }
+  // Stage Manager can return a tilted thumbnail while the app changes stages.
+  @available(macOS 14.4, *)
+  private static func fullSizeFilter(for window: NSWindow) async throws -> SCContentFilter {
+    for _ in 0..<20 {
+      let content = try await SCShareableContent.currentProcess
+      if let owned = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) {
+        let filter = SCContentFilter(desktopIndependentWindow: owned)
+        if filter.contentRect.width >= window.frame.width - 2,
+          filter.contentRect.height >= window.frame.height - 2 { return filter }
+      }
+      try await Task.sleep(for: .milliseconds(150))
+    }
+    throw messageError("未取得完整窗口，请保持测试窗口位于当前台前调度组")
   }
   static func capture(_ window: NSWindow, _ folder: URL, _ name: String, settleMS: Int = 460) async throws {
     window.contentView?.layoutSubtreeIfNeeded()
@@ -657,13 +685,7 @@ enum WorkspaceCheck {
       try png.write(to: output)
       return
     }
-    let content = try await SCShareableContent.currentProcess
-    guard
-      let owned = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) })
-    else {
-      throw messageError("找不到当前应用的可截图窗口")
-    }
-    let filter = SCContentFilter(desktopIndependentWindow: owned)
+    let filter = try await fullSizeFilter(for: window)
     let config = SCStreamConfiguration()
     config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
     config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))

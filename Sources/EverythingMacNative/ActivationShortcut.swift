@@ -12,6 +12,15 @@ struct ActivationShortcut: Codable, Equatable {
       && modifiers & UInt32(cmdKey | controlKey | optionKey) != 0
       && modifiers & ~UInt32(cmdKey | controlKey | optionKey | shiftKey) == 0
   }
+  static func configured(in values: [String: Any]) -> ActivationShortcut? {
+    guard values["shortcutEnabled"] as? Bool != false else { return nil }
+    if let key = values["shortcutKey"] as? NSNumber, let modifiers = values["shortcutModifiers"] as? NSNumber {
+      let shortcut = Self(key: key.uint32Value, modifiers: modifiers.uint32Value)
+      if shortcut.isValid { return shortcut }
+    }
+    return .standard
+  }
+
   static func from(_ event: NSEvent) -> ActivationShortcut {
     let flags = event.modifierFlags
     var modifiers: UInt32 = 0
@@ -60,6 +69,8 @@ struct ActivationShortcut: Codable, Equatable {
 final class ActivationShortcutManager {
   typealias Register = (ActivationShortcut) throws -> EventHotKeyRef
   private var reference: EventHotKeyRef?
+  private var handler: EventHandlerRef?
+  private var onRelease: (() -> Void)?
   private(set) var current: ActivationShortcut?
   private let register: Register
   private let unregister: (EventHotKeyRef) -> Void
@@ -80,6 +91,18 @@ final class ActivationShortcutManager {
     self.register = register
     self.unregister = unregister
   }
+  func listen(_ action: @escaping () -> Void) {
+    onRelease = action
+    guard handler == nil else { return }
+    var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
+    InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
+      guard let context else { return OSStatus(eventNotHandledErr) }
+      let manager = Unmanaged<ActivationShortcutManager>.fromOpaque(context).takeUnretainedValue()
+      DispatchQueue.main.async { [weak manager] in manager?.onRelease?() }
+      return noErr
+    }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
+  }
+
   func apply(_ shortcut: ActivationShortcut?, saving save: () throws -> Void = {}) throws {
     if shortcut == current { return try save() }
     if let shortcut = shortcut, !shortcut.isValid {
@@ -94,7 +117,10 @@ final class ActivationShortcutManager {
     reference = next
     current = shortcut
   }
-  deinit { if let reference = reference { unregister(reference) } }
+  deinit {
+    if let reference { unregister(reference) }
+    if let handler { RemoveEventHandler(handler) }
+  }
 }
 
 @available(macOS 14, *)

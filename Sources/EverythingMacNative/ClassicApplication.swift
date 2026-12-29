@@ -6,13 +6,35 @@ import UniformTypeIdentifiers
 
 /// The AppKit window for macOS before SwiftUI Observation. Engine ownership,
 /// cancellation, snapshots and profile paths are shared with the newer window.
-final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDelegate,
+final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSWindowDelegate,
   NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation, NSDraggingSource, NSMenuDelegate
 {
   private let engine = Engine()
-  private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 850, height: 530),
-    styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-  private let field = NSSearchField()
+  private let shortcutManager = ActivationShortcutManager()
+  private var canRegisterShortcut: Bool {
+    checkOutput == nil && AppProfile.argument("--index") == nil && AppProfile.argument("--profile") == nil
+      && ProcessInfo.processInfo.environment["EVERYTHING_PROFILE"] == nil
+      && ProcessInfo.processInfo.environment["WANXUN_PROFILE"] == nil
+  }
+  private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1020, height: 610),
+    styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+  private let workspace = ClassicWorkspace(frame: NSRect(x: 0, y: 0, width: 1020, height: 610))
+  private var field: QueryTextField { workspace.input.editor }
+  private var status: NSTextField { workspace.status }
+  private var privacy: NSButton { workspace.privacy }
+  private var retryScan: NSButton { workspace.retry }
+  private var folders: NSButton { workspace.folder }
+  private var fuzzy: NSButton { workspace.fuzzy }
+  private var accessWarning: NSButton { workspace.warning }
+  private var collection: FileCollection = .all
+  private var criteria = SearchState.initial(fuzzy: false)
+  private var displayedSensitive = false
+  private var root = "/"
+  private var helpWindow: NSWindow?
+  private var lastTime: Double?
+  private var flags: UInt8 { criteria.flags ?? 0 }
+  private var hasCriteria: Bool { criteria.sensitive || flags != 0 || !criteria.directory.isEmpty }
+  private var canReset: Bool { hasCriteria || collection != .all || !criteria.query.isEmpty }
   private let table = ResultsView()
   private let actions = ClassicFileActions()
   private let icons = FileIcons()
@@ -39,13 +61,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     dates.dateStyle = .short
     return dates
   }()
-  private let status = NSTextField(labelWithString: "正在准备搜索…")
-  private let retryScan = NSButton(title: "重新扫描", target: nil, action: nil)
-  private let privacy = NSButton(title: "搜索范围…", target: nil, action: nil)
-  private let folders = NSButton(title: "文件夹", target: nil, action: nil)
-  private let fuzzy = NSButton(title: "模糊搜索", target: nil, action: nil)
   private let accessReminder = FullDiskAccessReminder()
-  private let accessWarning = NSButton()
   private var accessObservation: AnyCancellable?
   private var waitingForGrant = false { didSet { privacy.isEnabled = !busy && !waitingForGrant } }
   private var timer: Timer?
@@ -65,6 +81,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private var total = 0
   private var pages: [Int: [Row]] = [:]
   private var pending: Set<Int> = []
+  private var viewportScheduled = false
   private var searchWork: DispatchWorkItem?
   private var checkOutput: String? { AppProfile.argument("--classic-check") }
   private var sortKey: String { SavedSearchSort.key(in: preferences) }
@@ -82,7 +99,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     buildWindow()
     buildMenu()
     window.center()
-    showWindow()
+    if checkOutput == nil { window.setFrameAutosaveName("EverythingClassicWindow") }
     do {
       if checkOutput == nil {
         try FileManager.default.createDirectory(atPath: AppProfile.directory, withIntermediateDirectories: true)
@@ -104,11 +121,22 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
         hidden = readDictionary(URL(fileURLWithPath: AppProfile.directory + "/search-library.json"))?["omitted"] as? [String] ?? []
       }
     } catch {
+      showWindow()
       status.stringValue = error.localizedDescription
       return
     }
-    fuzzy.state = preferences["defaultFuzzy"] as? Bool == true ? .on : .off
-    updateSearchPrompt()
+    criteria = .initial(fuzzy: preferences["defaultFuzzy"] as? Bool == true)
+    updateControls()
+    applyDisplayPreferences()
+    if canRegisterShortcut {
+      shortcutManager.listen { [weak self] in
+        guard let self, !self.quitting, self.window.attachedSheet == nil else { return }
+        if self.window.isKeyWindow { self.window.orderOut(nil) } else { self.showWindow() }
+      }
+      do { try shortcutManager.apply(ActivationShortcut.configured(in: preferences)) }
+      catch { workspace.display.toolTip = "全局快捷键已被占用，可在显示与搜索设置中重试" }
+    }
+    showWindow()
     let grants = checkOutput == nil ? PersonalFolderAccess.confirmedMask() : 0
     engine.configureLocalSearch(checkOutput == nil && (preferences["localSearchEnabled"] as? Bool ?? true), granted: grants) {
       [weak self] _ in
@@ -131,7 +159,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
         .first(where: { $0.name == "q" || $0.name == "query" })?.value,
         url.scheme == "everything" || url.scheme == "wanxun"
       {
-        field.stringValue = query
+        setQuery(query)
         submit()
       } else if url.isFileURL && url.pathExtension.lowercased() == "efu" && ready {
         openIndex(url.path, readOnly: true)
@@ -156,89 +184,52 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    try? shortcutManager.apply(nil)
     if lock >= 0 { Darwin.close(lock) }
   }
 
   @MainActor private func buildWindow() {
     window.title = "Everything"
-    window.minSize = NSSize(width: 480, height: 320)
+    window.contentMinSize = NSSize(width: 480, height: 320)
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
-    field.controlSize = .large
-    field.font = BrandType.native(15)
+    window.delegate = self
     field.delegate = self
-    field.sendsWholeSearchString = true
-    field.setAccessibilityLabel("搜索文件")
-    field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    field.widthAnchor.constraint(greaterThanOrEqualToConstant: 116).isActive = true
-    for (button, symbol) in [(folders, "folder"), (fuzzy, "text.magnifyingglass")] {
-      button.setButtonType(.pushOnPushOff)
-      button.controlSize = .large
-      button.bezelStyle = .rounded
-      button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-      button.imagePosition = .imageLeading
+    for (button, selector) in [
+      (workspace.input.clear, #selector(clearQuery)), (folders, #selector(folderPressed)),
+      (fuzzy, #selector(fuzzyChanged)), (workspace.options, #selector(showOptions(_:))),
+      (workspace.title, #selector(showCategories(_:))), (workspace.display, #selector(showDisplay(_:))),
+      (workspace.helpButton, #selector(showHelpWindow)), (workspace.emptyAction, #selector(resetSearch)),
+      (accessWarning, #selector(showAccessReminder)), (privacy, #selector(showPrivacy)),
+      (retryScan, #selector(rescan)),
+    ] {
       button.target = self
+      button.action = selector
     }
-    folders.action = #selector(searchNow)
-    folders.toolTip = "仅显示文件夹"
-    folders.setAccessibilityLabel("仅显示文件夹")
-    fuzzy.action = #selector(fuzzyChanged)
-    fuzzy.setAccessibilityLabel("模糊搜索")
-    fuzzy.toolTip = "按顺序匹配文件名，例如「海记」可找到「海岸笔记」（⌥⌘F）"
-    let brand = NSImageView()
-    brand.image = Bundle.main.image(forResource: "Brand-64") ?? NSApp.applicationIconImage
-    brand.imageScaling = .scaleProportionallyUpOrDown
-    brand.setAccessibilityLabel("Everything")
-    accessWarning.image = NSImage(systemSymbolName: "exclamationmark.circle", accessibilityDescription: nil)
-    accessWarning.imagePosition = .imageOnly
-    accessWarning.isBordered = false
-    accessWarning.contentTintColor = NSColor(BrandType.accent)
-    accessWarning.toolTip = "完全磁盘访问权限提醒"
-    accessWarning.setAccessibilityLabel("完全磁盘访问权限提醒")
-    accessWarning.setAccessibilityIdentifier("full-disk-access-reminder")
-    accessWarning.target = self
-    accessWarning.action = #selector(showAccessReminder)
-    let brandGroup = NSStackView(views: [brand, accessWarning])
-    brandGroup.alignment = .centerY
-    brandGroup.spacing = 0
-    brandGroup.detachesHiddenViews = false
-    NSLayoutConstraint.activate([
-      brand.widthAnchor.constraint(equalToConstant: 36), brand.heightAnchor.constraint(equalToConstant: 36),
-      accessWarning.widthAnchor.constraint(equalToConstant: 22), accessWarning.heightAnchor.constraint(equalToConstant: 26)
-    ])
+    workspace.sidebar.choose = { [weak self] item in
+      guard let self else { return }
+      self.selectCollection(item)
+      if NSApp.currentEvent?.type == .leftMouseDown || NSApp.currentEvent?.type == .leftMouseUp {
+        self.window.makeFirstResponder(self.field)
+      }
+    }
     accessObservation = accessReminder.$needsAttention.sink { [weak self] needed in
       self?.accessWarning.isHidden = !needed
     }
-    let toolbar = NSStackView(views: [brandGroup, field, folders, fuzzy])
-    toolbar.alignment = .centerY
-    toolbar.distribution = .fill
-    toolbar.spacing = 10
-    toolbar.setCustomSpacing(6, after: folders)
-    let header = NSVisualEffectView()
-    header.material = .headerView
-    header.blendingMode = .behindWindow
-    header.state = .followsWindowActiveState
-    toolbar.translatesAutoresizingMaskIntoConstraints = false
-    header.addSubview(toolbar)
-    NSLayoutConstraint.activate([
-      toolbar.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 14),
-      toolbar.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -14),
-      toolbar.topAnchor.constraint(equalTo: header.topAnchor, constant: 11),
-      toolbar.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -11)
-    ])
-    for (key, title, minimum, width) in [("Name", "名称", 124.0, 245.0), ("Path", "位置", 104, 257),
-      ("Size", "大小", 64, 88), ("Modified", "修改日期", 88, 145)]
-    {
+    for (key, title, minimum, width) in [("Name", "名称", 130.0, 258.0), ("Path", "位置", 102, 275),
+      ("Size", "大小", 60, 88), ("Modified", "修改日期", 76, 145), ("Created", "创建日期", 76, 145)] {
       let column = NSTableColumn(identifier: .init(key))
       column.title = title
       column.headerCell.font = BrandType.native(12, .medium)
       column.minWidth = minimum
       column.width = width
+      column.isHidden = key == "Created"
       table.addTableColumn(column)
     }
     table.style = .inset
     table.intercellSpacing.width = 10
-    table.rowHeight = 30
+    table.rowHeight = 32
     table.usesAutomaticRowHeights = false
     table.allowsMultipleSelection = true
     table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
@@ -276,41 +267,18 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       }
     }
     table.menu = menu
-    let scroll = NSScrollView()
-    scroll.documentView = table
-    scroll.hasVerticalScroller = true
-    scroll.hasHorizontalScroller = true
-    privacy.target = self
-    privacy.action = #selector(showPrivacy)
-    privacy.bezelStyle = .rounded
-    privacy.toolTip = "选择要加入本机索引的目录"
-    status.lineBreakMode = .byTruncatingTail
-    status.textColor = .secondaryLabelColor
-    status.setAccessibilityLabel("搜索状态")
-    retryScan.target = self
-    retryScan.action = #selector(rescan)
-    retryScan.isHidden = true
-    let footer = NSStackView(views: [status, retryScan, privacy])
-    footer.distribution = .fill
-    footer.alignment = .centerY
-    footer.edgeInsets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 14)
-    status.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    let separator = NSBox()
-    separator.boxType = .separator
-    let content = NSStackView(views: [header, scroll, separator, footer])
-    content.orientation = .vertical
-    content.alignment = .leading
-    content.distribution = .fill
-    content.spacing = 0
-    for view in [header, scroll, separator, footer] {
-      view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
-    }
-    scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
-    window.contentView = content
+    workspace.scroll.documentView = table
+    let clip = workspace.scroll.contentView
+    clip.postsBoundsChangedNotifications = true
+    NotificationCenter.default.addObserver(self, selector: #selector(scheduleViewport),
+      name: NSView.boundsDidChangeNotification, object: clip)
+    table.headerView?.menu = columnMenu()
+    window.contentView = workspace
     window.initialFirstResponder = field
-    if checkOutput == nil { window.setFrameAutosaveName("EverythingClassicWindow") }
   }
+
+  func windowDidBecomeKey(_ notification: Notification) { workspace.input.needsDisplay = true }
+  func windowDidResignKey(_ notification: Notification) { workspace.input.needsDisplay = true }
 
   private func buildMenu() {
     let menu = NSMenu()
@@ -339,15 +307,30 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     addMenu("搜索", [("定位搜索框", #selector(focusSearch), "f"),
       ("模糊搜索", #selector(toggleFuzzy), "f"), ("默认使用模糊搜索", #selector(toggleDefaultFuzzy), ""),
       ("切换文件夹筛选", #selector(toggleFolders), ""), ("按相关性排序", #selector(toggleRelevance), "")])
+    addMenu("显示", [("显示与搜索设置…", #selector(displaySettings), ","),
+      ("紧凑行距", #selector(toggleDensity), "")])
     addMenu("窗口", [("最小化", #selector(NSWindow.performMiniaturize(_:)), "m"),
       ("缩放", #selector(NSWindow.performZoom(_:)), "")])
-    addMenu("帮助", [("完全磁盘访问指南…", #selector(showAccessReminder), "")])
+    addMenu("帮助", [("搜索语法与示例", #selector(showHelpWindow), "/"),
+      ("完全磁盘访问指南…", #selector(showAccessReminder), "")])
     NSApp.mainMenu = menu
   }
 
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    if let column = menuItem.representedObject as? NSTableColumn {
+      menuItem.state = column.isHidden ? .off : .on
+      return preferencesWritable
+    }
     if menuItem.action == #selector(rescan) { return !busy && checkOutput == nil }
     if menuItem.action == #selector(chooseIndex) || menuItem.action == #selector(openLocalIndex) { return !busy }
+    if menuItem.action == #selector(showPrivacy) { return !busy && !waitingForGrant }
+    if menuItem.action == #selector(selectAppearance(_:)) || menuItem.action == #selector(toggleOpaque) {
+      return preferencesWritable
+    }
+    if menuItem.action == #selector(toggleDensity) {
+      menuItem.state = table.rowHeight < 30 ? .on : .off
+      return preferencesWritable
+    }
     if menuItem.action == #selector(toggleFuzzy) { menuItem.state = fuzzy.state }
     if menuItem.action == #selector(toggleDefaultFuzzy) {
       menuItem.state = preferences["defaultFuzzy"] as? Bool == true ? .on : .off
@@ -355,7 +338,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
     if menuItem.action == #selector(toggleRelevance) { menuItem.state = relevanceSorting ? .on : .off }
     if menuItem.action == #selector(toggleFolders) { menuItem.state = folders.state }
-    if let action = menuItem.representedObject as? String { return allows(action) }
+    if menuItem.action == #selector(contextCommand(_:)), let action = menuItem.representedObject as? String { return allows(action) }
     if menuItem.action == #selector(openSelected) { return !offlineCatalog && current && total > 0 }
     if menuItem.action == #selector(revealSelected) { return allows("reveal") }
     if menuItem.action == #selector(showInfo) { return allows("info") }
@@ -389,21 +372,63 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     window.makeKeyAndOrderFront(nil)
     accessReminder.present()
   }
-  @objc private func toggleFolders() {
-    folders.state = folders.state == .on ? .off : .on
+  private func setQuery(_ text: String) {
+    criteria.query = text
+    field.stringValue = text
+    workspace.input.updateAccessories(hasText: !text.isEmpty)
+  }
+
+  private func updateControls() {
+    workspace.sidebar.select(collection)
+    workspace.title.title = collection.title
+    folders.state = collection == .folders ? .on : .off
+    fuzzy.state = flags & SearchState.fuzzy == 0 ? .off : .on
+    let filtering = criteria.sensitive || flags & ~SearchState.fuzzy != 0 || !criteria.directory.isEmpty
+    workspace.options.state = filtering ? .on : .off
+    var conditions = criteria.sensitive ? ["区分大小写"] : []
+    for (label, bit) in Self.matchOptions where flags & bit != 0 { conditions.append(label) }
+    if !criteria.directory.isEmpty { conditions.append(criteria.directory) }
+    let description = conditions.joined(separator: " · ")
+    workspace.options.toolTip = filtering ? description : "匹配选项"
+    workspace.options.setAccessibilityValue(filtering ? description : "未限定")
+    workspace.source.stringValue = filtering ? description : (offlineCatalog ? "离线清单" : (readOnly ? "索引快照" : "这台 Mac"))
+    workspace.source.toolTip = workspace.source.stringValue
+    for button in [folders, fuzzy, workspace.options] {
+      button.contentTintColor = button.state == .on ? .white : .labelColor
+    }
+    let prompt = fuzzy.state == .on ? "模糊搜索文件名…" : "搜索文件名、路径或表达式…"
+    workspace.input.prompt.stringValue = prompt
+    field.setAccessibilityPlaceholderValue(prompt)
+  }
+
+  private func selectCollection(_ item: FileCollection) {
+    guard item != collection else { return }
+    collection = item
+    updateControls()
     submit()
   }
-  @objc private func searchNow() { submit() }
-  private func updateSearchPrompt() {
-    field.placeholderString = fuzzy.state == .on ? "模糊搜索文件名…" : "搜索文件名、路径或表达式…"
+  @objc private func folderPressed() { selectCollection(folders.state == .on ? .folders : .all) }
+  @objc private func toggleFolders() { selectCollection(collection == .folders ? .all : .folders) }
+  @objc private func clearQuery() {
+    setQuery("")
+    submit()
+    window.makeFirstResponder(field)
   }
-  @objc private func fuzzyChanged() {
-    updateSearchPrompt()
-    if !field.stringValue.isEmpty || !current { submit() }
+  @objc private func resetSearch() {
+    criteria = .initial(fuzzy: false)
+    collection = .all
+    updateControls()
+    clearQuery()
   }
-  @objc private func toggleFuzzy() {
-    fuzzy.state = fuzzy.state == .on ? .off : .on
-    fuzzyChanged()
+  @objc private func fuzzyChanged() { setFlag(SearchState.fuzzy, enabled: fuzzy.state == .on) }
+  @objc private func toggleFuzzy() { setFlag(SearchState.fuzzy, enabled: fuzzy.state != .on) }
+  private func setFlag(_ bit: UInt8, enabled: Bool) {
+    let previous = flags
+    criteria.flags = SearchState.setting(bit, enabled: enabled, in: previous)
+    updateControls()
+    if !criteria.query.isEmpty || !current || (previous & ~SearchState.fuzzy) != (flags & ~SearchState.fuzzy) {
+      submit()
+    } else { updateEmpty() }
   }
   @objc private func toggleDefaultFuzzy() {
     let previous = preferences["defaultFuzzy"]
@@ -490,6 +515,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
 
   private func openIndex(_ path: String, readOnly: Bool, activatingFolder: PersonalFolder? = nil) {
     guard !busy else { return }
+    workspace.showEmpty(false)
     busy = true
     retryScan.isHidden = true
     if !ready { status.stringValue = "正在打开索引，可先输入文件名或路径…" }
@@ -515,6 +541,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
 
   @objc private func rescan() {
     guard !busy, checkOutput == nil else { return }
+    workspace.showEmpty(false)
     busy = true
     retryScan.isHidden = true
     showScanProgress(0)
@@ -546,6 +573,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
 
   private func accept(_ reply: Reply, readOnly: Bool) {
     self.readOnly = readOnly
+    root = reply.root ?? "/"
+    updateControls()
     scopeUpdating = reply.scope_updating == true
     ready = true
     timer?.invalidate()
@@ -559,8 +588,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       timer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { [weak self] _ in self?.poll() }
     }
     if checkOutput != nil {
-      field.stringValue = "coding"
-      folders.state = .on
+      setQuery("coding")
+      collection = .folders
+      updateControls()
     }
     submit()
     if scopeUpdating { poll() }
@@ -591,17 +621,31 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   }
 
   func controlTextDidChange(_ notification: Notification) {
-    if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() { return }
+    guard !field.isComposing, criteria.query != field.stringValue else { return }
+    criteria.query = field.stringValue
+    workspace.showEmpty(false)
     generation &+= 1
     cn_cancel()
     searchWork?.cancel()
     let work = DispatchWorkItem { [weak self] in self?.submit() }
     searchWork = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(20), execute: work)
+    let delay = preferences["debounce"] as? Int ?? 0
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds([35, 100, 300].contains(delay) ? delay : 0), execute: work)
+  }
+
+  func controlTextDidEndEditing(_ notification: Notification) {
+    workspace.input.updateAccessories(hasText: !field.stringValue.isEmpty)
+    workspace.input.needsDisplay = true
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
     guard !textView.hasMarkedText() else { return false }
+    if selector == #selector(NSResponder.cancelOperation(_:)) {
+      if !criteria.query.isEmpty { clearQuery() }
+      else if canReset { resetSearch() }
+      else { window.orderOut(nil) }
+      return true
+    }
     if selector == #selector(NSResponder.insertNewline(_:)) {
       openSelected()
       return true
@@ -633,9 +677,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
     let sort = jsonString(["key": key.isEmpty ? "automatic" : key,
       "direction": key == SavedSearchSort.relevance || preferences["sortAscending"] as? Bool == false ? "desc" : "asc"])
-    engine.search(query: field.stringValue, directory: "", sensitive: false, generation: ticket,
-      sort: sort, flags: fuzzy.state == .on ? SearchState.fuzzy : 0,
-      category: folders.state == .on ? "folder:" : "", omitted: hidden) { [weak self] result in
+    if !background { workspace.showEmpty(false) }
+    engine.search(query: criteria.query, directory: criteria.directory, sensitive: criteria.sensitive, generation: ticket,
+      sort: sort, flags: flags, category: collection.query, omitted: hidden) { [weak self] result in
       guard let self, !self.quitting, ticket == self.generation else { return }
       switch result {
       case .success(let (reply, rows)) where reply.status == "ok":
@@ -671,7 +715,9 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     confirmedEpoch = restored.isEmpty ? nil : selectionEpoch
     displayed = ticket
     highlights = reply.highlights ?? []
-    fuzzyHighlights = FuzzyHighlights(terms: reply.fuzzy_terms ?? [])
+    displayedSensitive = criteria.sensitive
+    fuzzyHighlights = FuzzyHighlights(terms: reply.fuzzy_terms ?? [], fold: flags & 8 != 0)
+    lastTime = reply.search_and_sort_ms ?? reply.search_ms
     pages = [0: rows]
     pending = []
     total = reply.total ?? 0
@@ -684,10 +730,26 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       if restored.isEmpty { actions.preview.hide() } else { updatePreview() }
     }
     updateStatus()
-    if checkOutput != nil { checkTable() }
+    updateEmpty()
+    if checkOutput != nil, !checkingWorkspace {
+      if #available(macOS 14, *), let directory = AppProfile.argument("--classic-screens") {
+        checkingWorkspace = true
+        Task { @MainActor in
+          do {
+            try await checkWorkspace(directory)
+            checkTable()
+          } catch { finishCheck(error: error.localizedDescription) }
+        }
+      } else { checkTable() }
+    }
+  }
+
+  private func updateEmpty() {
+    workspace.showEmpty(current && !busy && !scopeUpdating && total == 0, filtered: canReset)
   }
 
   private func updateStatus() {
+    workspace.timing.stringValue = lastTime.map { $0 < 1 ? "< 1 ms" : "\(Int($0.rounded())) ms" } ?? ""
     let selected = table.numberOfSelectedRows
     if total == 0 && (busy || scopeUpdating) { status.stringValue = "正在更新索引" }
     else { status.stringValue = (selected > 0 ? "已选 \(selected.formatted()) 项 · " : "") + "\(total.formatted()) 个结果" }
@@ -699,54 +761,31 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     guard let column else { return nil }
     let key = column.identifier.rawValue
     let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? ResultCell
-      ?? makeCell(column.identifier)
+      ?? ResultCell.make(column.identifier)
     guard let label = cell.textField else { return cell }
     guard let entry = rowAt(row) else {
-      if key == "Modified" { cell.setDate(nil, formatter: dates) }
+      if key == "Modified" || key == "Created" { cell.setDate(nil, formatter: dates) }
       label.stringValue = ""
       label.toolTip = nil
       cell.awaitingIcon = false
       cell.imageView?.image = nil
-      loadPage(row / 128 * 128)
+      scheduleViewport()
       return cell
     }
     switch key {
     case "Name":
       cell.setText(label, DisplayPath.name(entry.path, offline: offlineCatalog),
-        highlights: highlights, sensitive: false, fuzzy: fuzzyHighlights)
+        highlights: highlights, sensitive: displayedSensitive, fuzzy: fuzzyHighlights)
       label.toolTip = entry.path
       setIcon(entry, on: cell)
     case "Path":
       let parent = DisplayPath.parent(entry.path, offline: offlineCatalog)
-      cell.setText(label, DisplayPath.readable(parent, root: "/", offline: offlineCatalog),
-        highlights: highlights, sensitive: false)
+      cell.setText(label, DisplayPath.readable(parent, root: root, offline: offlineCatalog),
+        highlights: highlights, sensitive: displayedSensitive)
       label.toolTip = parent
     default:
       setMetadata(entry, column: key, cell: cell)
       if !entry.metadata_loaded && !offlineCatalog { fetchMetadata(entry) }
-    }
-    return cell
-  }
-
-  private func makeCell(_ id: NSUserInterfaceItemIdentifier) -> ResultCell {
-    let cell = ResultCell()
-    cell.identifier = id
-    let name = id.rawValue == "Name"
-    let label = NSTextField(labelWithString: "")
-    label.lineBreakMode = .byTruncatingMiddle
-    label.maximumNumberOfLines = 1
-    label.cell?.usesSingleLineMode = true
-    label.cell?.wraps = false
-    if !name { label.textColor = .secondaryLabelColor }
-    if !name && id.rawValue != "Path" { label.alignment = .right }
-    cell.addSubview(label)
-    cell.textField = label
-    cell.setLabelFont(BrandType.native(name ? 14 : 13))
-    if name {
-      let image = NSImageView()
-      image.setAccessibilityElement(false)
-      cell.addSubview(image)
-      cell.imageView = image
     }
     return cell
   }
@@ -783,7 +822,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     if column == "Size" {
       cell.textField?.stringValue = entry.is_directory ? "—" : (entry.size.map(sizes.string(fromByteCount:)) ?? "—")
     } else {
-      cell.setDate(entry.modified, formatter: dates)
+      cell.setDate(column == "Created" ? entry.created : entry.modified, formatter: dates)
     }
   }
 
@@ -802,7 +841,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
       self.fetchingMetadata.removeValue(forKey: index)
       guard self.current, self.displayed == ticket, self.rowAt(index)?.path == row.path else { return }
       self.pages[index / 128 * 128]?[index % 128] = result
-      for key in ["Size", "Modified"] {
+      for key in ["Size", "Modified", "Created"] {
         let column = self.table.column(withIdentifier: .init(key))
         if column >= 0, let cell = self.table.view(atColumn: column, row: index, makeIfNecessary: false) as? ResultCell {
           self.setMetadata(result, column: key, cell: cell)
@@ -816,6 +855,24 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
   private func rowAt(_ row: Int) -> Row? {
     guard row >= 0, let page = pages[row / 128 * 128], page.indices.contains(row % 128) else { return nil }
     return page[row % 128]
+  }
+
+  // Resolve the final visible range once per run-loop turn, even when AppKit
+  // requests every column in multiple intermediate viewports during one scroll.
+  @objc private func scheduleViewport() {
+    guard current, total > 128, !viewportScheduled else { return }
+    viewportScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.viewportScheduled = false
+      guard self.current else { return }
+      let visible = self.table.rows(in: self.table.visibleRect)
+      guard visible.location != NSNotFound, visible.length > 0 else { return }
+      for start in stride(from: visible.location / 128 * 128, to: min(NSMaxRange(visible), self.total), by: 128)
+        where self.pages[start] == nil {
+        self.loadPage(start)
+      }
+    }
   }
 
   private func loadPage(_ start: Int) {
@@ -954,6 +1011,99 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     return URL(fileURLWithPath: item.path, isDirectory: item.is_directory) as NSURL
   }
 
+  private var checkingWorkspace = false
+  @available(macOS 14, *)
+  @MainActor private func checkWorkspace(_ directory: String) async throws {
+    let output = URL(fileURLWithPath: directory, isDirectory: true)
+    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    @MainActor func capture(_ name: String) async throws {
+      try await WorkspaceCheck.wait { self.current && self.searchWork == nil }
+      try await WorkspaceCheck.capture(window, output, name, settleMS: 240)
+    }
+    NSApp.appearance = NSAppearance(named: .aqua)
+    resetSearch()
+    try await capture("classic-light")
+    guard privacy.bounds.width < 115, privacy.bounds.height >= 24 else {
+      throw messageError("搜索范围按钮过宽或点击区域不足")
+    }
+    let trailing = workspace.options.convert(workspace.options.bounds, to: workspace).maxX
+    guard abs(trailing - workspace.bounds.maxX + 17) <= 1, !workspace.sidebar.isHidden, !workspace.input.prompt.isHidden,
+      let editor = field.currentEditor() as? NSTextView else { throw messageError("初始焦点或侧栏错误") }
+    if total > 128 {
+      let end = total - 1
+      table.scrollRowToVisible(end)
+      try await WorkspaceCheck.wait { self.rowAt(end) != nil }
+      guard let cell = table.view(atColumn: 0, row: end, makeIfNecessary: true) as? ResultCell,
+        cell.representedPath == rowAt(end)?.path else { throw messageError("远距离滚动后的文件不一致") }
+      table.scrollRowToVisible(0)
+      try await WorkspaceCheck.wait { self.rowAt(0) != nil }
+    }
+    let before = generation
+    editor.setMarkedText("wo", selectedRange: NSRange(location: 2, length: 0),
+      replacementRange: NSRange(location: NSNotFound, length: 0))
+    guard editor.hasMarkedText(), workspace.input.prompt.isHidden, generation == before else {
+      throw messageError("中文组字被遮挡或提前查询")
+    }
+    try await capture("classic-marked")
+    editor.insertText("我", replacementRange: editor.markedRange())
+    try await WorkspaceCheck.wait { self.current && self.criteria.query == "我" }
+    workspace.input.clear.performClick(nil)
+    try await WorkspaceCheck.wait { self.current && self.criteria.query.isEmpty }
+    guard !workspace.input.prompt.isHidden else { throw messageError("清空后提示没有恢复") }
+    setQuery("海记")
+    fuzzy.performClick(nil)
+    try await capture("classic-fuzzy")
+    guard flags & SearchState.fuzzy != 0 else { throw messageError("模糊搜索开关失效") }
+    let match = NSMenuItem()
+    match.representedObject = UInt8(1)
+    toggleMatch(match)
+    guard flags & SearchState.fuzzy == 0 else { throw messageError("路径与模糊搜索互斥失效") }
+    resetOptions()
+    setQuery("__no_match_classic_ui_fixture__")
+    submit()
+    try await capture("classic-empty")
+    guard total == 0, !workspace.emptyAction.isHiddenOrHasHiddenAncestor else {
+      throw messageError("没有显示搜索恢复入口")
+    }
+    workspace.emptyAction.performClick(nil)
+    try await WorkspaceCheck.wait { self.current && self.total > 0 }
+    NSApp.appearance = NSAppearance(named: .darkAqua)
+    accessWarning.isHidden = false
+    toggleDensity()
+    let columns = columnMenu()
+    guard let created = columns.items.first(where: { ($0.representedObject as? NSTableColumn)?.identifier.rawValue == "Created" }) else {
+      throw messageError("缺少创建日期菜单项")
+    }
+    toggleColumn(created)
+    guard (created.representedObject as? NSTableColumn)?.isHidden == false else { throw messageError("列显示失败") }
+    toggleColumn(created)
+    selectCollection(.documents)
+    try await capture("classic-dark")
+    guard table.rowHeight == 23, workspace.title.title == FileCollection.documents.title else {
+      throw messageError("紧凑布局或分类标题错误")
+    }
+    toggleDensity()
+    setQuery("coding")
+    selectCollection(.folders)
+    try await WorkspaceCheck.wait { self.current && self.total > 0 }
+    window.setContentSize(window.contentMinSize)
+    table.selectRowIndexes(IndexSet(integersIn: 0..<min(total, 2)), byExtendingSelection: false)
+    window.makeFirstResponder(table)
+    try await capture("classic-compact")
+    guard workspace.sidebar.isHidden, field.stringValue == "coding", folders.state == .on else {
+      throw messageError("窄窗没有保留查询和分类")
+    }
+    window.setContentSize(NSSize(width: 850, height: 520))
+    try await capture("classic-restored")
+    guard !workspace.sidebar.isHidden, table.selectedRowIndexes == IndexSet(integersIn: 0..<min(total, 2)) else {
+      throw messageError("放宽窗口后选区或侧栏没有恢复")
+    }
+    showHelpWindow()
+    if let helpWindow { try await WorkspaceCheck.capture(helpWindow, output, "classic-help", settleMS: 330) }
+    helpWindow?.orderOut(nil)
+    showWindow()
+  }
+
   private func checkCompactControls() -> Bool {
     guard let content = window.contentView else {
       finishCheck(error: "Missing AppKit content view")
@@ -961,17 +1111,20 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
     // Exercise the widest header at the minimum window width without probing permissions.
     accessWarning.isHidden = false
-    window.setContentSize(NSSize(width: window.minSize.width, height: 320))
+    window.setContentSize(window.contentMinSize)
     content.layoutSubtreeIfNeeded()
     func rect(_ view: NSView) -> NSRect {
       let frame = view.alignmentRect(forFrame: view.frame)
       return content.convert(frame, from: view.superview)
     }
-    let warning = rect(accessWarning), search = rect(field), folder = rect(folders), match = rect(fuzzy)
-    guard content.bounds.width <= window.minSize.width + 1,
-      [warning, search, folder, match].allSatisfy({ content.bounds.contains($0) }),
-      search.width >= 116, search.height >= 20, folder.width >= 44, match.width >= 54,
-      !warning.intersects(search), !search.intersects(folder), !folder.intersects(match),
+    let warning = rect(accessWarning), search = rect(workspace.input), folder = rect(folders), match = rect(fuzzy)
+    let options = rect(workspace.options)
+    guard content.bounds.width <= window.contentMinSize.width + 1,
+      [warning, search, folder, match, options].allSatisfy({ content.bounds.contains($0) }),
+      search.width >= 300, search.height >= 38, folder.width >= 36, match.width >= 36,
+      !warning.intersects(search), !search.intersects(folder), !folder.intersects(match), !match.intersects(options),
+      [folder, match, options].allSatisfy({ abs($0.width - $0.height) <= 0.5 }),
+      abs(content.bounds.width - options.maxX - 17) <= 1,
       abs(folder.midY - search.midY) <= 1, abs(match.midY - search.midY) <= 1,
       folders.state == .on, fuzzy.state == .off, privacy.isEnabled else {
       finishCheck(error: "Compact controls: \(content.bounds), \(warning), \(search), \(folder), \(match)")
@@ -979,7 +1132,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     }
     accessWarning.isHidden = true
     content.layoutSubtreeIfNeeded()
-    guard rect(field) == search else {
+    guard rect(workspace.input) == search else {
       finishCheck(error: "Removing the permission badge displaced the search field")
       return false
     }
@@ -1055,5 +1208,193 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSSearchFieldDe
     let data: [String: Any] = ["error": error as Any? ?? NSNull(), "rows": total, "version": ProcessInfo.processInfo.operatingSystemVersionString]
     try? JSONSerialization.data(withJSONObject: data).write(to: URL(fileURLWithPath: checkOutput))
     Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in NSApp.terminate(nil) }
+  }
+}
+
+extension ClassicApplication {
+  private func item(_ menu: NSMenu, _ title: String, _ action: Selector, value: Any? = nil,
+    selected: Bool = false, symbol: String? = nil)
+  {
+    let command = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+    command.target = self
+    command.representedObject = value
+    command.state = selected ? .on : .off
+    if let symbol { command.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+  }
+
+  @objc private func showCategories(_ sender: NSButton) {
+    let menu = NSMenu()
+    for entry in FileCollection.allCases {
+      if entry == .folders { menu.addItem(.separator()) }
+      item(menu, entry.title, #selector(chooseCategory(_:)), value: entry, selected: entry == collection, symbol: entry.symbol)
+    }
+    menu.popUp(positioning: nil, at: .init(x: 0, y: sender.bounds.maxY), in: sender)
+  }
+
+  @objc private func chooseCategory(_ sender: NSMenuItem) {
+    if let entry = sender.representedObject as? FileCollection { selectCollection(entry) }
+  }
+
+  private static let matchOptions: [(String, UInt8)] = [
+    ("忽略变音符号", 8), ("匹配完整单词", 2), ("匹配完整路径", 1), ("正则表达式", 4),
+  ]
+
+  @objc private func showOptions(_ sender: NSButton) {
+    let menu = NSMenu()
+    item(menu, "模糊搜索", #selector(toggleFuzzy), selected: fuzzy.state == .on)
+    item(menu, "区分大小写", #selector(toggleSensitive), selected: criteria.sensitive)
+    for (label, bit) in Self.matchOptions {
+      item(menu, label, #selector(toggleMatch(_:)), value: bit, selected: flags & bit != 0)
+    }
+    menu.addItem(.separator())
+    item(menu, "选取搜索文件夹…", #selector(chooseDirectory), symbol: "folder")
+    if !criteria.directory.isEmpty {
+      item(menu, "移除文件夹范围", #selector(removeDirectory))
+      menu.items.last?.toolTip = criteria.directory
+    }
+    if hasCriteria { item(menu, "重置匹配选项", #selector(resetOptions)) }
+    menu.addItem(.separator())
+    item(menu, "按相关性排序", #selector(toggleRelevance), selected: relevanceSorting)
+    menu.popUp(positioning: nil, at: .init(x: 0, y: sender.bounds.maxY), in: sender)
+  }
+
+  @objc private func toggleSensitive() {
+    criteria.sensitive.toggle()
+    updateControls()
+    submit()
+  }
+  @objc private func toggleMatch(_ sender: NSMenuItem) {
+    guard let bit = sender.representedObject as? UInt8 else { return }
+    setFlag(bit, enabled: flags & bit == 0)
+  }
+  @objc private func chooseDirectory() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.prompt = "限定范围"
+    panel.beginSheetModal(for: window) { [weak self] response in
+      guard let self, response == .OK, let url = panel.url else { return }
+      self.criteria.directory = SearchState.quoted(url.path)
+      self.updateControls()
+      self.submit()
+    }
+  }
+  @objc private func removeDirectory() {
+    criteria.directory = ""
+    updateControls()
+    submit()
+  }
+  @objc private func resetOptions() {
+    criteria.flags = 0
+    criteria.sensitive = false
+    removeDirectory()
+  }
+
+  private func columnMenu() -> NSMenu {
+    let menu = NSMenu()
+    for column in table.tableColumns where column.identifier.rawValue != "Name" {
+      item(menu, column.title, #selector(toggleColumn(_:)), value: column, selected: !column.isHidden)
+    }
+    menu.addItem(.separator())
+    item(menu, "紧凑行距", #selector(toggleDensity))
+    return menu
+  }
+
+  @objc private func displaySettings() {
+    if !window.isVisible { showWindow() }
+    showDisplay(workspace.display)
+  }
+  @objc private func showDisplay(_ sender: NSButton) {
+    let menu = columnMenu()
+    menu.addItem(.separator())
+    let theme = preferences["theme"] as? String ?? "system"
+    for (key, label) in [("system", "跟随系统"), ("light", "浅色"), ("dark", "深色")] {
+      item(menu, label, #selector(selectAppearance(_:)), value: key, selected: theme == key)
+    }
+    item(menu, "关闭透明效果", #selector(toggleOpaque), selected: preferences["opaqueWorkspace"] as? Bool == true)
+    menu.addItem(.separator())
+    item(menu, "默认使用模糊搜索", #selector(toggleDefaultFuzzy))
+    if canRegisterShortcut, preferencesWritable {
+      let key = shortcutManager.current ?? ActivationShortcut.configured(in: preferences) ?? .standard
+      item(menu, "全局唤起  " + key.label, #selector(toggleShortcut), selected: shortcutManager.current != nil)
+    }
+    item(menu, "搜索范围…", #selector(showPrivacy))
+    item(menu, "完全磁盘访问指南…", #selector(showAccessReminder))
+    menu.popUp(positioning: nil, at: .init(x: 0, y: sender.bounds.maxY), in: sender)
+  }
+
+  @objc private func toggleShortcut() {
+    guard canRegisterShortcut, preferencesWritable else { return }
+    let active = shortcutManager.current == nil
+    var candidate = preferences
+    candidate["shortcutEnabled"] = active
+    let previous = preferences
+    do {
+      try shortcutManager.apply(ActivationShortcut.configured(in: candidate)) {
+        preferences = candidate
+        if !savePreferences() {
+          preferences = previous
+          throw messageError("无法保存快捷键设置")
+        }
+      }
+      workspace.display.toolTip = "显示与搜索设置"
+    } catch { status.stringValue = error.localizedDescription }
+  }
+
+  private func applyDisplayPreferences() {
+    let theme = preferences["theme"] as? String
+    NSApp.appearance = theme == "dark" ? NSAppearance(named: .darkAqua)
+      : (theme == "light" ? NSAppearance(named: .aqua) : nil)
+    workspace.sidebar.blendingMode = preferences["opaqueWorkspace"] as? Bool == true ? .withinWindow : .behindWindow
+    let hidden = preferences["hiddenColumns"] as? [String] ?? ["Created"]
+    for column in table.tableColumns where column.identifier.rawValue != "Name" {
+      column.isHidden = hidden.contains(column.identifier.rawValue)
+    }
+    let height: CGFloat = preferences["compactRows"] as? Bool == true ? 23 : 32
+    if table.rowHeight != height { table.rowHeight = height }
+  }
+
+  private func changeDisplay(_ key: String, _ value: Any) {
+    let old = preferences[key]
+    preferences[key] = value
+    if !savePreferences() { preferences[key] = old; return }
+    applyDisplayPreferences()
+  }
+  @objc private func selectAppearance(_ sender: NSMenuItem) {
+    if let value = sender.representedObject as? String { changeDisplay("theme", value) }
+  }
+  @objc private func toggleOpaque() { changeDisplay("opaqueWorkspace", preferences["opaqueWorkspace"] as? Bool != true) }
+  @objc private func toggleDensity() { changeDisplay("compactRows", table.rowHeight >= 30) }
+  @objc private func toggleColumn(_ sender: NSMenuItem) {
+    guard let target = sender.representedObject as? NSTableColumn, target.identifier.rawValue != "Name" else { return }
+    let hidden = table.tableColumns.filter { $0 === target ? !$0.isHidden : $0.isHidden }
+    changeDisplay("hiddenColumns", hidden.map { $0.identifier.rawValue })
+  }
+
+  @objc private func showHelpWindow() {
+    if helpWindow == nil {
+      let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 540),
+        styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+      panel.title = "搜索语法与示例"
+      panel.isReleasedWhenClosed = false
+      let entries = SearchHelp.entries.filter { $0.example != nil } + [
+        SearchHelpEntry("⌘F · ↓ · ↑", "定位搜索框，向下进入结果。在第一项按 ↑ 返回搜索框。"),
+        SearchHelpEntry("⌥⌘F · 模糊搜索", "按顺序匹配文件名中的字符，例如「海记」可以找到「海岸笔记」。"),
+        SearchHelpEntry("空格 · ⌘R · 回车", "快速查看、在访达中显示或打开选中的本机文件。"),
+      ]
+      panel.contentView = NSHostingView(rootView: SyntaxGuide(entries: entries) { [weak self] example in
+        guard let self else { return }
+        self.helpWindow?.orderOut(nil)
+        self.criteria = .initial(fuzzy: false)
+        self.collection = .all
+        self.setQuery(example)
+        self.updateControls()
+        self.showWindow()
+        self.submit()
+      }.font(BrandType.body))
+      panel.center()
+      helpWindow = panel
+    }
+    helpWindow?.makeKeyAndOrderFront(nil)
   }
 }

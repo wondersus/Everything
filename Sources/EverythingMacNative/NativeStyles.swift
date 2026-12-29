@@ -8,6 +8,8 @@ extension View {
     if #available(macOS 26, *) {
       if prominent { button.buttonStyle(.glassProminent) }
       else { button.buttonStyle(.glass) }
+    } else if shape == .circle {
+      button.buttonStyle(CompatibleIconStyle(prominent: prominent))
     } else {
       if prominent { button.buttonStyle(.borderedProminent) }
       else { button.buttonStyle(.bordered) }
@@ -22,15 +24,6 @@ extension View {
     scrollContentBackground(.hidden).modifier(EditorSurface(multiline: true))
   }
 
-  @ViewBuilder func everythingIconMenuStyle() -> some View {
-    if #available(macOS 26, *) {
-      menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.small)
-        .frame(width: 24, height: 24).glassEffect(.regular.interactive(), in: .circle)
-    } else {
-      menuStyle(.button).menuIndicator(.hidden).everythingButtonStyle(shape: .circle).controlSize(.small)
-    }
-  }
-
   @ViewBuilder func everythingSearchMaterial(opaque: Bool) -> some View {
     if #available(macOS 27, *) {
       self.glassEffect(opaque ? .identity : .regular, in: .capsule)
@@ -39,9 +32,57 @@ extension View {
     } else if opaque {
       self
     } else {
-      self.background(.regularMaterial, in: Capsule())
+      self.background(Color(nsColor: .textBackgroundColor), in: Capsule())
         .overlay { Capsule().strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1).allowsHitTesting(false) }
     }
+  }
+}
+
+// Older SDKs choose a different bezel height for a bordered button in a Form.
+@available(macOS 14, *)
+private struct CompatibleIconStyle: ButtonStyle {
+  let prominent: Bool
+  @Environment(\.controlSize) private var size
+  @Environment(\.isEnabled) private var enabled
+  @Environment(\.colorSchemeContrast) private var contrast
+  func makeBody(configuration: Configuration) -> some View {
+    let side: CGFloat = size == .large ? 38 : FieldMetrics.height
+    configuration.label
+      .frame(width: side, height: side)
+      .foregroundStyle(prominent ? Color(nsColor: .selectedMenuItemTextColor) : .primary)
+      .background(prominent ? Color(nsColor: .selectedContentBackgroundColor) : Color(nsColor: .textBackgroundColor), in: Circle())
+      .overlay {
+        Circle().strokeBorder(contrast == .increased ? Color.primary : Color(nsColor: .separatorColor))
+          .allowsHitTesting(false)
+      }
+      .contentShape(Rectangle())
+      .opacity(enabled ? (configuration.isPressed ? 0.66 : 1) : 0.45)
+  }
+}
+
+// Put the hit area inside the label. A borderless action still needs to respond at its edges.
+@available(macOS 14, *)
+struct InlineIconButton: View {
+  let symbol: String
+  var size: CGFloat = 24
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: symbol).frame(width: size, height: size).contentShape(Rectangle())
+    }.buttonStyle(.borderless).buttonBorderShape(.circle)
+  }
+}
+
+struct InlineTextAction: View {
+  let title: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Text(title).foregroundStyle(Color(nsColor: .linkColor))
+        .padding(.horizontal, 9).frame(minHeight: 24).contentShape(Rectangle())
+    }.buttonStyle(.borderless).controlSize(.small).fixedSize()
   }
 }
 
