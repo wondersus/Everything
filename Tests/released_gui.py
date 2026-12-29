@@ -42,6 +42,11 @@ def check(app, work):
     print("PASS: classic window, paging, composition, selection, layout", flush=True)
     window = work / "window"
     launch("modern", "--index", work / "visual.db", "--ui-check", window)
+    artifacts = sorted(window.glob("*.png"), key=lambda p: p.stat().st_mtime)
+    print("Window sequence:", ", ".join(p.stem for p in artifacts), flush=True)
+    launch("features", "--feature-check", work / "features.json")
+    result = json.loads((work / "features.json").read_text())
+    print("Feature checks:", len(result["checks"]), result.get("error"), flush=True)
     if (window / "error.txt").exists():
         raise RuntimeError((window / "error.txt").read_text())
     ui = json.loads((window / "ui-check.json").read_text())
@@ -52,7 +57,6 @@ def check(app, work):
     print(f"Modern: {len(ui)} checks, {len(fields)} field states, max offset {offset:.2f}pt, "
           f"min contrast {contrast:.2f}", flush=True)
     assert offset <= 1 and contrast >= 4.5
-    launch("features", "--feature-check", work / "features.json")
     features = report(work / "features.json")["checks"]
     print(f"PASS: {len(features)} feature checks on macOS {platform.mac_ver()[0]}")
 
