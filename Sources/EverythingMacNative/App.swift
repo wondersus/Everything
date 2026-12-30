@@ -339,7 +339,7 @@ struct EverythingMacApp: App {
 
   var body: some Scene {
     let _ = delegate.openSearchScene = { openWindow(id: "search") }
-    Window("Everything", id: "search") {
+    Window(AppProfile.displayName, id: "search") {
       ContentView(model: delegate.model)
         .environmentObject(delegate.diskAccessReminder)
         .everythingTypography()
@@ -357,10 +357,10 @@ struct EverythingMacApp: App {
       SettingsContent(model: delegate.model).everythingTypography()
         .modifier(WindowMaterial())
     }
-    MenuBarExtra("Everything", systemImage: "magnifyingglass", isInserted: showsMenuBarIcon) {
-      Button("打开Everything") { delegate.showWindow() }
+    MenuBarExtra(AppProfile.displayName, systemImage: "magnifyingglass", isInserted: showsMenuBarIcon) {
+      Button("打开 \(AppProfile.displayName)") { delegate.showWindow() }
       Divider()
-      Button("退出Everything") { NSApp.terminate(nil) }.keyboardShortcut("q")
+      Button("退出 \(AppProfile.displayName)") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
   }
 }

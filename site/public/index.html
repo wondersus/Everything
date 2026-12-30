@@ -5,23 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FAF4E9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0B0A08" media="(prefers-color-scheme: dark)">
-  <title>Everything — 打开就输入 · Mac 文件搜索</title>
-  <meta name="description" content="Everything 是 Apple Silicon Mac 上的开源文件搜索：窗口打开时光标已在输入框，按路径和类型收窄，空格预览。索引只留在本机，原生 Liquid Glass。">
+  <title>奶找 — 打开就输入 · Mac 文件搜索</title>
+  <meta name="description" content="奶找是一款适用于 Apple Silicon Mac 的开源文件搜索工具。打开就能输入，按路径或类型筛选，按空格预览。索引只保存在本机。">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Everything — 打开就输入 · Mac 文件搜索">
+  <meta property="og:title" content="奶找 — 打开就输入 · Mac 文件搜索">
   <meta property="og:description" content="记得半个文件名、一个文件夹或一段路径，打进去就行。索引与查询都在本机完成。">
-  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-dark.jpg?v=1.1.5">
+  <meta property="og:image" content="https://wondersus.github.io/Everything/showcase/hero-zh-dark.webp?v=1.1.6">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/app-icon.png" type="image/png" sizes="128x128">
   <link rel="alternate" href="en.html" hreflang="en">
-  <link rel="stylesheet" href="assets/site.css?v=1.1.5">
-  <script src="assets/site.js?v=1.1.5" defer></script>
+  <link rel="stylesheet" href="assets/site.css?v=1.1.6">
+  <script src="assets/site.js?v=1.1.6" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至主要内容</a>
   <header class="page-header">
     <div class="shell navigation">
-      <a class="brand" href="./"><img src="assets/app-icon.png" width="36" height="36" alt="">Everything</a>
+      <a class="brand" href="./"><img src="assets/app-icon.png" width="36" height="36" alt="">奶找</a>
       <nav class="sections" aria-label="页面导航">
         <a href="#interface">界面</a>
         <a href="#try">试搜</a>
@@ -31,7 +31,7 @@
       </nav>
       <div class="nav-actions">
         <a class="language" href="en.html" lang="en" hreflang="en">English</a>
-        <a class="button nav-download" href="downloads/Everything-1.1.5-arm64.dmg">下载</a>
+        <a class="button nav-download" aria-describedby="app-name-note" href="downloads/Everything-1.1.6-arm64.dmg">下载</a>
       </div>
     </div>
   </header>
@@ -44,24 +44,24 @@
           <h1 id="hero-title">打开就输入，<br><span>结果已经在了。</span></h1>
           <p class="hero-lead">选择搜索范围后，直接输入半个文件名、一个文件夹或一段路径。索引与查询都在这台 Mac 上完成。</p>
           <div class="actions">
-            <a class="button primary" href="downloads/Everything-1.1.5-arm64.dmg">下载 1.1.5</a>
+            <a class="button primary" aria-describedby="app-name-note" href="downloads/Everything-1.1.6-arm64.dmg">下载 1.1.6</a>
             <a class="button secondary" href="#demo">看 7 秒演示</a>
           </div>
-          <p class="requirements">1.1.5 正式版 · Apple Silicon · macOS 12 起 · <a href="#setup">首次使用</a></p>
+          <p class="requirements"><span id="app-name-note">安装后，中文系统显示「奶找」，英文系统显示 Everything。</span><br>1.1.6 正式版 · Apple Silicon · macOS 12 起 · <a href="#setup">首次使用</a></p>
         </div>
         <figure class="workspace">
-          <a class="app-image" id="workspace-full" href="assets/workspace-light-xl.webp" target="_blank" rel="noopener">
+          <a class="app-image" id="workspace-full" href="assets/workspace-zh-light-xl.webp" target="_blank" rel="noopener">
             <picture id="workspace-picture">
-              <source media="(prefers-color-scheme: dark)" srcset="assets/workspace-dark.webp 800w, assets/workspace-dark-xl.webp 1520w" sizes="(max-width: 850px) calc(100vw - 48px), (min-width: 1440px) 752px, 58vw">
-              <img id="workspace-image" src="assets/workspace-light.webp"
-                srcset="assets/workspace-light.webp 800w, assets/workspace-light-xl.webp 1520w"
+              <source media="(prefers-color-scheme: dark)" srcset="assets/workspace-zh-dark.webp 800w, assets/workspace-zh-dark-xl.webp 1520w" sizes="(max-width: 850px) calc(100vw - 48px), (min-width: 1440px) 752px, 58vw">
+              <img id="workspace-image" src="assets/workspace-zh-light.webp"
+                srcset="assets/workspace-zh-light.webp 800w, assets/workspace-zh-light-xl.webp 1520w"
                 sizes="(max-width: 850px) calc(100vw - 48px), (min-width: 1440px) 752px, 58vw"
                 width="1520" height="960" fetchpriority="high"
-                alt="Everything 实窗，显示玻璃搜索框、文件列表与右侧文件信息">
+                alt="奶找实窗，显示玻璃搜索框、侧栏与文件列表">
             </picture>
           </a>
           <figcaption class="workspace-caption">
-            <span>Everything <span class="caption-detail">· macOS 27 实窗</span></span>
+            <span>奶找 <span class="caption-detail">· 1.1.6 实窗</span></span>
             <fieldset class="appearance" id="appearance" hidden>
               <legend class="sr-only">应用截图外观</legend>
               <label><input type="radio" name="appearance" value="dark" checked><span>深色</span></label>
@@ -173,7 +173,7 @@
     <section class="film" id="demo" aria-labelledby="film-title">
       <div class="shell film-grid">
         <div class="section-copy">
-          <p class="eyebrow">7 秒实机演示</p>
+          <p class="eyebrow">7 秒实机演示 · 早期版本</p>
           <h2 id="film-title">搜到之后，<br>先看清楚。</h2>
           <p>输入 <code>atlas</code>，选中 PDF。按空格预览，用 ↑ ↓ 连续换文件。再按一次空格收起，按 ⌘R 在访达中定位。</p>
           <dl class="shortcuts">
@@ -245,18 +245,18 @@
         <p class="setup-aside"><strong>搜自己的原片、录音和剪辑。</strong>照片图库、音乐资料库等应用管理的位置仍会跳过。能找到应用程序本身，也不会展开应用包内部的文件。</p>
       </div>
       <ol class="setup-steps">
-        <li><h3>从「应用程序」启动</h3><p>打开 1.1.5 的 DMG，将 Everything 拖入「应用程序」，再从那里打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。若系统提示无法验证，请先核对下载来源和 <a href="downloads/SHA256SUMS">SHA-256</a>。</p></li>
+        <li><h3>从「应用程序」启动</h3><p>打开 1.1.6 的 DMG，将 Everything.app 拖入「应用程序」。中文系统中打开「奶找」，英文系统中打开 Everything。公开版采用 ad-hoc 签名，尚未经 Apple 公证。若系统提示无法验证，请先核对下载来源和 <a href="downloads/SHA256SUMS">SHA-256</a>。</p></li>
         <li>
           <h3>选择搜索范围</h3>
-          <p>首次打开时选「稍后」，即可搜索当前可读的文件。想扩大范围，在指南里点设置按钮。macOS 27.3 起会打开「隐私与安全」，再点「完全磁盘访问权限」。旧版系统仍尝试直接打开该页面。授权后请退出并重新打开 Everything。</p>
+          <p>首次打开时选「稍后」，即可搜索当前可读的文件。想扩大范围，在指南里点设置按钮。macOS 27.3 起会打开「隐私与安全」，再点「完全磁盘访问权限」。旧版系统仍尝试直接打开该页面。授权后请退出并重新打开应用。</p>
           <p>随时可从菜单栏「帮助 → 完全磁盘访问指南…」再次查看。</p>
           <details>
             <summary>在哪里开启完全磁盘访问权限？</summary>
             <p><strong>macOS 27.3 及以上</strong><br>系统设置 → 隐私与安全 → 完全磁盘访问权限</p>
             <p><strong>macOS 13–27.2</strong><br>系统设置 → 隐私与安全性 → 完全磁盘访问权限</p>
             <p><strong>macOS 12</strong><br>系统偏好设置 → 安全性与隐私 → 隐私 → 完全磁盘访问权限</p>
-            <p>找不到 Everything 时，点「＋」添加「应用程序」里的 Everything，再开启权限。</p>
-            <p>开关已开，重启应用后仍未生效？选中旧条目，点「−」移除，再点「＋」从「应用程序」重新添加，确认后重新打开 Everything。</p>
+            <p>列表中没有「奶找」时，点「＋」从「应用程序」添加，再开启权限。</p>
+            <p>开关已开，重启应用后仍未生效？选中旧条目，点「−」移除，再点「＋」从「应用程序」重新添加，确认后重新打开应用。</p>
           </details>
         </li>
         <li><h3>输入文件名，开始搜索</h3><p>授权「图片」后试试 <code>path:Pictures/ ext:heic</code>。新目录就绪后结果自动刷新。选中本机文件，按空格预览，或拖到访达拷贝。</p></li>
@@ -279,7 +279,7 @@
         <div class="perf-cards">
           <div class="perf-card"><h3>本机索引</h3><p>索引保存在本机。单目录通知跟踪创建、移动、改名和删除，其余获准目录在后台分批核对，离线变动会逐步补齐。</p></div>
           <div class="perf-card"><h3>一个引擎</h3><p>图形界面、命令行工具和本地 Unix socket 共用同一个搜索库；<code>wx live</code> 直接查询正在运行的实时索引。</p></div>
-          <div class="perf-card"><h3>独立配置</h3><p>默认配置在 <code>~/Library/Application Support/local.everything.finder/</code>；<code>--profile</code> 或 <code>EVERYTHING_PROFILE</code> 可为每个索引分开设置、书签和套接字。</p></div>
+          <div class="perf-card"><h3>独立配置</h3><p>默认配置在 <code>~/Library/Application Support/<wbr>local.everything.finder/</code>。用 <code>--profile</code> 或 <code>EVERYTHING_PROFILE</code> 可为每个索引分开设置、书签和套接字。</p></div>
         </div>
         <p class="perf-note">测试口径、样本与复现命令见<a href="https://github.com/wondersus/Everything/blob/main/docs/VALIDATION.md">性能实测</a>，索引范围与隐私见<a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">使用手册</a>。</p>
       </div>
@@ -293,10 +293,10 @@
         <details><summary>我的 Mac 跑得动吗？</summary><p>支持 macOS 12 及以上的 Apple Silicon Mac。macOS 12–13 的经典窗口支持按文件类型筛选、模糊搜索、右键菜单、多选拖出和快速查看。收窄窗口后，点标题即可切换分类。macOS 14–15 采用标准系统材质，macOS 26 起使用原生 Liquid Glass。</p></details>
         <details><summary>能默认开启模糊搜索吗？</summary><p>在「设置 → 通用」里打开「默认使用模糊搜索」，下次启动和新标签页都会生效。macOS 12–13 用「搜索」菜单设置。按 ⌥⌘F 可保留原文对比两种结果。模糊搜索要求字符依次出现，想连续匹配的词可以加双引号。</p></details>
         <details><summary>左上角的感叹号是什么？</summary><p>这是可选的权限提示。点它可查看如何扩大搜索范围，选「稍后」也能继续搜索已有索引。提示显示或消失时，应用名称会留在原位。</p></details>
-        <details><summary>能只关掉主窗口的透明背景吗？</summary><p>可以。macOS 26 及以上，在 Everything 的「设置 → 通用」里打开「关闭透明效果」，主窗口背景立即变为实色。这个开关默认关闭。搜索框、工具栏、按钮和设置窗口保留原有材质，仍遵循系统辅助功能设置。</p></details>
+        <details><summary>能只关掉主窗口的透明背景吗？</summary><p>可以。macOS 26 及以上，在「奶找」的「设置 → 通用」里打开「关闭透明效果」，主窗口背景立即变为实色。这个开关默认关闭。搜索框、工具栏、按钮和设置窗口保留原有材质，仍遵循系统辅助功能设置。</p></details>
         <details><summary>它到底在搜哪里？</summary><p>按可读范围索引本机文件。比如 <code>Music/录音</code> 里的文件可搜，音乐应用管理的 <code>Music/Music</code> 仍跳过。用户资源库、iCloud Drive、废纸篓和媒体资料库包继续排除。<a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md#本地文件和隐私">搜索范围与隐私</a></p></details>
         <details><summary>首次打开会被拦吗？</summary><p>公开版采用 ad-hoc 签名，尚未经 Apple 公证。若 macOS 提示无法验证开发者，请先确认下载来源并核对 <a href="downloads/SHA256SUMS">SHA-256 校验文件</a>，再查看<a href="https://github.com/wondersus/Everything/blob/main/docs/RELEASE.md#安装字体和升级">安装与升级说明</a>。</p></details>
-        <details><summary>Windows 的 EFU 能读吗？</summary><p>能。Windows Everything 导出的文件清单可以离线打开，按名称、类型、大小和日期查询。Everything for Mac 是独立的 macOS 实现。<a href="https://github.com/wondersus/Everything/blob/main/docs/COMPATIBILITY.md">兼容性清单</a></p></details>
+        <details><summary>Windows 的 EFU 能读吗？</summary><p>能。Windows Everything 导出的文件清单可以离线打开，按名称、类型、大小和日期查询。奶找是独立的 macOS 实现。<a href="https://github.com/wondersus/Everything/blob/main/docs/COMPATIBILITY.md">兼容性清单</a></p></details>
         <details><summary>怎样只在一个文件夹里查重？</summary><p>在 macOS 14 及以上版本按 ⇧⌘F，点「所在文件夹」右侧的文件夹按钮，选好目录。再从「重复项」选择相同名称、大小或内容，点「搜索」。按内容查重需要读取文件，建议先缩小范围。</p></details>
         <details><summary>常用查询还要重打吗？</summary><p>不用。存成书签，下次直接打开，整段表达式不用再敲一遍。</p></details>
         <details><summary>能接进脚本吗？</summary><p>能。应用运行时，随包的命令行工具查询同一个活动索引：<code>/Applications/Everything.app/Contents/MacOS/wx live 'folder: exact:Coding' --limit 10</code><a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md">使用手册</a></p></details>
@@ -306,20 +306,20 @@
     <section class="download-section" id="download" aria-labelledby="download-title">
       <div class="shell download-inner">
         <img src="assets/app-icon.png" width="64" height="64" loading="lazy" alt="">
-        <h2 id="download-title">打开它，光标已经在等你。</h2>
+        <h2 id="download-title">奶找</h2>
         <p>Apple Silicon · macOS 12 起 · DMG 安装包</p>
         <div class="actions">
-          <a class="button primary" href="downloads/Everything-1.1.5-arm64.dmg">下载 Mac 版</a>
+          <a class="button primary" aria-describedby="download-name-note" href="downloads/Everything-1.1.6-arm64.dmg">下载 Mac 版</a>
           <a class="button secondary" href="downloads/SHA256SUMS">SHA-256 校验</a>
         </div>
-        <p class="download-fallback">下载卡住了？<a href="https://github.com/wondersus/Everything/releases/tag/v1.1.5">GitHub 发行页</a>也能下（前提是你能访问 GitHub）。</p>
+        <p class="download-fallback"><span id="download-name-note">安装后，中文系统显示「奶找」，英文系统显示 Everything。</span><br>也可从 <a href="https://github.com/wondersus/Everything/releases/tag/v1.1.6">GitHub 发行页</a> 下载。</p>
       </div>
     </section>
   </main>
 
   <footer class="page-footer">
     <div class="shell footer-content">
-      <span>Everything <span class="footer-license">· MIT 开源</span><svg class="easter-frog" viewBox="0 0 24 20" aria-hidden="true" focusable="false"><circle cx="8" cy="6.2" r="3.4" fill="var(--lime)"/><circle cx="16" cy="6.2" r="3.4" fill="var(--lime)"/><path d="M4.2 9.4h15.6v3.3c0 3-2.4 5.3-5.4 5.3H9.6c-3 0-5.4-2.3-5.4-5.3Z" fill="var(--lime)"/><circle cx="8" cy="6.2" r="1.3" fill="var(--on-lime)"/><circle cx="16" cy="6.2" r="1.3" fill="var(--on-lime)"/><path d="M9.4 13.6h5.2" stroke="var(--on-lime)" stroke-width="1.3" stroke-linecap="round"/></svg></span>
+      <span>奶找 <span class="footer-license">· MIT 开源</span><svg class="easter-frog" viewBox="0 0 24 20" aria-hidden="true" focusable="false"><circle cx="8" cy="6.2" r="3.4" fill="var(--lime)"/><circle cx="16" cy="6.2" r="3.4" fill="var(--lime)"/><path d="M4.2 9.4h15.6v3.3c0 3-2.4 5.3-5.4 5.3H9.6c-3 0-5.4-2.3-5.4-5.3Z" fill="var(--lime)"/><circle cx="8" cy="6.2" r="1.3" fill="var(--on-lime)"/><circle cx="16" cy="6.2" r="1.3" fill="var(--on-lime)"/><path d="M9.4 13.6h5.2" stroke="var(--on-lime)" stroke-width="1.3" stroke-linecap="round"/></svg></span>
       <nav aria-label="项目链接">
         <a href="https://github.com/wondersus/Everything">GitHub</a>
         <a href="https://github.com/wondersus/Everything/blob/main/docs/USER_GUIDE.md">使用手册</a>

@@ -8,6 +8,9 @@ if (english) {
   for (const el of document.querySelectorAll('[data-en]')) el.textContent = el.dataset.en;
   for (const el of document.querySelectorAll('[data-en-aria]')) el.setAttribute('aria-label', el.dataset.enAria);
   for (const el of document.querySelectorAll('[data-en-alt]')) el.alt = el.dataset.enAlt;
+  for (const el of document.querySelectorAll('[data-en-srcset]')) el.srcset = el.dataset.enSrcset;
+  for (const el of document.querySelectorAll('[data-en-src]')) el.src = el.dataset.enSrc;
+  for (const el of document.querySelectorAll('[data-en-href]')) el.href = el.dataset.enHref;
   language.textContent = '中文';
   language.lang = 'zh-CN';
   language.hreflang = 'zh-CN';

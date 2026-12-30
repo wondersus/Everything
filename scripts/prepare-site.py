@@ -11,7 +11,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "site/public"
 ASSETS = ("app-icon.png", "demo-poster.webp", "search-and-inspect.mp4", "site.css", "site.js",
-          "workspace-dark-xl.webp", "workspace-dark.webp", "workspace-light-xl.webp", "workspace-light.webp")
+          *(f"workspace-{lang}{theme}{scale}.webp" for lang in ("", "zh-")
+            for theme in ("dark", "light") for scale in ("", "-xl")))
 PAGES = ("index.html", "en.html")
 
 

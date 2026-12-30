@@ -1,6 +1,6 @@
-# Everything AI 开发指南
+# 奶找 AI 开发指南
 
-面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.1.5` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.1.5 正式版](https://github.com/wondersus/Everything/releases/tag/v1.1.5)
+面向第一次拿到仓库、需要接着做功能或修复缺陷的编程 Agent。以公开发行 `v1.1.6` 作为可复现基线。日常开发以当前分支为准，从一次用户能验证的行为开始，沿实际入口找到实现，修改后沿同一路径复测。[1.1.6 正式版](https://github.com/wondersus/Everything/releases/tag/v1.1.6)
 
 第一次接手按本页构建。需要追踪算法、权限、窗口、跨语言接口、文件动作、优化依据或发行流程，打开[七章开发手册](handbook/README.md)。[任务索引](handbook/routes.json) 可按标识直接读取源码和验收入口。[十行示例](handbook/example.efu) 支持离线复现路径、排序与缺值问题。
 
@@ -24,8 +24,10 @@ Report the files changed, commands run, observed results, and any untested platf
 
 ## 第 1 步 · 定任务和基线
 
+应用显示名随系统语言变化，中文为「奶找」，英文为 Everything。代码和自动化通过 `local.everything.finder`、窗口标识或实际路径识别应用。升级时保持 `Everything.app`、主程序 `Everything`、`wx` 和索引目录不变。
+
 1. 看 `git status --short --branch` 和 `git log -1 --oneline`，记录起点和已有改动。若任务提到发行版，同时记录应用版本、构建号与安装来源。
-2. 把需求写成「入口 → 动作 → 结果」。例如「从 Finder 打开 Everything → 键入 `海岸` → 搜索框从第一个字起接收输入，最终显示 `海岸田野笔记.md`」。先在原构建上跑一次，区分能复现的问题与待验证的假设。
+2. 把需求写成「入口 → 动作 → 结果」。例如「从访达打开奶找 → 键入 `海岸` → 搜索框从第一个字起接收输入，最终显示 `海岸田野笔记.md`」。先在原构建上跑一次，区分能复现的问题与待验证的假设。
 3. 确认变动会经过哪些入口。UI 外观通常只涉及窗口。搜索语义可能同时影响 GUI、高级搜索、`wx`、本机接口和 HTTP/ETP。文件操作、权限、数据迁移各有独立边界，按本指南对应小节验收。
 4. 保留工作区已有改动。每次选一条可验收路径，提交时只包含该需求涉及的内容。兼容性结论按平台、版本、输入和结果记录。Windows 对照需注明 Everything 1.4 或 1.5、同一份 EFU、匹配开关以及值缺失与排序规则。[兼容性清单](COMPATIBILITY.md)
 

@@ -1,0 +1,5 @@
+"CFBundleName" = "Everything";
+"CFBundleDisplayName" = "Everything";
+"NSDesktopFolderUsageDescription" = "Add your selected Desktop folder to the local Everything search index.";
+"NSDocumentsFolderUsageDescription" = "Add your selected Documents folder to the local Everything search index.";
+"NSDownloadsFolderUsageDescription" = "Add your selected Downloads folder to the local Everything search index.";

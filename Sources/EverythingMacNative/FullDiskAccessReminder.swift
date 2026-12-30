@@ -36,7 +36,7 @@ struct DiskAccessGuide {
     }
   }
   var enable: String {
-    let action = majorVersion < 13 ? "点左下角的锁解锁，勾选 Everything。" : "开启 Everything 旁的开关。"
+    let action = majorVersion < 13 ? "点左下角的锁解锁，勾选 \(AppProfile.displayName)。" : "开启 \(AppProfile.displayName) 旁的开关。"
     return action + "找不到时，点「＋」从「应用程序」添加。"
   }
   var folderAccess: String {
@@ -146,13 +146,13 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
     let canSearch = status == .granted
     let alert = NSAlert()
     alert.alertStyle = .informational
-    alert.messageText = welcome ? "欢迎使用 Everything" : "完全磁盘访问指南"
+    alert.messageText = welcome ? "欢迎使用 \(AppProfile.displayName)" : "完全磁盘访问指南"
     if canSearch {
       alert.informativeText = "如果已开启完全磁盘访问权限，就可以直接搜索。想确认搜索范围，可按下面的步骤检查。"
     } else if welcome {
       alert.informativeText = "开启完全磁盘访问权限，可扩大本地搜索范围。选「稍后」也能搜索当前可读的文件。"
     } else {
-      alert.informativeText = "尚未确认完全磁盘访问权限。若开关已打开，重启应用后仍有感叹号，请在权限列表中选中 Everything，点「−」移除，再点「＋」从「应用程序」重新添加。"
+      alert.informativeText = "尚未确认完全磁盘访问权限。若开关已打开，重启应用后仍有感叹号，请在权限列表中选中 \(AppProfile.displayName)，点「−」移除，再点「＋」从「应用程序」重新添加。"
     }
     alert.accessoryView = instructions()
     let settings = "打开" + guide.settingsName
@@ -182,7 +182,7 @@ final class FullDiskAccessReminder: NSObject, ObservableObject {
       field.widthAnchor.constraint(equalToConstant: width).isActive = true
       return field
     }
-    let steps = [guide.path, guide.enable, "退出并重新打开 Everything，更新搜索范围。"]
+    let steps = [guide.path, guide.enable, "退出并重新打开 \(AppProfile.displayName)，更新搜索范围。"]
     for (index, step) in steps.enumerated() {
       let number = NSTextField(labelWithString: String(index + 1))
       number.font = .systemFont(ofSize: 13, weight: .semibold)

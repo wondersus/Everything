@@ -33,7 +33,7 @@ extension Model {
       case .failure(let error): self.folderAccessError = error.localizedDescription
       case .success:
         guard self.canRequestFolderAccess else {
-          self.folderAccessError = "已保存\(folder.title)授权。重新打开 Everything 后会加入索引。"
+          self.folderAccessError = "已保存\(folder.title)授权。重新打开 \(AppProfile.displayName) 后会加入索引。"
           return
         }
         let previous = self.ready ? LoadedIndex(
