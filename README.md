@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.4/Everything-1.1.4-arm64.dmg">下载 Mac 版 ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.5/Everything-1.1.5-arm64.dmg">下载 Mac 版 ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=zh">看界面导览 ↗</a>
   · <a href="docs/handbook/README.md">开发手册</a>
   · <a href="README.en.md">English</a>
 </p>
 
-<p align="center">1.1.4 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
+<p align="center">1.1.5 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>
@@ -25,9 +25,9 @@
   </picture>
 </a>
 
-**1.1.4 · 滚动、改词、按空格**　拖着滚动条翻过长列表，再输入新词，窗口优先显示你停下来的位置和最新搜索。按空格后立刻换行，快速查看会跟到新文件。再按一次可取消尚未打开的预览。文件原地保存后，优先更新眼前的大小和日期。macOS 12–13 的经典窗口也支持这些操作。
+**1.1.5 · 展开侧栏，接着看刚才那一行。** 在 macOS 14 及以上版本，按 ⌃⌘S 或点左上角的侧栏按钮，搜索框和结果表会一起滑动。选中行保持原来的高度。途中再按一次，侧栏就从当前位置折返。
 
-[经典窗口](docs/images/classic.png) · [紧凑布局](docs/images/classic-compact.png) · [多标签窄窗](docs/images/tabs.png) · [发行说明](docs/RELEASE.md) · [验收记录](docs/VALIDATION.md#114-连续操作和索引安全)
+[经典窗口](docs/images/classic.png) · [紧凑布局](docs/images/classic-compact.png) · [多标签窄窗](docs/images/tabs.png) · [发行说明](docs/RELEASE.md) · [验收记录](docs/VALIDATION.md#115-左侧栏开合)
 
 **只记得几个字，也能找到。** 按 ⌥⌘F 开启模糊搜索，输入 `海记` 就能找到「海岸田野笔记.md」。再按一次，用原文切回普通搜索。也能在搜索框右侧的「匹配选项」切换，在「设置 → 通用」选择启动和新标签页的默认方式。[用法与边界](docs/USER_GUIDE.md#模糊搜索)
 
@@ -58,11 +58,11 @@
 | 一批以 Report-01 开头的 PDF | `Report-01*.pdf` |
 | 过去一周改过的 Markdown 文件 | `ext:md dm:pastweek` |
 
-新配置默认按相关性排序。索引保存在本机，文件移动或改名后会跟踪更新。常用查询可以保存为书签。在 108,561 项的合成索引上，M2 Pro 实窗键入到首屏绘制的中位数为 **34.4 ms**（输入延迟为 0 ms，20 个样本）。[更多搜索示例](docs/EXAMPLES.md) · [性能实测与复现](docs/VALIDATION.md)
+新配置默认按相关性排序。索引保存在本机，文件移动或改名后会跟踪更新。常用查询可以保存为书签。在 M2 Pro 上用 1.1.4 候选版搜索 108,561 项合成数据，从键入到显示首屏结果的耗时中位数为 **34.4 ms**（输入延迟为 0 ms，20 个样本）。[更多搜索示例](docs/EXAMPLES.md) · [性能实测与复现](docs/VALIDATION.md#114-连续操作和索引安全)
 
 ## 装到你的 Mac
 
-1. 下载 **1.1.4** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.1.4) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
+1. 下载 **1.1.5** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.1.5) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
 2. 首次打开时，按引导开启「完全磁盘访问权限」并重新打开应用，或选「稍后」直接搜索。可随时从「帮助 → 完全磁盘访问指南…」回到说明。桌面、文稿、下载、影片、音乐、图片可逐一授权。应用程序按名称可搜，应用包内部不参与索引。[搜索范围与隐私](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质。**macOS 12–13** 使用 AppKit 经典窗口，点底部「搜索范围」可单独授权文件夹。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 

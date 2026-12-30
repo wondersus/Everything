@@ -34,7 +34,7 @@ EFU 使用相同查询引擎，构造必要的虚拟祖先以保留树关系。�
 - **IINA** 的 TranslucentView 将 NSGlassEffectView 与内容间距、系统材质放在同一可重用控件内。Everything 采用系统玻璃承载输入、命令和筛选，避免对每个结果单元重复绘制背景。[IINA 源码](https://github.com/iina/iina/blob/develop/iina/TranslucentView.swift)
 - **CotEditor** 的 Command Bar 处理焦点、上下键和 VoiceOver，文件浏览器使用系统玻璃按钮及容器。Everything 在 AppKit 搜索栏保留中文输入法的 marked text 和候选操作，列表与搜索框之间有明确的键盘焦点转移。[CotEditor](https://github.com/coteditor/CotEditor)
 - **LeaderKey** 的原生窗口唤起和隐藏保持同一个工作上下文。Everything 复用单个搜索窗口，按全局快捷键恢复输入，独立设置窗口可以关闭和重新打开。[LeaderKey](https://github.com/mikker/LeaderKey)
-- **Apple** 建议将相关玻璃控件组合，并照顾辅助功能设置。Everything 使用 GlassEffectContainer、原生 glassEffect、玻璃按钮、系统开关和 NavigationSplitView。选中行、表格与长文本保持系统对比度。范围标签和信息面板使用短转场，「减少动态效果」关闭这些过渡，「降低透明度」收敛装饰背景。[Apple Liquid Glass](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
+- **Apple** 建议将相关玻璃控件组合，并照顾辅助功能设置。Everything 使用 GlassEffectContainer、原生 glassEffect、玻璃按钮、系统开关和常驻双栏布局 WorkspaceSplit。选中行、表格与长文本保持系统对比度。范围标签和信息面板使用短转场，「减少动态效果」关闭这些过渡，「降低透明度」收敛装饰背景。[Apple Liquid Glass](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
 
 视觉基准是实际窗口合成后的浅色、深色和紧凑截图。系统图标、Quick Look 缩略图以及日期格式会随用户安装的应用和地区变化。macOS 14 起的桌面工作区采用 SwiftUI 和 AppKit。macOS 12–13 使用 AppKit 经典窗口。两套窗口都要用同名多选样本验证右键、拖出、空格预览和回车打开。浏览器版仅用于可选的 HTTP 服务。
 

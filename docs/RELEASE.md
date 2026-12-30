@@ -1,6 +1,16 @@
-# Everything 1.1.4
+# Everything 1.1.5
 
 Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.1.5 左侧栏平滑开合（构建 61）
+
+- **左侧栏展开时不再突然跳半栏。** 在 macOS 14 及以上，点左上角边栏按钮或按 ⌃⌘S，搜索框与结果列表一起移动。滑到一半再次点击，可从当前位置折返。
+- **继续刚才的搜索。** 保留输入焦点、组字状态和文件选区。窄窗中的「高级搜索」按钮保持原位，右侧文件信息面板会随可用空间调整。
+- **按习惯使用。** 拖动分隔线可以调整侧栏宽度。开启系统的「减少动态效果」后，展开和收起会立即完成。macOS 12–13 继续使用经典窗口。
+
+**安装**　适用于 Apple Silicon Mac，macOS 12 及以上。退出 Everything，将安装盘中的应用拖到「应用程序」并替换旧版。沿用现有索引和设置。公开包为 ad-hoc 签名，未经过 Apple 公证，macOS 可能要求重新确认权限。
+
+[下载 Mac 版](https://github.com/wondersus/Everything/releases/download/v1.1.5/Everything-1.1.5-arm64.dmg) · [使用手册](USER_GUIDE.md) · [实窗对比与测量方法](VALIDATION.md#115-左侧栏开合)
 
 ## 1.1.4 在长列表里连续操作（构建 60）
 

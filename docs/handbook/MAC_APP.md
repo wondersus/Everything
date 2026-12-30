@@ -2,7 +2,7 @@
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.4 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
+给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.5 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
 
 | 用户看到的现象 | 先找到这两个位置 | 最有用的证据 |
 | --- | --- | --- |
@@ -92,7 +92,7 @@
 
 ## 第三步　把界面改动放到拥有它的那一层
 
-按 [WorkspaceView.swift](../../Sources/EverythingMacNative/WorkspaceView.swift) 的 `ContentView.body` 顺着读。`NavigationSplitView` 左侧为 `WorkspaceSidebar`，右侧从上到下是可选标签栏、标题和搜索栏、活动条件、可关闭提示、结果或事件表、底栏。文件信息栏与这列并排。修改顶部控件时保留下面的结果表身份，修改表格时也要确认没有重建上面的编辑器。
+按 [WorkspaceView.swift](../../Sources/EverythingMacNative/WorkspaceView.swift) 的 `ContentView.body` 顺着读。[WorkspaceSplit.swift](../../Sources/EverythingMacNative/WorkspaceSplit.swift) 中的布局将 `WorkspaceSidebar` 与 `WorkspaceDetail` 保持在同一个窗口中，右侧从上到下是可选标签栏、标题和搜索栏、活动条件、可关闭提示、结果或事件表、底栏。文件信息栏与这列并排。修改顶部控件时保留下面的结果表身份，修改表格时也要确认没有重建上面的编辑器。
 
 ### 玻璃、底色和内容分别归谁负责
 
@@ -105,9 +105,9 @@
 
 ### 侧栏、右栏和事件高亮是三种动画问题
 
-1. 侧栏整体收放交给原生分栏。`SidebarMotionCheck` 会沿工具栏的 `toggleSidebar` 动作检查实际宽度及位置。若工具栏收放卡顿，先看结果表是否在每个宽度变化时重查数据、重建列或触发全表重载。单改侧栏选中条的持续时间解决不了布局阻塞。
+1. 工具栏左侧按钮和 ⌃⌘S 切换 `model.sidebarVisibility`。`SlidingColumns` 只插值一次进度，左栏以原宽移入，详情使用剩余宽度。拖动分隔线可调整到 184–255 pt。结果表按开合两端中较窄的一端排版可见文字，列边界继续移动，落位后恢复实际列宽。中途反向时保留原有视图、滚动位置、组字和选区。
 2. 行内高亮由活动按钮的 `SelectedRowBounds` 锚点和 [SidebarSelection.swift](../../Sources/EverythingMacNative/SidebarSelection.swift) 中的单个 `CALayer` 控制。`SelectionLayerView.show` 遇到短暂缺失的锚点时保留原位置，使用 backing 像素对齐目的位置。同尺寸、纵向变化、存在窗口且允许动效时，从 `presentation()?.position` 开始 0.135 秒缓出。迅速切换「全部文件 → 索引动态 → 全部文件」时要观察半途改向，确认动作没有从上一段终点跳回来。图层不参与命中测试，选中语义由按钮承担。
-3. 右侧文件信息由 `model.inspectOpen` 保存意图。详情区可用宽度小于 735 pt 时走弹出面板，否则内嵌宽 224 pt 的检查器，从右侧滑入。阈值取详情容器宽度，不能拿整个屏幕尺寸推断。宽窗过渡使用 0.20 秒缓出，减少动态效果时取消。跨阈值拖动窗口，再切换侧栏，检查同一时刻只有一个详情内容。
+3. 右侧文件信息由 `model.inspectOpen` 保存意图。详情区可用宽度小于 735 pt 时走弹出面板，否则内嵌宽 224 pt 的检查器，从右侧滑入。阈值取窗口内容宽度扣除左栏后的空间。左栏开合跨越阈值时，同步移出或移入检查器，避免结果表突然跳宽 225 pt。单独切换右栏时仍用 0.20 秒缓出，减少动态效果时取消。跨阈值拖动窗口，再切换侧栏，检查同一时刻只有一个详情内容。
 4. 「点一下亮一堆」优先检查身份。[LiveModel.swift](../../Sources/EverythingMacNative/LiveModel.swift) 的 `EventRow.ID` 由 `indexEpoch` 和递减序号组成。最新事件在首行，`updateEvents` 用 `processed - offset` 保持已有记录的序号。相同文件路径、相同时间或相同底层事件编号都可能重复。用这些值直接当作 SwiftUI 行 ID 会使一条选中状态落到多行。每次构造新 UUID 又会使追加动态后原选区消失。验收时选中一条重复记录，再向顶部插入一项，原高亮应跟随记录移动一行。
 
 ## 第四步　让编辑器保有焦点和中文组字
@@ -316,18 +316,12 @@ PY
 
 ### D　只复查受影响的其他路径
 
-改了侧栏动画，在空闲的现代工作区执行下面这组。检查 [SidebarMotionCheck.swift](../../Sources/EverythingMacNative/SidebarMotionCheck.swift) 内的动作与输出，分别看点击到选中、原生收放的详情宽度及回调间隔。显示器刷新率和测试窗口是否被遮挡都会影响对比。
+改了侧栏动画，在空闲的现代工作区执行下面这组。检查 [SidebarMotionCheck.swift](../../Sources/EverythingMacNative/SidebarMotionCheck.swift) 内的动作与输出，分别看点击到选中、工具栏开合时的详情区位置和宽度，以及回调间隔。运行[几何回归检查](../../Tests/sidebar_motion.py)时保持窗口位于前台，勿手动拖动窗口。无右栏时，结果区左缘加宽度应始终等于窗口内容宽度。另在 900 pt 宽的窗口收起左栏、打开文件信息，再呼出左栏，检查右栏平滑让出位置并切换为弹层。显示器刷新率和测试窗口是否被遮挡都会影响对比。
 
 ```sh
 open -n -W "$app" --args --profile "$lab/motion-profile" \
   --index "$lab/visual.db" --motion-check "$lab/motion.json"
-python3 - "$lab/motion.json" <<'PY'
-import json, sys
-from pathlib import Path
-report = json.loads(Path(sys.argv[1]).read_text())
-assert not report.get("error") and report["nativeSplitTransitions"] > 0, report
-print("原生分栏切换次数", report["nativeSplitTransitions"])
-PY
+python3 Tests/sidebar_motion.py "$lab/motion.json"
 ```
 
 改了保存或实时更新，选择对应的普通进程测试。它会在独立临时目录预置新引导标记，验证首次建库、索引变化、正常退出和离线变化补录。此测试刻意跳过首开说明，不能代替 B。

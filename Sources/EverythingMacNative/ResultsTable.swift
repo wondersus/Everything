@@ -69,6 +69,9 @@ struct FuzzyHighlights: Equatable {
 final class ResultCell: NSTableCellView {
   fileprivate var content: ResultCellContent?
   var awaitingIcon = false
+  fileprivate var slideWidth: CGFloat? {
+    didSet { if slideWidth != oldValue { needsLayout = true } }
+  }
   private var lineHeight: CGFloat = 18
   private static let dateOnly: DateFormatter = {
     let formatter = DateFormatter()
@@ -175,9 +178,12 @@ final class ResultCell: NSTableCellView {
     }
     let iconWidth: CGFloat = imageView == nil ? 0 : FileIcons.side
     imageView?.frame = CGRect(x: 3, y: centered(iconWidth), width: iconWidth, height: iconWidth)
-    let leading = iconWidth == 0 ? 5 : 27
-    textField?.frame = CGRect(x: CGFloat(leading), y: centered(lineHeight),
-      width: max(0, bounds.width - CGFloat(leading) - 5), height: lineHeight)
+    let leading: CGFloat = iconWidth == 0 ? 5 : 27
+    let width = min(slideWidth ?? bounds.width, bounds.width)
+    let inset = textField?.alignment == .right ? bounds.width - width : 0
+    let frame = CGRect(x: leading + inset, y: centered(lineHeight),
+      width: max(0, width - leading - 5), height: lineHeight)
+    if textField?.frame != frame { textField?.frame = frame }
     if let date, let label = textField, let full = label.toolTip {
       let compact = label.frame.width < fullDateWidth
       if dateIsCompact != compact {
@@ -408,6 +414,7 @@ struct ResultsTable: NSViewRepresentable {
   ]
   let model: Model
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.slidingTableWidth) private var slidingTableWidth
   func makeCoordinator() -> Coordinator { Coordinator(model) }
   func makeNSView(context: Context) -> NSScrollView {
     let scroll = NSScrollView()
@@ -518,6 +525,7 @@ struct ResultsTable: NSViewRepresentable {
       if table.backgroundColor != background { table.backgroundColor = background }
       if scroll.drawsBackground != reduceTransparency { scroll.drawsBackground = reduceTransparency }
     }
+    context.coordinator.setSlidingTable(width: slidingTableWidth)
     context.coordinator.update()
   }
 
@@ -557,22 +565,35 @@ struct ResultsTable: NSViewRepresentable {
     private var lastWidth: CGFloat = 0
     private var uncompressedWidth: CGFloat?
     private var adjustingWidths = false
+    private var slidingWidth: CGFloat?
+    private var slideTextWidths: [NSUserInterfaceItemIdentifier: CGFloat] = [:]
 
-    // While there is room only the trailing column stretches. Below that
-    // point, shrink toward readable minimums without writing back preferences.
-    func fitColumns(reset: Bool = false) {
-      guard !adjustingWidths, let table, let clip = table.enclosingScrollView?.contentView else { return }
-      let width = floor(clip.bounds.width)
-      guard width > 0, width != lastWidth || reset else { return }
-      lastWidth = width
-      // AppKit already tracks the trailing fill column above this threshold.
-      // Do not run a second six-column fit on every frame of a sidebar slide.
-      if !reset, let uncompressedWidth, width >= uncompressedWidth { return }
+    // Lay out text for the narrower endpoint once. Headers and cells travel
+    // together, without clipping the extension or re-truncating text per frame.
+    func setSlidingTable(width: CGFloat?) {
+      guard width != slidingWidth, let table, let scroll = table.enclosingScrollView else { return }
+      slidingWidth = width
+      slideTextWidths.removeAll(keepingCapacity: true)
+      if let width {
+        let viewport = floor(width - (scroll.bounds.width - scroll.contentView.bounds.width))
+        for (column, target) in fittedColumns(table, width: viewport).targets {
+          slideTextWidths[column.identifier] = target
+        }
+      }
+      table.enumerateAvailableRowViews { [slideTextWidths] row, _ in
+        for column in 0..<row.numberOfColumns {
+          guard let cell = row.view(atColumn: column) as? ResultCell, let id = cell.identifier else { continue }
+          cell.slideWidth = slideTextWidths[id]
+        }
+      }
+    }
+
+    private func fittedColumns(_ table: ResultsView, width: CGFloat)
+      -> (targets: [(NSTableColumn, CGFloat)], preferredWidth: CGFloat)
+    {
       let columns = table.tableColumns.filter { !$0.isHidden }
-      guard let last = columns.last else { return }
-      adjustingWidths = true
-      defer { adjustingWidths = false }
-      var available = width - CGFloat(columns.count) * table.intercellSpacing.width - 20
+      let usable = width - CGFloat(columns.count) * table.intercellSpacing.width - 20
+      var available = usable
       var flexible: CGFloat = 0
       let targets = columns.map { column -> (NSTableColumn, CGFloat, CGFloat) in
         let name = column.identifier.rawValue
@@ -584,10 +605,35 @@ struct ResultsTable: NSViewRepresentable {
         return (column, floor, desired)
       }
       let scale = min(1, max(0, available / max(1, flexible)))
-      uncompressedWidth = scale == 1 ? width - available + flexible : nil
-      for (column, minimum, desired) in targets where column !== last {
+      var remaining = usable
+      let fitted = targets.map { column, minimum, desired in
         let target = scale == 1 ? desired : floor(minimum + (desired - minimum) * scale)
-        if column.width != target { column.width = target }
+        let fittedWidth = column === columns.last ? max(column.minWidth, remaining) : target
+        remaining -= fittedWidth
+        return (column, fittedWidth)
+      }
+      return (fitted, width - available + flexible)
+    }
+
+    func fitColumns(reset: Bool = false) {
+      guard !adjustingWidths, let table, let clip = table.enclosingScrollView?.contentView else { return }
+      let width = floor(clip.bounds.width)
+      guard width > 0, width != lastWidth || reset else { return }
+      lastWidth = width
+      // AppKit already tracks the trailing fill column above this threshold.
+      if !reset, let uncompressedWidth, width >= uncompressedWidth { return }
+      let fit = fittedColumns(table, width: width)
+      guard !fit.targets.isEmpty else { return }
+      uncompressedWidth = width >= fit.preferredWidth ? fit.preferredWidth : nil
+      adjustingWidths = true
+      let batch = slidingWidth != nil
+      if batch { table.beginUpdates() }
+      defer {
+        if batch { table.endUpdates() }
+        adjustingWidths = false
+      }
+      for (column, target) in fit.targets.dropLast() where column.width != target {
+        column.width = target
       }
       table.sizeLastColumnToFit()
     }
@@ -687,6 +733,7 @@ struct ResultsTable: NSViewRepresentable {
       let cell =
         (tableView.makeView(withIdentifier: column, owner: self) as? ResultCell)
         ?? ResultCell.make(column)
+      cell.slideWidth = slideTextWidths[column]
       configure(cell, column: column, row: row)
       return cell
     }
