@@ -26,7 +26,7 @@ shasum -a 256 -c SHA256SUMS
 
 ## GitHub 界面导览
 
-中文版首页和界面导览使用 1.1.6 的真实窗口与合成文件。浅色取自 light.png，深色取自 folder-filter-documents.png。GitHub 展示图宽 1900 像素，独立站按屏幕宽度选择 800 或 1520 像素的 WebP。英文展示沿用 1.0.1 的原生窗口与原创背景。[界面导览](https://wondersus.github.io/Everything/)
+仓库首页和界面导览使用 1.0.1 的原生窗口与合成文件。浅色、深色头图把窗口置于原创背景上，控件特写直接裁自实窗。[界面导览](https://wondersus.github.io/Everything/)
 
 演示沿用独立测试窗口的实机录屏，输入 `atlas` 后从六条结果中选中 PDF，再展开、收起文件信息。左上角品牌区域使用 1.0.1 同位置的实窗像素更新，逐帧核对图标。视频为 6.67 秒 H.264，无音轨，封面取自更新后的影片。
 

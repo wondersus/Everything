@@ -126,7 +126,7 @@ def publish(repo, work, tag, files):
         releases = gh("api", "--paginate", "repos/" + repo + "/releases?per_page=100", "--jq", ".[].tag_name").splitlines()
         if tag not in releases:
             gh("release", "create", tag, "--repo", repo, "--draft", "--verify-tag",
-               "--title", notes.splitlines()[0].removeprefix("# ").strip(), "--notes-file", notes_path)
+               "--title", "Everything " + tag[1:], "--notes-file", notes_path)
         release = release_info(repo, tag)
         existing = {a["name"]: a.get("digest") for a in release["assets"]}
         expected = {f.name: "sha256:" + sha(f) for f in files}

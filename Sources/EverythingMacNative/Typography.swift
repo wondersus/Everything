@@ -46,11 +46,6 @@ enum BrandType {
     return .system(size: size, weight: face == .bold ? .bold : face == .medium ? .medium : .regular)
   }
 
-  // Match the two Chinese glyphs to the visible artwork inside the padded icon.
-  static func wordmarkSize(iconSize: CGFloat, standard: CGFloat) -> CGFloat {
-    AppProfile.displayName.count == 2 ? (iconSize * 0.86).rounded() : standard
-  }
-
   static let body = font(14)
   static let strong = font(14, .medium)
   static let caption = font(12, .regular, relativeTo: .caption)

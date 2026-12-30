@@ -31,10 +31,6 @@ rm -f "$resources"/{RELEASE,RESOURCES,LIQUID_GLASS_GUIDE,COMPATIBILITY,VALIDATIO
 rmdir "$resources/images" 2>/dev/null || true
 cp LICENSE Resources/THIRD_PARTY_NOTICES.txt docs/{USER_GUIDE,EXAMPLES,ORIGINS,DESIGN}.md "$resources/"
 cp Resources/AppIcon.icns Resources/Brand-64.png "$app/Contents/Resources/"
-for localization in Resources/*.lproj; do
-  plutil -lint -s "$localization"/*.strings
-  ditto "$localization" "$resources/${localization##*/}"
-done
 font_dir="$app/Contents/Resources/Fonts"
 if [[ "${EVERYTHING_BUNDLE_FONTS:-1}" == 1 && -f Resources/Fonts/Smartisan_Compact-Regular.ttf ]]; then
   mkdir -p "$font_dir"

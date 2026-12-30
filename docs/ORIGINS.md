@@ -1,8 +1,8 @@
 # 源码来源与许可证
 
-奶找是一个独立构建的 macOS 文件搜索项目。原生索引、C 桥接、虚拟结果表、文件操作和部分 Swift 状态管理源自 EverythingMac 提交 `a362383750a3158478572eeae596c01a2e30690a`。该项目的索引源自 Cardinal。代码使用 MIT 许可证，版权声明随源代码和应用一同提供。 [EverythingMac 固定版本](https://github.com/seedds/EverythingMac/tree/a362383750a3158478572eeae596c01a2e30690a) · [Cardinal](https://github.com/cardisoft/cardinal)
+Everything 是一个独立构建的 macOS 文件搜索项目。原生索引、C 桥接、虚拟结果表、文件操作和部分 Swift 状态管理源自 EverythingMac 提交 `a362383750a3158478572eeae596c01a2e30690a`。该项目的索引源自 Cardinal。代码使用 MIT 许可证，版权声明随源代码和应用一同提供。 [EverythingMac 固定版本](https://github.com/seedds/EverythingMac/tree/a362383750a3158478572eeae596c01a2e30690a) · [Cardinal](https://github.com/cardisoft/cardinal)
 
-voidtools Everything 的官方文档用于界定行为兼容目标。奶找使用自己的工程、包标识、图标、设置和索引目录。 [voidtools](https://www.voidtools.com/)
+voidtools Everything 的官方文档用于界定行为兼容目标。Everything 使用自己的工程、包标识、图标、设置和索引目录。 [voidtools](https://www.voidtools.com/)
 
 Cargo.lock 固定 Rust 依赖版本。Swift 桌面层使用 macOS 系统框架。
 

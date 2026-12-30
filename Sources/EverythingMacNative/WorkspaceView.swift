@@ -22,13 +22,11 @@ struct BrandMark: View {
 @available(macOS 14, *)
 struct SidebarBrand: View {
   @EnvironmentObject private var reminder: FullDiskAccessReminder
-  private let iconSize: CGFloat = 42
 
   var body: some View {
     HStack(spacing: 5) {
-      BrandMark(size: iconSize)
-      Text(AppProfile.displayName)
-        .font(BrandType.font(BrandType.wordmarkSize(iconSize: iconSize, standard: 18), .bold, relativeTo: .title2))
+      BrandMark(size: 42)
+      Text("Everything").font(BrandType.font(18, .bold, relativeTo: .title2))
         .lineLimit(1).minimumScaleFactor(0.82)
         .accessibilityIdentifier("sidebar-app-name")
     }
@@ -511,7 +509,7 @@ private struct WorkspaceResults: View {
             }
           } description: {
             if let folder = requestedFolder {
-              Text(model.folderAccessError ?? "允许读取\(folder.title)后，应用会将该目录加入索引并重新搜索。")
+              Text(model.folderAccessError ?? "允许读取\(folder.title)后，Everything 会加入该目录并重新搜索。")
             } else if model.automaticRescanPaused {
               Text("索引更新未完成。可在底栏重新扫描。")
             } else {

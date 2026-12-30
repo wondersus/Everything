@@ -21,13 +21,12 @@ final class ClassicWorkspace: NSView {
   private let empty = NSStackView()
   private let emptyTitle = NSTextField(labelWithString: "")
   private let emptyDetail = NSTextField(labelWithString: "")
-  private let brandName = NSTextField(labelWithString: AppProfile.displayName)
+  private let brandName = NSTextField(labelWithString: "Everything")
   private let divider = NSBox()
   private let header = NSVisualEffectView()
   private var leading: NSLayoutConstraint!
   private var titleLeading: NSLayoutConstraint!
   private var brandWidth: NSLayoutConstraint!
-  private var wordmarkWidth: CGFloat { min(97, ceil(brandName.intrinsicContentSize.width)) }
   private var compact: Bool?
   static let sidebarWidth: CGFloat = 186
 
@@ -37,8 +36,7 @@ final class ClassicWorkspace: NSView {
     brand.image = Bundle.main.image(forResource: "Brand-64") ?? NSApp.applicationIconImage
     brand.imageScaling = .scaleProportionallyUpOrDown
     brand.setAccessibilityElement(false)
-    let iconSize: CGFloat = 36
-    brandName.font = BrandType.native(BrandType.wordmarkSize(iconSize: iconSize, standard: 17), .bold)
+    brandName.font = BrandType.native(17, .bold)
     brandName.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     Self.iconButton(warning, "exclamationmark.circle", "完全磁盘访问权限提醒")
     warning.contentTintColor = NSColor(BrandType.accent)
@@ -141,7 +139,7 @@ final class ClassicWorkspace: NSView {
     }
     leading = header.leadingAnchor.constraint(equalTo: leadingAnchor)
     titleLeading = heading.leadingAnchor.constraint(equalTo: header.leadingAnchor)
-    brandWidth = brandName.widthAnchor.constraint(equalToConstant: wordmarkWidth)
+    brandWidth = brandName.widthAnchor.constraint(equalToConstant: 97)
     brandWidth.priority = .defaultHigh
     NSLayoutConstraint.activate([
       sidebar.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -155,7 +153,7 @@ final class ClassicWorkspace: NSView {
       heading.heightAnchor.constraint(equalToConstant: 33),
       identity.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
       identity.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
-      brand.widthAnchor.constraint(equalToConstant: iconSize), brand.heightAnchor.constraint(equalToConstant: iconSize), brandWidth,
+      brand.widthAnchor.constraint(equalToConstant: 36), brand.heightAnchor.constraint(equalToConstant: 36), brandWidth,
       search.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 17),
       search.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -17),
       search.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 10),
@@ -209,7 +207,7 @@ final class ClassicWorkspace: NSView {
     brandName.isHidden = narrow
     leading.constant = narrow ? 0 : Self.sidebarWidth
     titleLeading.constant = narrow ? 84 : 15
-    brandWidth.constant = narrow ? 0 : wordmarkWidth
+    brandWidth.constant = narrow ? 0 : 97
   }
 
   enum EmptyState {

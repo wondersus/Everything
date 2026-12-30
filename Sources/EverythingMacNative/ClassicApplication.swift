@@ -214,7 +214,7 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
   }
 
   @MainActor private func buildWindow() {
-    window.title = AppProfile.displayName
+    window.title = "Everything"
     window.contentMinSize = NSSize(width: 480, height: 320)
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
@@ -330,8 +330,8 @@ final class ClassicApplication: NSObject, NSApplicationDelegate, NSTextFieldDele
         if selector != #selector(NSWindow.performClose(_:)) { item.target = target }
       }
     }
-    addMenu(AppProfile.displayName, target: NSApp, [("隐藏 \(AppProfile.displayName)", #selector(NSApplication.hide(_:)), "h"),
-      ("退出 \(AppProfile.displayName)", #selector(NSApplication.terminate(_:)), "q")])
+    addMenu("Everything", target: NSApp, [("隐藏 Everything", #selector(NSApplication.hide(_:)), "h"),
+      ("退出 Everything", #selector(NSApplication.terminate(_:)), "q")])
     addMenu("文件", target: self, [("打开", #selector(openSelected), "o"), ("在访达中显示", #selector(revealSelected), "r"),
       ("快速查看", #selector(quickLook), "y"), ("显示简介", #selector(showInfo), "i"),
       ("拷贝路径", #selector(copyPath), "c"), ("打开索引或 EFU 清单…", #selector(chooseIndex), "O"),
