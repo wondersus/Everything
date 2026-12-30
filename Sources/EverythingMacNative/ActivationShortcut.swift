@@ -132,7 +132,7 @@ struct ShortcutRecorder: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        Text("全局唤起").help("显示或隐藏 \(AppProfile.displayName)")
+        Text("全局唤起").help("显示或隐藏 Everything")
         Spacer(minLength: 8)
         ShortcutRecordButton(title: recording ? "按下快捷键，Esc 取消" : shortcut?.label ?? "已关闭",
           recording: recording, tap: recording ? stop : start)

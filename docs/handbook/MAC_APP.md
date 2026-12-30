@@ -1,8 +1,8 @@
-# 奶找原生 Mac 应用实战手册
+# Everything 原生 Mac 应用实战手册
 
 [手册目录](README.md) · [任务路线](routes.json)
 
-给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.6 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
+给接手窗口、搜索框、表格、权限或设置的编程 Agent。以 1.1.7 的实现为例。先在当前分支找到下文提到的符号，再决定哪些行为仍然成立。构建和仓库约定看 [AI 开发指南](../AGENT_GUIDE.md)，本文只追踪从启动到用户看到、选中、操作文件的这条链路。
 
 | 用户看到的现象 | 先找到这两个位置 | 最有用的证据 |
 | --- | --- | --- |
@@ -32,7 +32,7 @@
 
 ### 现代工作区有两个到达顺序不固定的入口
 
-1. `Window` 以 `search` 为标识声明唯一的搜索场景，默认尺寸为 1140 × 720 pt。标题使用 `AppProfile.displayName`，从 `Bundle.main` 读取本地化的 `CFBundleDisplayName`。按窗口标识查找窗口，避免切换语言后找不到原窗口。`ContentView` 持有同一个 `delegate.model`。`WindowReader.ReaderView.viewDidMoveToWindow()` 在下一次主队列回调中交出真实窗口，让 SwiftUI 先安装场景代理。见 [AppWindows.swift](../../Sources/EverythingMacNative/AppWindows.swift)。
+1. `Window("Everything", id: "search")` 声明唯一的搜索场景，默认尺寸为 1140 × 720 pt。`ContentView` 持有同一个 `delegate.model`。`WindowReader.ReaderView.viewDidMoveToWindow()` 在下一次主队列回调中交出真实窗口，让 SwiftUI 先安装场景代理。见 [AppWindows.swift](../../Sources/EverythingMacNative/AppWindows.swift)。
 2. `attachSearchWindow` 只接受第一扇搜索窗口，设置 `EverythingMacSearch` 标识，包装原代理，接入 Quick Look 响应者和遮挡状态通知。另一端 `applicationDidFinishLaunching` 设置 `launched`，必要时异步请求 `openWindow(id:)`。两端都调用 `startIfReady`，由 `launched`、存在窗口、`!started` 三个条件保证启动一次。
 3. 常规实例创建配置目录、获取 `instance.lock`，启动本机接口、迁移索引并保存偏好。锁冲突时会试图激活已有进程并退出。排查「新构建没有弹窗」时先看进程路径与配置，防止操作的是先前的安装版。
 4. 只在原生输入框属于这扇窗口时指定 `initialFirstResponder`。`showWindow()` 恢复最小化、前置并激活窗口，随后 `model.focusSearch()`。常规启动接入授权引导、按键监听和全局快捷键。`configureLocalSearch` 返回后才执行 `startIndex`，按诊断参数、迁移错误以及快照存在情况选择加载或建索引。权限说明和索引任务可以并行。
@@ -72,9 +72,9 @@
 
 未获许可或状态不确定时主按钮进入系统设置，另一个按钮「稍后」也绑定 Esc。探测显示可访问时主按钮是「开始搜索」，仍可选择进入设置。不要硬编码「第一个按钮一定是去设置」。这会在已授权路径上把用户带离搜索。`present()` 也支持用户从感叹号或「帮助 → 完全磁盘访问指南…」重新打开。感叹号对应 `full-disk-access-reminder`，其有无与能否通过帮助重看是两个不同的验收项。
 
-验收深层链接时，从首次引导、「帮助 → 完全磁盘访问指南…」和现代窗口「设置 → 隐私」分别打开系统设置。macOS 27.3 起应进入「隐私与安全」，再手动点「完全磁盘访问权限」查看应用列表。此前版本仍先尝试打开「完全磁盘访问权限」页面。系统设置未运行和正在显示其他页面两种情况都要覆盖。`NSWorkspace.open` 接受请求并不能证明到达目标页。仅检查跳转时保持授权开关不变，实际调整授权后再退出并重新打开应用。
+验收深层链接时，从首次引导、「帮助 → 完全磁盘访问指南…」和现代窗口「设置 → 隐私」分别打开系统设置。macOS 27.3 起应进入「隐私与安全」，再手动点「完全磁盘访问权限」查看应用列表。此前版本仍先尝试打开「完全磁盘访问权限」页面。系统设置未运行和正在显示其他页面两种情况都要覆盖。`NSWorkspace.open` 接受请求并不能证明到达目标页。仅检查跳转时保持授权开关不变，实际调整授权后再退出并重新打开 Everything。
 
-若开关已开，重启后仍出现感叹号，先确认进程来自「应用程序」里的目标版本。检查系统日志中该应用标识所对应的完全磁盘访问授权是否出现签名要求不匹配。公开版采用 ad-hoc 签名，更新可能改变代码身份。只有看到匹配失败才能把这个原因归到当前案例。引导用户只重新添加「奶找」（英文系统中为 Everything），保留其他条目。不要把点击设置按钮、已读引导、单目录可读或系统开关外观当成完整权限，也不要修改系统权限数据库。
+若开关已开，重启后仍出现感叹号，先确认进程来自「应用程序」里的目标版本。检查系统日志中该应用标识所对应的完全磁盘访问授权是否出现签名要求不匹配。公开版采用 ad-hoc 签名，更新可能改变代码身份。只有看到匹配失败才能把这个原因归到当前案例。引导用户只重新添加 Everything，保留其他条目。不要把点击设置按钮、已读引导、单目录可读或系统开关外观当成完整权限，也不要修改系统权限数据库。
 
 ### 例子　用户搜索 `desktop/coding/taoan` 没有结果
 
@@ -105,7 +105,7 @@
 
 ### 侧栏、右栏和事件高亮是三种动画问题
 
-1. 工具栏左侧按钮和 ⌃⌘S 切换 `model.sidebarVisibility`。`SlidingColumns` 只插值一次进度，左栏以原宽移入，详情使用剩余宽度。拖动分隔线可调整到 184–255 pt。结果表按开合两端中较窄的一端排版可见文字，列边界继续移动，落位后恢复实际列宽。中途反向时保留原有视图、滚动位置、组字和选区。
+1. 工具栏左侧按钮和 ⌃⌘S 切换 `model.sidebarVisibility`。`SlidingColumns` 只插值一次进度，左栏按 `WorkspaceSplitMetrics.sidebarWidth` 固定为 184 pt，右侧使用剩余宽度。分隔线仅用于显示边界，不接收鼠标事件。结果表按开合两端中较窄的一端排版可见文字，列边界继续移动，落位后恢复实际列宽。中途反向时保留原有视图、滚动位置、组字和选区。
 2. 行内高亮由活动按钮的 `SelectedRowBounds` 锚点和 [SidebarSelection.swift](../../Sources/EverythingMacNative/SidebarSelection.swift) 中的单个 `CALayer` 控制。`SelectionLayerView.show` 遇到短暂缺失的锚点时保留原位置，使用 backing 像素对齐目的位置。同尺寸、纵向变化、存在窗口且允许动效时，从 `presentation()?.position` 开始 0.135 秒缓出。迅速切换「全部文件 → 索引动态 → 全部文件」时要观察半途改向，确认动作没有从上一段终点跳回来。图层不参与命中测试，选中语义由按钮承担。
 3. 右侧文件信息由 `model.inspectOpen` 保存意图。详情区可用宽度小于 735 pt 时走弹出面板，否则内嵌宽 224 pt 的检查器，从右侧滑入。阈值取窗口内容宽度扣除左栏后的空间。左栏开合跨越阈值时，同步移出或移入检查器，避免结果表突然跳宽 225 pt。单独切换右栏时仍用 0.20 秒缓出，减少动态效果时取消。跨阈值拖动窗口，再切换侧栏，检查同一时刻只有一个详情内容。
 4. 「点一下亮一堆」优先检查身份。[LiveModel.swift](../../Sources/EverythingMacNative/LiveModel.swift) 的 `EventRow.ID` 由 `indexEpoch` 和递减序号组成。最新事件在首行，`updateEvents` 用 `processed - offset` 保持已有记录的序号。相同文件路径、相同时间或相同底层事件编号都可能重复。用这些值直接当作 SwiftUI 行 ID 会使一条选中状态落到多行。每次构造新 UUID 又会使追加动态后原选区消失。验收时选中一条重复记录，再向顶部插入一项，原高亮应跟随记录移动一行。

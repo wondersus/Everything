@@ -7,7 +7,7 @@ const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 let appearancePinned = false;
 
 function renderAppearance(dark) {
-  const source = (english ? 'workspace-' : 'workspace-zh-') + (dark ? 'dark' : 'light');
+  const source = dark ? 'workspace-dark' : 'workspace-light';
   workspacePicture.querySelector('source')?.remove();
   workspace.srcset = `assets/${source}.webp 800w, assets/${source}-xl.webp 1520w`;
   workspace.src = `assets/${source}.webp`;
@@ -17,8 +17,8 @@ function renderAppearance(dark) {
       ? 'The dark Everything window with a glass search field and file inspector'
       : 'The light Everything window with a glass search field and the full file list'
     : dark
-      ? '奶找深色实窗，侧栏选中了「文稿」，右侧列出文稿搜索结果'
-      : '奶找浅色实窗，显示玻璃搜索框、侧栏及全部文件列表';
+      ? 'Everything 深色实窗，显示文稿结果、玻璃搜索框和右侧文件信息'
+      : 'Everything 浅色实窗，显示玻璃搜索框、侧栏及全部文件列表';
   const input = appearance.querySelector(`input[value="${dark ? 'dark' : 'light'}"]`);
   if (input) input.checked = true;
 }

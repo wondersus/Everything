@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum WorkspaceSplitMetrics {
+  static let sidebarWidth: CGFloat = 184
   static let inspectorContent: CGFloat = 224
   static let inlineMinimum: CGFloat = 735
 }
@@ -10,20 +11,20 @@ struct WorkspaceSplit<Detail: View>: View {
   let model: Model
   @ViewBuilder var detail: (_ compactHeader: Bool, _ inspectorWidth: CGFloat) -> Detail
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @SceneStorage("workspace.sidebarWidth") private var width = 209.0
-  @GestureState private var drag: CGFloat = 0
 
   private var expanded: Bool { model.sidebarVisibility != .detailOnly }
-  private func clamped(_ value: CGFloat) -> CGFloat { min(255, max(184, value.rounded())) }
 
   var body: some View {
     GeometryReader { window in
       SlidingColumns(
-        progress: expanded ? 1 : 0, width: clamped(width + drag),
+        progress: expanded ? 1 : 0,
         available: window.size.width, inspecting: model.inspectOpen, reduceMotion: reduceMotion,
         sidebar: WorkspaceSidebar(model: model)
           .background(.regularMaterial, ignoresSafeAreaEdges: [.top, .bottom])
-          .overlay(alignment: .trailing) { divider }
+          .overlay(alignment: .trailing) {
+            Color(nsColor: .separatorColor).frame(width: 1)
+              .ignoresSafeArea(edges: .vertical).allowsHitTesting(false).accessibilityHidden(true)
+          }
           .allowsHitTesting(expanded)
           .accessibilityHidden(!expanded),
         detail: detail
@@ -41,29 +42,6 @@ struct WorkspaceSplit<Detail: View>: View {
         .accessibilityValue(expanded ? "已展开" : "已收起")
         .keyboardShortcut("s", modifiers: [.control, .command])
       }
-    }
-  }
-
-  @ViewBuilder private var divider: some View {
-    let handle = Color.clear
-      .frame(width: 7)
-      .overlay(alignment: .trailing) { Divider().ignoresSafeArea() }
-      .contentShape(Rectangle())
-      .gesture(
-        DragGesture(minimumDistance: 1, coordinateSpace: .global)
-          .updating($drag) { value, offset, _ in offset = value.translation.width }
-          .onEnded { width = clamped(width + $0.translation.width) }
-      )
-      .accessibilityElement()
-      .accessibilityLabel("边栏宽度")
-      .accessibilityValue("\(Int(clamped(width + drag))) 点")
-      .accessibilityAdjustableAction { direction in
-        width = clamped(width + (direction == .increment ? 8 : -8))
-      }
-    if #available(macOS 15, *) {
-      handle.pointerStyle(.columnResize)
-    } else {
-      handle.onHover { ($0 ? NSCursor.resizeLeftRight : .arrow).set() }
     }
   }
 }
@@ -84,7 +62,6 @@ extension EnvironmentValues {
 @available(macOS 14, *)
 private struct SlidingColumns<Sidebar: View, Detail: View>: View, Animatable {
   var progress: CGFloat
-  let width: CGFloat
   let available: CGFloat
   let inspecting: Bool
   let reduceMotion: Bool
@@ -99,6 +76,7 @@ private struct SlidingColumns<Sidebar: View, Detail: View>: View, Animatable {
   var body: some View {
     // When the inspector must become a popover, make room for the
     // sidebar and slide the inspector out along the same trajectory.
+    let width = WorkspaceSplitMetrics.sidebarWidth
     let compact = WorkspaceSplitMetrics.inlineMinimum
     let full = WorkspaceSplitMetrics.inspectorContent + 1
     let closed = available < compact ? 0 : full
