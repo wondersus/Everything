@@ -166,7 +166,7 @@ private struct SidebarIndexButton: View {
 @available(macOS 14, *)
 private struct WorkspaceHeader: View {
   @Bindable var model: Model
-  let narrowDetail: Bool
+  let compact: Bool
   private var isFiles: Bool { model.activeTab == "files" }
   private var title: String { isFiles ? model.collection.title : "索引动态" }
 
@@ -202,17 +202,18 @@ private struct WorkspaceHeader: View {
         Button {
           model.advancedOpen = true
         } label: {
-          if narrowDetail {
+          if compact {
             Image(systemName: "slider.horizontal.3")
               .font(.system(size: 15, weight: .medium)).frame(width: 26, height: 26)
           } else {
             Label("高级搜索", systemImage: "slider.horizontal.3")
           }
         }
-        .everythingButtonStyle(shape: narrowDetail ? .circle : .capsule).controlSize(.large)
+        .everythingButtonStyle(shape: compact ? .circle : .capsule).controlSize(.large)
         .accessibilityLabel("高级搜索").help("高级搜索（⇧⌘F）")
       }
-    }.padding(.horizontal, 24).padding(.top, 13).padding(.bottom, 10)
+    }.frame(minHeight: 38)
+      .padding(.horizontal, 24).padding(.top, 13).padding(.bottom, 10)
   }
 }
 
@@ -300,102 +301,107 @@ private struct FolderFilterButton: View {
 
 @available(macOS 14, *)
 struct ContentView: View {
+  let model: Model
+
+  var body: some View {
+    WorkspaceSplit(model: model) { compactHeader, inspectorWidth in
+      WorkspaceDetail(model: model, compactHeader: compactHeader, inspectorWidth: inspectorWidth)
+    }
+    .frame(minWidth: 740, minHeight: 475)
+  }
+}
+
+@available(macOS 14, *)
+private struct WorkspaceDetail: View {
   @Bindable var model: Model
+  let compactHeader: Bool
+  let inspectorWidth: CGFloat
+  private var inspectorInPopover: Bool { inspectorWidth == 0 }
   @ViewState private var eventSelection = Set<EventRow.ID>()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @ViewState private var narrowDetail = false
   @Environment(\.openSettings) private var openSettings
   private var isFiles: Bool { model.activeTab == "files" }
   var body: some View {
-    NavigationSplitView(columnVisibility: $model.sidebarVisibility) {
-      WorkspaceSidebar(model: model).navigationSplitViewColumnWidth(min: 184, ideal: 209, max: 255)
-    } detail: {
-      HStack(spacing: 0) {
-        VStack(alignment: .leading, spacing: 0) {
-          if model.tabs.count > 1 {
-            QueryTabBar(model: model)
-            Divider()
-          }
-          WorkspaceHeader(model: model, narrowDetail: narrowDetail)
-          if let error = model.error {
-            notice(error, symbol: "exclamationmark.triangle", dismiss: { model.error = nil })
-          }
-          if let message = model.shortcutMessage {
-            notice(message, symbol: "keyboard", dismiss: { model.shortcutMessage = nil })
-          }
+    HStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
+        if model.tabs.count > 1 {
+          QueryTabBar(model: model)
           Divider()
-          if isFiles {
-            WorkspaceResults(model: model)
-          } else {
-            eventsTable
-          }
+        }
+        WorkspaceHeader(model: model, compact: compactHeader)
+        if let error = model.error {
+          notice(error, symbol: "exclamationmark.triangle", dismiss: { model.error = nil })
+        }
+        if let message = model.shortcutMessage {
+          notice(message, symbol: "keyboard", dismiss: { model.shortcutMessage = nil })
+        }
+        Divider()
+        if isFiles {
+          WorkspaceResults(model: model)
+        } else {
+          eventsTable
+        }
+        Divider()
+        WorkspaceStatus(model: model, isFiles: isFiles)
+      }
+      .frame(minWidth: 285, maxWidth: .infinity)
+      if model.inspectOpen && !inspectorInPopover {
+        HStack(spacing: 0) {
           Divider()
-          WorkspaceStatus(model: model, isFiles: isFiles)
+          FileInspector(model: model)
+            .frame(width: WorkspaceSplitMetrics.inspectorContent)
+            .background { InspectorBounds() }
         }
-        .frame(minWidth: 285, maxWidth: .infinity)
-        if model.inspectOpen && !narrowDetail {
-          HStack(spacing: 0) {
-            Divider()
-            FileInspector(model: model)
-              .frame(width: 224)
-              .background { InspectorBounds() }
-          }
-          .transition(.move(edge: .trailing))
-        }
-      }
-      .clipped()
-      .animation(narrowDetail || reduceMotion ? nil : .easeOut(duration: 0.20), value: model.inspectOpen)
-      .onGeometryChange(for: Bool.self) {
-        $0.size.width < 735
-      } action: {
-        narrowDetail = $0
-      }
-
-      .toolbar {
-        ToolbarItemGroup(placement: .primaryAction) {
-          Button {
-            model.libraryOpen.toggle()
-          } label: {
-            Label("搜索记录和书签", systemImage: "clock.arrow.circlepath")
-              .foregroundStyle(.primary)
-          }
-          .popover(isPresented: $model.libraryOpen) {
-            SearchLibraryView(model: model, library: model.library)
-          }
-          .help("搜索记录和书签")
-          Button {
-            model.inspectOpen.toggle()
-          } label: {
-            Label("文件信息", systemImage: "sidebar.trailing")
-              .foregroundStyle(.primary)
-          }.help("文件信息").accessibilityValue(model.inspectOpen ? "已展开" : "已收起")
-            .popover(
-              isPresented: Binding(
-                get: { narrowDetail && model.inspectOpen },
-                set: { if narrowDetail { model.inspectOpen = $0 } })
-            ) {
-              FileInspector(model: model).frame(width: 244, height: 370)
-                .background { InspectorBounds() }.everythingTypography()
-            }
-          Menu {
-            Button("高级搜索…") { model.advancedOpen = true }
-            Toggle("按相关性排序", isOn: $model.relevanceSorting).disabled(!isFiles)
-            Button("打开索引或 EFU 清单…") { model.choose() }.disabled(model.scanning || model.loading)
-            Button("从 ETP 获取清单…") { model.remoteOpen = true }.disabled(
-              model.scanning || model.loading)
-            Button("导出搜索结果…") { model.exportResults() }.disabled(!model.ready || model.searching)
-            Divider()
-            Button("设置…") { openSettings() }
-          } label: {
-            Label("更多操作", systemImage: "ellipsis")
-              .foregroundStyle(.primary)
-          }.menuIndicator(.hidden).help("更多操作")
-        }
+        .frame(width: inspectorWidth, alignment: .leading)
+        .transition(.move(edge: .trailing))
       }
     }
-    .navigationSplitViewStyle(.balanced)
-    .frame(minWidth: 740, minHeight: 475)
+    .clipped()
+    .animation(inspectorInPopover || reduceMotion ? nil : .easeOut(duration: 0.20), value: model.inspectOpen)
+
+    .toolbar {
+      if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button {
+          model.libraryOpen.toggle()
+        } label: {
+          Label("搜索记录和书签", systemImage: "clock.arrow.circlepath")
+            .foregroundStyle(.primary)
+        }
+        .popover(isPresented: $model.libraryOpen) {
+          SearchLibraryView(model: model, library: model.library)
+        }
+        .help("搜索记录和书签")
+        Button {
+          model.inspectOpen.toggle()
+        } label: {
+          Label("文件信息", systemImage: "sidebar.trailing")
+            .foregroundStyle(.primary)
+        }.help("文件信息").accessibilityValue(model.inspectOpen ? "已展开" : "已收起")
+          .popover(
+            isPresented: Binding(
+              get: { inspectorInPopover && model.inspectOpen },
+              set: { if inspectorInPopover { model.inspectOpen = $0 } })
+          ) {
+            FileInspector(model: model).frame(width: 244, height: 370)
+              .background { InspectorBounds() }.everythingTypography()
+          }
+        Menu {
+          Button("高级搜索…") { model.advancedOpen = true }
+          Toggle("按相关性排序", isOn: $model.relevanceSorting).disabled(!isFiles)
+          Button("打开索引或 EFU 清单…") { model.choose() }.disabled(model.scanning || model.loading)
+          Button("从 ETP 获取清单…") { model.remoteOpen = true }.disabled(
+            model.scanning || model.loading)
+          Button("导出搜索结果…") { model.exportResults() }.disabled(!model.ready || model.searching)
+          Divider()
+          Button("设置…") { openSettings() }
+        } label: {
+          Label("更多操作", systemImage: "ellipsis")
+            .foregroundStyle(.primary)
+        }.menuIndicator(.hidden).help("更多操作")
+      }
+    }
     .sheet(isPresented: $model.remoteOpen) { RemoteCatalogView(model: model) }
     .sheet(isPresented: $model.batchOpen, onDismiss: { model.batchPaths = [] }) {
       BatchRenameView(model: model)
