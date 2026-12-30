@@ -14,7 +14,7 @@
 | 路径、大小与日期 | 13 pt | Regular 400 | 数字列靠右，窄窗口可使用紧凑行距 |
 | 分组名、表头和状态 | 12 pt | Regular 400 或 Medium 500 | 单行；窗口的剩余空间优先给名称和路径 |
 
-Apple 中国 Mac 网页的正文样式采用 17 px，中文正文和导航的字距设为零。Microsoft Fluent 2 的网页层级中，正文为 14/20 px，说明文字为 12/16 px。Everything 采用这些层级关系，并按桌面原生控件的点数重新设置。中文正文、文件名和按钮保留字体本身的字面宽度。搜索框选用稍大的字号，次级信息通过字重和系统语义文字颜色区分。[Apple 中国 Mac 页面](https://www.apple.com.cn/mac/) · [Apple 中文页面样式](https://www.apple.com.cn/_apps/artisan/_next/static/css/87eb2e0274dae197.css) · [Microsoft Fluent 2 网页排版](https://fluent2.microsoft.design/typography/)
+Apple 中国 Mac 网页的正文样式采用 17 px，中文正文和导航的字距设为零。Microsoft Fluent 2 的网页层级中，正文为 14/20 px，说明文字为 12/16 px。奶找采用这些层级关系，并按桌面原生控件的点数重新设置。中文正文、文件名和按钮保留字体本身的字面宽度。搜索框选用稍大的字号，次级信息通过字重和系统语义文字颜色区分。[Apple 中国 Mac 页面](https://www.apple.com.cn/mac/) · [Apple 中文页面样式](https://www.apple.com.cn/_apps/artisan/_next/static/css/87eb2e0274dae197.css) · [Microsoft Fluent 2 网页排版](https://fluent2.microsoft.design/typography/)
 
 本机定制版将三款字体保存到 Contents/Resources/Fonts，注册作用域为当前进程。公开版使用字体册中已安装的字体，缺少相应字重时使用系统字体。SwiftUI 与 AppKit 共用 Typography.swift。系统菜单、访达对话框、系统快速查看和 SF Symbols 由 macOS 绘制。系统图标与缺字由系统完成回退。启用 HTTP 搜索时，网页从同一应用包读取三款字重和透明品牌图。手动核对真实文件名、混排英文、浅深两套配色和详情面板窄列。窗口检查还验证三款字体的 PostScript 名称及读到的搜索框和结果行字体。
 

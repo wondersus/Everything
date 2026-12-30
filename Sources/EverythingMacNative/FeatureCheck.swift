@@ -924,7 +924,8 @@ final class FeatureCheck {
     try await waitFor { self.window.isVisible }
     // A duplicate window may appear after the existing one is shown.
     try await Task.sleep(nanoseconds: 500_000_000)
-    try check(NSApp.windows.filter { $0.title == "Everything" && $0.isVisible }.count == 1,
+    let visibleSearchWindows = NSApp.windows.filter { $0.title == AppProfile.displayName && $0.isVisible }
+    try check(visibleSearchWindows.count == 1 && visibleSearchWindows.first === window,
       "Dock reopen restores the existing search window without duplicates")
     func menuItems(_ menu: NSMenu) -> [NSMenuItem] {
       menu.items.flatMap { [$0] + ($0.submenu.map(menuItems) ?? []) }

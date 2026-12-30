@@ -1,0 +1,5 @@
+"CFBundleName" = "奶找";
+"CFBundleDisplayName" = "奶找";
+"NSDesktopFolderUsageDescription" = "將你選取的本機桌面加入奶找的搜尋索引。";
+"NSDocumentsFolderUsageDescription" = "將你選取的本機文件加入奶找的搜尋索引。";
+"NSDownloadsFolderUsageDescription" = "將你選取的本機下載項目加入奶找的搜尋索引。";

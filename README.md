@@ -2,32 +2,34 @@
   <img src="docs/showcase/readme-icon.png" width="160" height="160" alt="">
 </p>
 
-<h1 align="center">Everything</h1>
+<h1 align="center">奶找</h1>
 
 <p align="center">
   <strong>为 Mac 设计的原生 Liquid Glass 文件搜索。</strong><br>
-  打开 Everything 就能直接键入。沿侧栏缩小范围，选中结果后按空格预览。
+  打开奶找就能直接键入。沿侧栏缩小范围，选中结果后按空格预览。
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.5/Everything-1.1.5-arm64.dmg">下载 Mac 版 ↓</a></strong>
+  <strong><a href="https://github.com/wondersus/Everything/releases/download/v1.1.6/Everything-1.1.6-arm64.dmg">下载 Mac 版 ↓</a></strong>
   · <a href="https://wondersus.github.io/Everything/?lang=zh">看界面导览 ↗</a>
   · <a href="docs/handbook/README.md">开发手册</a>
   · <a href="README.en.md">English</a>
 </p>
 
-<p align="center">1.1.5 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
+<p align="center">安装后，中文系统显示「奶找」，英文系统显示 Everything。</p>
+
+<p align="center">1.1.6 正式版 · Apple Silicon · macOS 12 起可用 · macOS 26 起使用 Liquid Glass</p>
 
 <a href="https://wondersus.github.io/Everything/?lang=zh">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/hero-dark.jpg">
-    <img src="docs/showcase/hero-light.jpg" width="100%" alt="Everything 的原生 Mac 窗口。左侧按文件类型导航，中央胶囊搜索框下方显示文件名、位置和日期。">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/hero-zh-dark.webp">
+    <img src="docs/showcase/hero-zh-light.webp" width="100%" alt="奶找的原生 Mac 窗口。左侧按文件类型导航，中央胶囊搜索框下方显示文件名、位置和日期。">
   </picture>
 </a>
 
-**1.1.5 · 展开侧栏，接着看刚才那一行。** 在 macOS 14 及以上版本，按 ⌃⌘S 或点左上角的侧栏按钮，搜索框和结果表会一起滑动。选中行保持原来的高度。途中再按一次，侧栏就从当前位置折返。
+**展开侧栏，接着看刚才那一行。** 在 macOS 14 及以上版本，按 ⌃⌘S 或点左上角的侧栏按钮，搜索框和结果表会一起滑动。选中行保持原来的高度。途中再按一次，侧栏就从当前位置折返。
 
-[经典窗口](docs/images/classic.png) · [紧凑布局](docs/images/classic-compact.png) · [多标签窄窗](docs/images/tabs.png) · [发行说明](docs/RELEASE.md) · [验收记录](docs/VALIDATION.md#115-左侧栏开合)
+[经典窗口](docs/images/classic.png) · [紧凑布局](docs/images/classic-compact.png) · [多标签窄窗](docs/images/tabs.png) · [发行说明](docs/RELEASE.md) · [验收记录](docs/VALIDATION.md#116-中英文名称与侧栏)
 
 **只记得几个字，也能找到。** 按 ⌥⌘F 开启模糊搜索，输入 `海记` 就能找到「海岸田野笔记.md」。再按一次，用原文切回普通搜索。也能在搜索框右侧的「匹配选项」切换，在「设置 → 通用」选择启动和新标签页的默认方式。[用法与边界](docs/USER_GUIDE.md#模糊搜索)
 
@@ -62,7 +64,7 @@
 
 ## 装到你的 Mac
 
-1. 下载 **1.1.5** 的 arm64 DMG，把 Everything 拖入「应用程序」并打开。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.1.5) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
+1. 打开 `Everything-1.1.6-arm64.dmg`，将应用拖入「应用程序」。升级时先退出旧版，选择替换即可。磁盘上的文件名仍是 `Everything.app`，无需改名。公开版采用 ad-hoc 签名，尚未经 Apple 公证。[发行附件与 SHA-256](https://github.com/wondersus/Everything/releases/tag/v1.1.6) · [首次打开与升级](docs/RELEASE.md#安装字体和升级)
 2. 首次打开时，按引导开启「完全磁盘访问权限」并重新打开应用，或选「稍后」直接搜索。可随时从「帮助 → 完全磁盘访问指南…」回到说明。桌面、文稿、下载、影片、音乐、图片可逐一授权。应用程序按名称可搜，应用包内部不参与索引。[搜索范围与隐私](docs/USER_GUIDE.md#本地文件和隐私)
 3. **macOS 26 及以上**显示系统 Liquid Glass。**macOS 14–15** 使用标准系统材质。**macOS 12–13** 使用 AppKit 经典窗口，点底部「搜索范围」可单独授权文件夹。公开版可识别已安装的 Smartisan Compact CNS，其余情况使用系统字体。
 
@@ -84,7 +86,7 @@
 <details>
 <summary><strong>命令行、离线 EFU 与源码构建</strong></summary>
 
-Everything 运行时，可以用随包的命令行查询同一个活动索引。
+奶找运行时，可以用随包的命令行查询同一个活动索引。
 
 ```sh
 /Applications/Everything.app/Contents/MacOS/wx live 'folder: exact:Coding' --limit 10

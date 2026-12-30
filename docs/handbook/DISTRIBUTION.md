@@ -2,7 +2,7 @@
 
 [全书目录](README.md) · [第一次构建](../AGENT_GUIDE.md) · [维护者流程](../../CONTRIBUTING.md) · [发行记录](../RELEASE.md) · [站点说明](../../site/README.md)
 
-从 GitHub 下载源码的开发者可以独立构建完整的 Everything。维护者发布新版本还要对齐三份材料，分别是公开 Git 标签、用户实际下载的三个附件、两个站点的下载入口。本章说明每项检查能证明什么，以及在哪一步出错后可以安全恢复。
+从 GitHub 下载源码的开发者可以独立构建奶找。维护者发布新版本还要对齐三份材料，分别是公开 Git 标签、用户实际下载的三个附件、两个站点的下载入口。本章说明每项检查能证明什么，以及在哪一步出错后可以安全恢复。
 
 | 任务 | 最短路径 | 应留下的证据 |
 | --- | --- | --- |
@@ -46,7 +46,10 @@ EVERYTHING_BUNDLE_FONTS=0 ./scripts/build.sh
 | `Contents/MacOS/wx` | [wx_main.c](../../Sources/CNative/wx_main.c) 由 clang 针对 arm64 构建，复用相同 Rust 动态库 |
 | `Contents/Frameworks/libeverything_native.dylib` | 从 `target/release` 精简复制，[bridge/build.rs](../../bridge/build.rs) 设置安装名和 CLI 版本 |
 | `Contents/Info.plist` | 从 [Info.plist](../../Resources/Info.plist) 复制，再写入实际选用的 `DTSDKName` |
-| `Contents/Resources/` | 许可、声明、图标、指定手册、图片与测量数据。构建脚本逐项复制，新加到 docs 的文件不会自动进入应用 |
+| `Contents/Resources/*.lproj/` | 从 `Resources/` 复制 `zh-Hans`、`zh-Hant`、`en` 三套 `InfoPlist.strings` 与 `ServicesMenu.strings`，分别提供应用名称和服务菜单文案 |
+| `Contents/Resources/` | 许可、声明、图标和指定手册。构建脚本逐项复制，新加到 docs 的文件不会自动进入应用 |
+
+在只读挂载的 DMG 中核对本地化资源。简体、繁体中文下的应用显示名应为「奶找」，英文为 Everything。安装包文件名、`Everything.app`、可执行文件及 `local.everything.finder` 均保持原值。
 
 两个入口都从 `@executable_path/../Frameworks` 找 `@rpath/libeverything_native.dylib`。单独复制 `wx` 到别处会破坏这层相对位置。先用随包路径复现加载失败。若要加新动态库，同步检查其安装名、加载路径、目标系统、打包位置及签名顺序。
 

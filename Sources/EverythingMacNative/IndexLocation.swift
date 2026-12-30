@@ -2,6 +2,8 @@ import Foundation
 import CNative
 
 enum AppProfile {
+  static let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Everything"
+
   static func argument(_ name: String) -> String? {
     let args = CommandLine.arguments
     return args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }

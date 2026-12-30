@@ -396,12 +396,12 @@ struct PreferencesView: View {
         }
         Divider()
         option("显示菜单栏图标", isOn: setting(\.tray))
-        option("登录时打开 Everything", isOn: Binding(get: { loginAtStart }, set: { enabled in
+        option("登录时打开 \(AppProfile.displayName)", isOn: Binding(get: { loginAtStart }, set: { enabled in
           save {
             if enabled { try SMAppService.mainApp.register() }
             else { try SMAppService.mainApp.unregister() }
             loginAtStart = SMAppService.mainApp.status == .enabled
-            if enabled && !loginAtStart { throw messageError("请在系统设置的「登录项与扩展」中允许 Everything") }
+            if enabled && !loginAtStart { throw messageError("请在系统设置的「登录项与扩展」中允许 \(AppProfile.displayName)") }
           }
         }))
       }
@@ -529,7 +529,7 @@ struct PreferencesView: View {
           Text(guide.path).font(BrandType.caption).foregroundStyle(.secondary)
         }
       }
-      SettingsSection("个人文件夹", note: "更改自动索引选项后请重新打开 Everything。自定义根目录与忽略规则可在「索引」中调整。") {
+      SettingsSection("个人文件夹", note: "更改自动索引选项后请重新打开 \(AppProfile.displayName)。自定义根目录与忽略规则可在「索引」中调整。") {
         option("自动索引本机个人文件夹与已挂载磁盘", isOn: setting(\.localSearchEnabled))
         if let access = model.localSearchAccess {
           Divider()

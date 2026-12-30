@@ -1,6 +1,16 @@
-# Everything 1.1.5
+# 奶找 1.1.6
 
-Everything 为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+奶找为 Apple Silicon Mac 建立本地文件索引，支持按名称、路径、日期和类型搜索。打开结果可用 Quick Look 预览，也可以直接跳到访达。最低系统版本为 macOS 12.0，构建使用 macOS 27.2 SDK。
+
+## 1.1.6 应用名称跟随系统语言（构建 62）
+
+在中文系统的「应用程序」中找 **奶找**，英文系统中找 **Everything**。两种名称对应同一个应用，界面仍以简体中文为主。新版和经典窗口的侧栏都放大了「奶找」两个字，字高接近旁边的图标，英文名称保留原字号。
+
+下载 `Everything-1.1.6-arm64.dmg`，将应用拖入「应用程序」。升级时先退出旧版，选择替换。磁盘上的文件名仍为 `Everything.app`，已有索引、设置和使用 `wx` 的脚本可继续使用。公开包采用 ad-hoc 签名，未经 Apple 公证，macOS 可能要求重新确认权限。
+
+**English**　On a Mac set to Chinese, the app appears as **奶找**. In English, it remains **Everything**. The download, application path and existing index stay the same across languages.
+
+[下载 Mac 版](https://github.com/wondersus/Everything/releases/download/v1.1.6/Everything-1.1.6-arm64.dmg) · [安装与升级](RELEASE.md#安装字体和升级) · [使用手册](USER_GUIDE.md)
 
 ## 1.1.5 左侧栏平滑开合（构建 61）
 
@@ -303,8 +313,8 @@ SwiftUI 现在统一设置启动窗口的尺寸和位置，修复窗口显示后
 
 ## 安装、字体和升级
 
-下载 Apple Silicon DMG，将 Everything.app 拖入应用程序，再打开。应用包使用本机 ad-hoc 签名。公开构建读取系统已有的 Smartisan Compact CNS，未安装时使用 macOS 系统字体。本机定制构建可以打包使用者自己提供的字体。两种构建使用相同的包名与版本。
+下载 Apple Silicon DMG，将 `Everything.app` 拖入「应用程序」。从 1.1.6 起，中文系统显示「奶找」，英文系统显示 Everything。应用包使用本机 ad-hoc 签名。公开构建读取系统已有的 Smartisan Compact CNS，未安装时使用 macOS 系统字体。本机定制构建可以打包使用者自己提供的字体。两种构建使用相同的包名与版本。
 
-原配置目录空闲时会迁移至 `~/Library/Application Support/local.everything.finder`。运行旧实例时先正常退出以保存索引。使用独立配置时，`--profile` 和 `EVERYTHING_PROFILE` 均可指定位置。macOS 可能要求为新包标识重新授予完全磁盘访问或重新启用登录启动。服务端用户名为 `everything`。
+原配置目录空闲时会迁移至 `~/Library/Application Support/local.everything.finder`。运行旧实例时先正常退出以保存索引。使用独立配置时，`--profile` 和 `EVERYTHING_PROFILE` 均可指定位置。本次名称更新沿用包标识 `local.everything.finder`。若签名变化后 macOS 要求重新授权，请选择「应用程序」里的已安装版本。服务端用户名为 `everything`。
 
 安装只需 DMG。要核对发行文件，可将同一版本的 DMG、源码归档与 `SHA256SUMS` 下载到同一目录，再运行 `shasum -a 256 -c SHA256SUMS`。源码归档对应公开版本标签，Windows 对照范围见兼容性清单。[功能差异](COMPATIBILITY.md) · [使用手册](USER_GUIDE.md) · [界面验收](VALIDATION.md)

@@ -94,7 +94,7 @@ enum PersonalFolderAccess {
     DispatchQueue.global(qos: .userInitiated).async {
       let result = Result {
         try check(cn_request_personal_folder(folder.rawValue), folder: folder)
-        guard let signingIdentity else { throw messageError("无法确认当前安装的签名，请从「应用程序」打开 Everything。") }
+        guard let signingIdentity else { throw messageError("无法确认当前安装的签名，请从「应用程序」打开 \(AppProfile.displayName)。") }
         var choices = saved()
         choices[folder.key] = signingIdentity
         try JSONEncoder().encode(choices).write(to: record, options: .atomic)
@@ -112,7 +112,7 @@ enum PersonalFolderAccess {
     case 0: return
     case 1: throw messageError("\(folder.title)目录不存在。")
     case 2: throw messageError("\(folder.title)已重定向或由云端同步。")
-    default: throw messageError("无法读取「\(folder.title)」。请检查文件夹的读取权限，或在系统设置中查看 Everything 的完全磁盘访问权限。")
+    default: throw messageError("无法读取「\(folder.title)」。请检查文件夹的读取权限，或在系统设置中查看 \(AppProfile.displayName) 的完全磁盘访问权限。")
     }
   }
 }

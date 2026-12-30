@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "baseline": "1.1.5",
+  "baseline": "1.1.6",
   "routes": [
     {
       "id": "query-syntax",
@@ -372,7 +372,7 @@
         "docs/handbook/DISTRIBUTION.md",
         "Tests/released_gui.py"
       ],
-      "acceptance": "核对实际主程序架构、最低部署版本、签名、版本和构建号。发行标签与源码归档对应，安装盘只读挂载后应用可验证，安装盘和源码归档的摘要均匹配清单。"
+      "acceptance": "核对实际主程序架构、最低部署版本、签名、版本和构建号。简体和繁体中文显示「奶找」，英文显示 Everything，应用路径保持不变。发行标签与源码归档对应，安装盘只读挂载后应用可验证，安装盘和源码归档的摘要均匹配清单。"
     },
     {
       "id": "website-release",

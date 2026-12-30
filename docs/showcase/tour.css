@@ -46,6 +46,9 @@ p { line-height: 1.72; font-size: 16px; color: var(--muted); }
 .primary small { display: block; margin-top: 9px; }
 .stage picture, .stage img, .pair a, .pair img, video { display: block; width: 100%; height: auto; }
 .stage img { border-radius: 18px; aspect-ratio: 2 / 1; }
+.stage img:lang(zh) { aspect-ratio: 19 / 12; box-shadow: 0 8px 32px #0001; }
+.navigation-detail:lang(zh) { aspect-ratio: 1016 / 458; overflow: hidden; border-radius: 10px; }
+.navigation-detail:lang(zh) img { width: 222%; max-width: none; aspect-ratio: 19 / 12; }
 .stage figcaption { padding: 15px 2px 18px; border-bottom: 1px solid var(--rule); min-height: 68px; }
 .stage strong { font-size: 15px; margin-right: 13px; }
 fieldset { border: 0; border-radius: 25px; padding: 3px; background: var(--chip); display: flex; }
